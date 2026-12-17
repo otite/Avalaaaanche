@@ -1,6 +1,6 @@
 // Rendu Canvas 2D : météo, stratigraphie, profil, rose des expositions, versant animé.
 import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
-import { clamp, lerp, fmtDate, rad } from '../core/util.js';
+import { clamp, lerp, fmtDay, rad } from '../core/util.js';
 import { decodeSnapshot, NF } from '../terrain/simulation.js';
 
 const C = { grid: '#263343', axis: '#8597aa', text: '#dbe5ef', accent: '#89c2ff', danger: '#ff5d5d', warn: '#ffb347', ok: '#57d39b', bg: '#151d27' };
@@ -71,7 +71,7 @@ function timeAxis(ctx, x0, x1, y, t0, t1) {
   const start = Math.ceil(t0 / 86400e3) * 86400e3;
   for (let t = start; t <= t1; t += step * 86400e3) {
     const x = x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
-    ctx.fillText(fmtDate(t, false).slice(5), x, y + 11);
+    ctx.fillText(fmtDay(t), x, y + 11);
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 3); ctx.stroke();
   }
 }

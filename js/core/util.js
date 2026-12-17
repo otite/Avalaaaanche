@@ -54,11 +54,24 @@ export function rng(seed = 1) {
   };
 }
 
+// Format d'affichage des dates (UTC) selon la langue de l'interface :
+// fr → jj/mm/aa ; en → aaaa-mm-jj (ISO, sans ambiguïté). Les exports gardent l'ISO 8601.
+let dateLang = 'fr';
+export const setDateLang = (l) => { dateLang = l; };
+const p2 = (n) => String(n).padStart(2, '0');
+
 export function fmtDate(t, withTime = true) {
   const d = new Date(t);
-  const p = (n) => String(n).padStart(2, '0');
-  const s = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
-  return withTime ? `${s} ${p(d.getUTCHours())}:00` : s;
+  const D = p2(d.getUTCDate()), M = p2(d.getUTCMonth() + 1), Y = d.getUTCFullYear();
+  const s = dateLang === 'fr' ? `${D}/${M}/${String(Y).slice(2)}` : `${Y}-${M}-${D}`;
+  return withTime ? `${s} ${p2(d.getUTCHours())}:00` : s;
+}
+
+// Étiquette courte pour les axes : jour et mois (fr : jj/mm ; en : mm-jj).
+export function fmtDay(t) {
+  const d = new Date(t);
+  const D = p2(d.getUTCDate()), M = p2(d.getUTCMonth() + 1);
+  return dateLang === 'fr' ? `${D}/${M}` : `${M}-${D}`;
 }
 
 export function angDiff(a, b) {
