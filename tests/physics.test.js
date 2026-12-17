@@ -12,6 +12,30 @@ import { Simulation } from '../js/terrain/simulation.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { parseSMET, parseCSV, mergeStation } from '../js/forcing/importers.js';
 import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
+import { parseBRA, riskAt, hsAt, snowSeries } from '../js/forcing/bra.js';
+
+// Extrait de BERA au format XML de Météo-France (structure du bulletin Aravis du 15/12/2026)
+const BRA_XML = `<?xml version="1.0" encoding="utf-8"?>
+<BULLETINS_NEIGE_AVALANCHE TYPEBULLETIN="BRA" ID="2" MASSIF="Aravis" DATEBULLETIN="2026-12-15T15:00:00" DATEVALIDITE="2026-12-16T18:00:00">
+  <DateValidite>2026-12-16T18:00:00</DateValidite>
+  <CARTOUCHERISQUE>
+    <RISQUE RISQUE1="2" EVOLURISQUE1="" LOC1="&lt;2000" ALTITUDE="2000" RISQUE2="3" EVOLURISQUE2="" LOC2="&gt;2000" RISQUEMAXI="3" COMMENTAIRE="Au-dessus de 2000m indice de risque marqué" RISQUEMAXIJ2="2" />
+    <PENTE NE="false" E="false" SE="true" S="true" SW="true" W="false" NW="false" N="false" COMMENTAIRE="" />
+    <ACCIDENTEL>Dans les versants froids, nouvelles plaques à vent.</ACCIDENTEL>
+    <NATUREL>Nombreux départs possibles en neige humide &amp; même en altitude.</NATUREL>
+  </CARTOUCHERISQUE>
+  <STABILITE><SitAvalTyp SAT1="4" SAT2="2" /><TITRE>Manteau neigeux humide en adret en altitude.</TITRE></STABILITE>
+  <ENNEIGEMENT DATE="2026-12-15T00:00:00" LimiteSud="1100" LimiteNord="1100">
+    <NIVEAU ALTI="1000" N="0" S="0" /><NIVEAU ALTI="1500" N="55" S="35" /><NIVEAU ALTI="2000" N="100" S="80" />
+  </ENNEIGEMENT>
+  <NEIGEFRAICHE ALTITUDESS="1800"><NEIGE24H DATE="2026-12-14T00:00:00" SS24Min="7" SS24Max="12" RR24="0" /></NEIGEFRAICHE>
+  <BSH>
+    <ENNEIGEMENTS>
+      <ENNEIGEMENT DATE="2026-12-10T00:00:00" LimiteSud="1500" LimiteNord="1300"><NIVEAU ALTI="1500" N="40" S="20" /><NIVEAU ALTI="2000" N="75" S="55" /></ENNEIGEMENT>
+    </ENNEIGEMENTS>
+    <NEIGEFRAICHE ALTITUDESS="1800"><NEIGE24H DATE="2026-12-09T00:00:00" SS24Min="0" SS24Max="0" RR24="0" /></NEIGEFRAICHE>
+  </BSH>
+</BULLETINS_NEIGE_AVALANCHE>`;
 
 // Extrait au format Météo-France (colonnes réduites, ordre quelconque, champs vides)
 const MF_CSV = [
@@ -164,6 +188,26 @@ test('Stabilité : SK38 plus faible que Sn38', () => {
   const st = stabilityProfile(L, 38, DEFAULT_PARAMS);
   assert(st.layers[0].SK38 < st.layers[0].Sn38, 'SK38 < Sn38');
   assert(st.layers[0].rc > 0 && st.layers[0].rc < 5, 'rc plausible : ' + st.layers[0].rc);
+});
+
+test('BERA : lecture du XML Météo-France', () => {
+  const b = parseBRA(BRA_XML);
+  assert(b.massif === 'Aravis' && b.valid === '2026-12-16', 'massif et validité');
+  assert(b.risk.r1 === 2 && b.risk.r2 === 3 && b.risk.alt === 2000 && b.risk.loc1 === '<2000', 'risque par altitude');
+  assert(riskAt(b, 1500) === 2 && riskAt(b, 2400) === 3, 'risque à une altitude');
+  assert(b.aspects.S && b.aspects.SE && !b.aspects.N, 'pentes dangereuses');
+  assert(b.title === 'Manteau neigeux humide en adret en altitude.', 'titre');
+  assert(b.natural.includes('& même'), 'entités décodées');
+  assert(b.hs.length === 2 && b.hs[0].date === '2026-12-10' && b.hs[1].levels.length === 3, 'enneigement du jour + historique');
+  assert(b.newSnow.alt === 1800 && b.newSnow.days.length === 1 && b.newSnow.days[0].max === 12, 'neige fraîche du jour (pas celle de l’historique)');
+  assert(snowSeries([b, b]).length === 2, 'série sans doublon');
+});
+
+test('BERA : hauteur de neige interpolée à l’altitude', () => {
+  const lv = parseBRA(BRA_XML).hs[1].levels;
+  assert(hsAt(lv, 1750, 'N') === 77.5 && hsAt(lv, 1750, 'S') === 57.5, 'interpolation linéaire');
+  assert(hsAt(lv, 800, 'N') === 0, 'sous le plus bas niveau');
+  assert(hsAt(lv, 2400, 'N') === null, 'pas d’extrapolation au-dessus');
 });
 
 test('Météo-France : lecture, unités et horodatage UTC', () => {

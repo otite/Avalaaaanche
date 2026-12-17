@@ -4,6 +4,7 @@ import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
 import { departementOf, loadDeptHourly, stationsNear, stationRecords } from './forcing/meteofrance.js';
+import { listMassifs, fetchBulletins, riskAt, compareLevel, braHsFor, parisDay, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
 import { buildPath, runVoellmy } from './terrain/flow.js';
@@ -16,6 +17,7 @@ const state = {
   src: 'scenario', preset: 'buriedHoar', start: '', seed: 42, segments: [],
   fileForcing: null, apiForcing: null,
   apiBase: null, apiRange: null, mfRows: null, mfStations: [], mfStationId: '', // Open-Meteo brut + station Météo-France
+  bra: null, // { massif, bulletins, snow } : BERA chargés pour la période simulée
   sim: null, idx: 0, ci: 1, colorBy: 'grain',
   anim: null, shownEvent: null, skier: null, playing: false,
 };
@@ -362,6 +364,17 @@ function renderVerdict(snap) {
   const col = sim.cols[state.ci];
   const aspect = state.ci === 0 ? t('FLAT') : `${t('aspect')} ${col.id} · ${col.slope}°`;
   where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect });
+  const { level, msg } = verdictFor(sim, state.ci, snap);
+  badge.className = `verdict-badge v-${level}`;
+  badge.textContent = t('vLevel.' + level);
+  text.textContent = msg;
+  chips.innerHTML = snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('');
+  renderBraLine(snap, level);
+}
+
+// Niveau et message du verdict pour une orientation et un instant (aussi utilisé par la confrontation au BERA).
+function verdictFor(sim, ci, snap) {
+  const col = sim.cols[ci];
   const s = snap.sum;
   const layers = decodeSnapshot(snap);
   const describe = (l) => (l ? { weak: grainName(GRAIN_BY_CODE[l.type]), depth: Math.round((snap.HS - l.z1) * 100) } : { weak: '', depth: 0 });
@@ -369,22 +382,35 @@ function renderVerdict(snap) {
   const nat = (s.snWeak ?? -1) >= 0 ? layers[s.snWeak] : null; // couche la plus proche de céder seule
   const { weak, depth } = describe(lay);
   const ev = sim.events.find((e) => e.aspect === col.id && e.t >= snap.t - 3600e3 && e.t <= snap.t + 3600e3);
-  let level, msg;
-  if (ev) {
-    level = 'release';
-    msg = fill(t('vRelease'), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) });
-  } else if (snap.HS < 0.1) { level = 'none'; msg = t('vNone'); }
-  else if (state.ci === 0) { level = s.SK38 < 1 ? 'mid' : 'low'; msg = t('vFlat'); }
-  else if (s.lwcIdx >= state.p.lwcIndexThreshold) { level = 'high'; msg = t('vWet'); }
-  else if (nat && s.Sn < 1.2) { level = 'high'; msg = fill(t('vHighNat'), describe(nat)); }
-  else if (lay && s.SK < 1 && s.rc < 0.6) { level = 'high'; msg = fill(t('vHigh'), { weak, depth }); }
-  else if (lay && s.SK < 1.3) { level = 'mid'; msg = fill(t('vMid'), { weak, depth }); }
-  else if (s.lwcIdx >= 0.6) { level = 'mid'; msg = t('vWet'); }
-  else { level = 'low'; msg = t('vLow'); }
-  badge.className = `verdict-badge v-${level}`;
-  badge.textContent = t('vLevel.' + level);
-  text.textContent = msg;
-  chips.innerHTML = snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('');
+  if (ev) return { level: 'release', msg: fill(t('vRelease'), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) }) };
+  if (snap.HS < 0.1) return { level: 'none', msg: t('vNone') };
+  if (ci === 0) return { level: s.SK38 < 1 ? 'mid' : 'low', msg: t('vFlat') };
+  if (s.lwcIdx >= state.p.lwcIndexThreshold) return { level: 'high', msg: t('vWet') };
+  if (nat && s.Sn < 1.2) return { level: 'high', msg: fill(t('vHighNat'), describe(nat)) };
+  if (lay && s.SK < 1 && s.rc < 0.6) return { level: 'high', msg: fill(t('vHigh'), { weak, depth }) };
+  if (lay && s.SK < 1.3) return { level: 'mid', msg: fill(t('vMid'), { weak, depth }) };
+  if (s.lwcIdx >= 0.6) return { level: 'mid', msg: t('vWet') };
+  return { level: 'low', msg: t('vLow') };
+}
+
+// ---------- BERA (bulletin d'estimation du risque d'avalanche) ----------
+const braFor = (t) => state.bra?.bulletins.find((b) => b.valid === parisDay(t)) || null;
+const aspectsList = (b) => ASPECT_KEYS.filter((k) => b.aspects[k]).join(', ');
+// Ligne du verdict : ce que dit le BERA pour la même journée, et l'écart avec la simulation.
+function renderBraLine(snap, level) {
+  const el = $('#verdictBra');
+  const b = state.bra && braFor(snap.t);
+  if (!state.bra) { el.textContent = ''; el.className = 'verdict-bra hidden'; return; }
+  if (!b) { el.textContent = fill(t('braNoDay'), { massif: state.bra.massif }); el.className = 'verdict-bra'; return; }
+  const alt = state.p.altitude, col = state.sim.cols[state.ci];
+  const risk = riskAt(b, alt);
+  const parts = [fill(t('braLine'), { massif: b.massif, risk, alt, max: b.risk.max })];
+  const asp = aspectsList(b);
+  if (asp) parts.push(fill(t(state.ci > 0 && b.aspects[col.id] ? 'braAspIn' : 'braAsp'), { list: asp }));
+  if (b.title) parts.push(`« ${b.title} »`);
+  const cmp = state.ci > 0 ? compareLevel(level, risk) : null;
+  el.className = `verdict-bra${cmp ? ' cmp-' + cmp : ''}`;
+  el.textContent = parts.join(' · ') + (cmp ? ` — ${t('braCmp.' + cmp)}` : '');
 }
 function renderEvents() {
   const sim = state.sim, el = $('#events');
@@ -605,6 +631,23 @@ function bind() {
     } catch (err) { $('#apiInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };
   $('#mfSearch').onclick = searchStations;
+  listMassifs().then((ms) => {
+    const saved = localStorage.getItem('ava.braMassif') || 'Aravis';
+    $('#braMassif').innerHTML = ms.map((m) => `<option${m === saved ? ' selected' : ''}>${m}</option>`).join('');
+  }).catch(() => {});
+  $('#braLoad').onclick = async () => {
+    const sim = state.sim;
+    if (!sim) { $('#braInfo').textContent = t('braNeedSim'); return; }
+    const massif = $('#braMassif').value;
+    localStorage.setItem('ava.braMassif', massif);
+    const start = parisDay(sim.t0), end = parisDay(sim.recs[sim.recs.length - 1].t);
+    try {
+      const bulletins = await fetchBulletins(massif, start, end, (n, tot) => { $('#braInfo').textContent = fill(t('braLoading'), { n, tot }); });
+      state.bra = { massif, bulletins, snow: snowSeries(bulletins) };
+      $('#braInfo').textContent = fill(t('braLoaded'), { n: bulletins.length, massif });
+      render();
+    } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+  };
   $('#mfStation').onchange = (e) => useStation(e.target.value);
   $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };
   $('#timeSlider').oninput = (e) => { state.idx = +e.target.value; state.skier = null; render(); };
