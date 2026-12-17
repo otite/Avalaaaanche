@@ -39,6 +39,8 @@ export const DEFAULT_PARAMS = {
   rainSnowThreshold: 0.8,  // °C, milieu de la zone mixte (calé au Grand-Bornand ; SNOWPACK : 1.2 °C)
   rainSnowWidth: 2.0,      // °C, largeur de la zone mixte : neige sous −0.2 °C, pluie au-dessus de 1.8 °C
   wetSnowBonus: 100,       // kg m-3, supplément de densité de la neige humide (rampe −2 → +1 °C)
+  omPrecipCorrection: false, // corrige les précipitations Open-Meteo (sous-estimées en montagne)
+  omPrecipFactor: 1.2,       // facteur appliqué aux précipitations Open-Meteo (pas à celles d'une station)
   newSnowLaw: 'pahaut',    // 'pahaut' (Crocus, Vionnet 2012) | 'fixed'
   newSnowFixedRho: 100,    // kg m-3 si loi fixe
   lapseRate: -0.0065,      // K m-1, gradient pour la réduction d'altitude

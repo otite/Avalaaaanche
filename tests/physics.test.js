@@ -324,6 +324,20 @@ test('Phase et densité de la neige fraîche (calage Grand-Bornand)', async () =
   assert(r0 > 180 && r0 < 220, `neige à 0 °C, vent faible : ${r0.toFixed(0)} kg/m³`);
 });
 
+test('Correction des précipitations Open-Meteo : seulement le modèle, pas la station', async () => {
+  const t0 = Date.UTC(2026, 11, 1);
+  const recs = [0, 1].map((i) => ({ t: t0 + i * 3600e3, TA: -5, RH: 90, VW: 1, DW: 0, ISWR: 0, PSUM: 2 }));
+  recs[1].PSUMobs = true;
+  const p = { ...DEFAULT_PARAMS, altitude: 1500, latitude: 45.9, longitude: 6.4, omPrecipCorrection: true, omPrecipFactor: 1.2 };
+  const sim = new Simulation({ records: recs, meta: { source: 'open-meteo-archive', altitude: 1500 } }, p);
+  sim.run(2);
+  assert(Math.abs(sim.metLog[0].PSUM - 2.4) < 1e-9, `Open-Meteo corrigé : ${sim.metLog[0].PSUM}`);
+  assert(sim.metLog[1].PSUM === 2, 'précipitation mesurée non corrigée');
+  const file = new Simulation({ records: recs.map((r) => ({ ...r, PSUMobs: false })), meta: { source: 'file', altitude: 1500 } }, p);
+  file.run(1);
+  assert(file.metLog[0].PSUM === 2, 'fichier importé non corrigé');
+});
+
 test('Le module de graphiques se charge (pas d’erreur de syntaxe)', async () => {
   const m = await import('../js/ui/charts.js');
   assert(typeof m.drawStrat === 'function', 'drawStrat exporté');

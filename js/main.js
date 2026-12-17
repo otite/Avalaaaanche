@@ -25,6 +25,7 @@ const state = {
 
 // ---------- formulaires de paramètres ----------
 const FIELDS = {
+  pOM: [['omPrecipCorrection', 'c'], ['omPrecipFactor', 'n', 0.05]],
   pSite: [['altitude', 'n', 10], ['slope', 'n', 1], ['latitude', 'n', 0.1], ['longitude', 'n', 0.1], ['skyView', 'n', 0.05], ['z0', 'n', 0.001], ['soilT0', 'n', 0.5]],
   pModel: [['rainSnowThreshold', 'n', 0.1], ['rainSnowWidth', 'n', 0.1], ['wetSnowBonus', 'n', 10], ['newSnowLaw', 's', ['pahaut', 'fixed']], ['newSnowFixedRho', 'n', 5], ['windTransport', 'c'],
     ['windTransportCoef', 'n', 0.0005], ['windSlabRho', 'n', 10], ['swExtinction', 'c'], ['stabilityCorrection', 'c']],

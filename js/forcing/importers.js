@@ -186,6 +186,7 @@ export function mergeStation(forcing, station, lapseRate = -0.0065) {
     const r = { ...om };
     if (s.TA != null) { r.TA = s.TA + lapseRate * dz; used.TA++; }
     for (const k of ['RH', 'VW', 'DW', 'PSUM', 'ISWR']) if (s[k] != null) { r[k] = s[k]; used[k]++; }
+    if (s.PSUM != null) r.PSUMobs = true; // mesure : pas de correction Open-Meteo
     // la pression mesurée est à l'altitude de la station : on garde celle du modèle si les altitudes diffèrent
     if (s.P != null && Math.abs(dz) < 50) { r.P = s.P; used.P++; }
     // la nébulosité reste celle du modèle (indispensable la nuit pour le rayonnement infrarouge)

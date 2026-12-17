@@ -20,6 +20,8 @@ export class Simulation {
     this.recs = forcing.records;
     this.t0 = this.recs[0].t;
     this.dataAlt = forcing.meta?.altitude ?? this.p.altitude;
+    // correction optionnelle des précipitations Open-Meteo (jamais sur une précipitation mesurée)
+    this.omFactor = this.p.omPrecipCorrection && /^open-meteo/.test(forcing.meta?.source || '') ? this.p.omPrecipFactor : 1;
     this.cols = [new Column('FLAT', 0, 0, this.p), ...ASPECTS.map((a) => new Column(a.id, a.az, this.p.slope, this.p))];
     this.snaps = this.cols.map(() => []);
     this.metLog = [];
@@ -44,7 +46,7 @@ export class Simulation {
     const ISWR = r.ISWR != null ? r.ISWR : cloudyGHI(ghiCs, CC);
     return {
       t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
-      CC, ISWR, ILWR: r.ILWR, PSUM: Math.max(0, r.PSUM ?? 0), sun, ghiCs,
+      CC, ISWR, ILWR: r.ILWR, PSUM: Math.max(0, r.PSUM ?? 0) * (r.PSUMobs ? 1 : this.omFactor), sun, ghiCs,
     };
   }
 
