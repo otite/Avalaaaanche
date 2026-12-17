@@ -171,3 +171,36 @@ export function toSMET(recs, meta) {
   const rows = recs.map((r) => `${iso(r.t)} ${n(r.TA + 273.15)} ${n(r.RH / 100, 3)} ${n(r.VW, 1)} ${n(r.DW, 0)} ${n(r.ISWR, 0)} ${n(r.PSUM, 2)}`);
   return head.concat(rows).join('\n');
 }
+
+// Fusionne les mesures d'une station dans un forçage Open-Meteo, heure par heure et variable par
+// variable : une valeur mesurée remplace la valeur du modèle, une valeur absente garde le modèle.
+// TA est ramenée de l'altitude de la station à celle du forçage (gradient lapseRate, K/m) ;
+// les précipitations sont prises telles quelles. station : { id, nom, alt, dist, records }.
+export function mergeStation(forcing, station, lapseRate = -0.0065) {
+  const byT = new Map(station.records.map((r) => [r.t, r]));
+  const dz = (forcing.meta.altitude ?? station.alt) - station.alt;
+  const used = { TA: 0, RH: 0, VW: 0, DW: 0, PSUM: 0, ISWR: 0, P: 0 };
+  const records = forcing.records.map((om) => {
+    const s = byT.get(om.t);
+    if (!s) return om;
+    const r = { ...om };
+    if (s.TA != null) { r.TA = s.TA + lapseRate * dz; used.TA++; }
+    for (const k of ['RH', 'VW', 'DW', 'PSUM', 'ISWR']) if (s[k] != null) { r[k] = s[k]; used[k]++; }
+    // la pression mesurée est à l'altitude de la station : on garde celle du modèle si les altitudes diffèrent
+    if (s.P != null && Math.abs(dz) < 50) { r.P = s.P; used.P++; }
+    // la nébulosité reste celle du modèle (indispensable la nuit pour le rayonnement infrarouge)
+    return r;
+  });
+  const n = forcing.records.length || 1;
+  const obsHS = station.records.filter((r) => r.HSobs != null).map((r) => ({ t: r.t, HS: r.HSobs }));
+  return {
+    records,
+    obsHS,
+    meta: {
+      ...forcing.meta,
+      source: `${forcing.meta.source} + Météo-France`,
+      station: { id: station.id, nom: station.nom, alt: station.alt, dist: station.dist,
+        used: Object.fromEntries(Object.entries(used).map(([k, v]) => [k, v / n])) },
+    },
+  };
+}

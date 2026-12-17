@@ -10,7 +10,17 @@ import { Column } from '../js/physics/model.js';
 import { generateScenario, presetSegments } from '../js/forcing/scenarios.js';
 import { Simulation } from '../js/terrain/simulation.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
-import { parseSMET, parseCSV } from '../js/forcing/importers.js';
+import { parseSMET, parseCSV, mergeStation } from '../js/forcing/importers.js';
+import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
+
+// Extrait au format Météo-France (colonnes réduites, ordre quelconque, champs vides)
+const MF_CSV = [
+  'NUM_POSTE;NOM_USUEL;LAT;LON;ALTI;AAAAMMJJHH;RR1;QRR1;FF;DD;T;U;GLO;PSTAT;NEIGETOT',
+  '74136005;LE GRAND-BORNAND;45.973333;6.471833;1430;2026121600;0;1;1.5;180;-2.5;80;0;855.2;57',
+  '74136005;LE GRAND-BORNAND;45.973333;6.471833;1430;2026121612;0.4;1;3;200;4.1;55;180;854.0;',
+  '74056005;LE TOUR;46.003833;6.948500;1500;2026121600;;;2;90;-4;90;;;68',
+  '74056005;LE TOUR;46.003833;6.948500;1500;2026103100;;;2;90;-4;90;;;0',
+].join('\n');
 
 export const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -154,6 +164,42 @@ test('Stabilité : SK38 plus faible que Sn38', () => {
   const st = stabilityProfile(L, 38, DEFAULT_PARAMS);
   assert(st.layers[0].SK38 < st.layers[0].Sn38, 'SK38 < Sn38');
   assert(st.layers[0].rc > 0 && st.layers[0].rc < 5, 'rc plausible : ' + st.layers[0].rc);
+});
+
+test('Météo-France : lecture, unités et horodatage UTC', () => {
+  const rows = parseMFHourly(MF_CSV, '2026-12-16', '2026-12-17');
+  assert(rows.length === 3, 'période filtrée : ' + rows.length);
+  const r = stationRecords(rows, '74136005');
+  assert(r.length === 2 && r[0].t === Date.UTC(2026, 11, 16, 0), 'horodatage UTC');
+  near(r[1].ISWR, 500, 0.01, 'GLO 180 J/cm² → 500 W/m²');
+  near(r[0].P, 85520, 0.5, 'PSTAT hPa → Pa');
+  near(r[0].HSobs, 0.57, 1e-9, 'NEIGETOT cm → m');
+  assert(r[1].HSobs === null && r[0].PSUM === 0, 'champ vide = null, zéro conservé');
+  assert(stampMF('2026121612') === Date.UTC(2026, 11, 16, 12), 'stampMF');
+});
+
+test('Météo-France : stations proches triées par distance', () => {
+  const rows = parseMFHourly(MF_CSV, '2026-12-16', '2026-12-16');
+  const s = stationsNear(rows, 45.875, 6.465, '2026-12-16', '2026-12-16', 60, 0);
+  assert(s.length === 2 && s[0].id === '74136005', 'Le Grand-Bornand en premier');
+  assert(s[0].dist > 10 && s[0].dist < 12, 'distance ≈ 11 km : ' + s[0].dist.toFixed(1));
+  assert(stationsNear(rows, 45.875, 6.465, '2026-12-16', '2026-12-16', 20, 0).length === 1, 'filtre de distance');
+});
+
+test('Météo-France : fusion avec Open-Meteo', () => {
+  const t0 = Date.UTC(2026, 11, 16, 0);
+  const om = { records: [0, 1, 12].map((h) => ({ t: t0 + h * 3600e3, TA: -10, RH: 90, VW: 1, DW: 0, PSUM: 0.1, ISWR: 0, CC: 0.5, P: 80000 })),
+    meta: { source: 'open-meteo-forecast', altitude: 2000 } };
+  const st = { id: '74136005', nom: 'LE GRAND-BORNAND', alt: 1430, dist: 11,
+    records: stationRecords(parseMFHourly(MF_CSV, '2026-12-16', '2026-12-16'), '74136005') };
+  const f = mergeStation(om, st, -0.0065);
+  near(f.records[0].TA, -2.5 - 0.0065 * 570, 1e-9, 'TA mesurée ramenée à 2000 m');
+  assert(f.records[0].VW === 1.5 && f.records[0].PSUM === 0, 'vent et précipitations de la station');
+  assert(f.records[1].TA === -10 && f.records[1].VW === 1, 'heure sans mesure : Open-Meteo conservé');
+  assert(f.records[2].CC === 0.5, 'nébulosité du modèle conservée');
+  assert(f.records[0].P === 80000, 'pression du modèle si les altitudes diffèrent');
+  assert(f.obsHS.length === 1 && f.obsHS[0].HS === 0.57, 'HS observée conservée');
+  assert(f.meta.station.nom === 'LE GRAND-BORNAND' && f.meta.station.used.TA > 0.6, 'métadonnées de la station');
 });
 
 test('Départs en mode diagnostic (défaut) : la neige reste en place, pas de doublons', () => {

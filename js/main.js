@@ -2,7 +2,8 @@ import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/co
 import { fmtDate, fmtDayISO, parseDay, clamp } from './core/util.js';
 import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
-import { parseCSV, parseSMET, fetchOpenMeteo, toSMET } from './forcing/importers.js';
+import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
+import { departementOf, loadDeptHourly, stationsNear, stationRecords } from './forcing/meteofrance.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
 import { buildPath, runVoellmy } from './terrain/flow.js';
@@ -14,6 +15,7 @@ const state = {
   p: { ...DEFAULT_PARAMS },
   src: 'scenario', preset: 'buriedHoar', start: '', seed: 42, segments: [],
   fileForcing: null, apiForcing: null,
+  apiBase: null, apiRange: null, mfRows: null, mfStations: [], mfStationId: '', // Open-Meteo brut + station Météo-France
   sim: null, idx: 0, ci: 1, colorBy: 'grain',
   anim: null, shownEvent: null, skier: null, playing: false,
 };
@@ -112,7 +114,56 @@ const refreshDayFields = () => ['#scStart', '#apiStart', '#apiEnd'].forEach((id)
 let picker = null;
 function siteChanged() {
   // les données Open-Meteo déjà téléchargées concernent l'ancien site
-  if (state.apiForcing) { state.apiForcing = null; $('#apiInfo').textContent = t('reDownload'); }
+  if (state.apiForcing) { state.apiForcing = state.apiBase = null; $('#apiInfo').textContent = t('reDownload'); }
+  resetStation();
+  $('#mfSearch').disabled = true;
+}
+
+// ---------- station Météo-France (fusion avec Open-Meteo) ----------
+function resetStation() {
+  state.mfRows = null; state.mfStations = []; state.mfStationId = '';
+  $('#mfStation').classList.add('hidden'); $('#mfStation').innerHTML = '';
+  $('#mfInfo').textContent = '';
+  if (state.apiBase) state.apiForcing = state.apiBase;
+}
+async function searchStations() {
+  if (!state.apiBase || !state.apiRange) { $('#mfInfo').textContent = t('mfNeedApi'); return; }
+  const { start, end } = state.apiRange;
+  const btn = $('#mfSearch');
+  btn.disabled = true;
+  try {
+    const dep = await departementOf(state.p.latitude, state.p.longitude);
+    $('#mfInfo').textContent = fill(t('mfLoading'), { dep, n: 0 });
+    state.mfRows = await loadDeptHourly(dep, start, end, (n) => { $('#mfInfo').textContent = fill(t('mfLoading'), { dep, n }); });
+    state.mfStations = stationsNear(state.mfRows, state.p.latitude, state.p.longitude, start, end);
+    const sel = $('#mfStation');
+    if (!state.mfStations.length) { $('#mfInfo').textContent = t('mfNoStation'); sel.classList.add('hidden'); return; }
+    sel.innerHTML = `<option value="" data-i18n="mfNone">${t('mfNone')}</option>` + state.mfStations.map((s) => {
+      const vars = ['T', 'FF', 'RR1', 'GLO', 'NEIGETOT'].filter((f) => s.cover[f] > 0.5).map((f) => (f === 'NEIGETOT' ? 'HS' : f)).join(' ');
+      return `<option value="${s.id}">${s.nom} · ${Math.round(s.alt)} m · ${s.dist.toFixed(0)} km · ${vars}</option>`;
+    }).join('');
+    sel.classList.remove('hidden');
+    $('#mfInfo').textContent = fill(t('mfFound'), { n: state.mfStations.length });
+  } catch (err) {
+    const msg = err.message === 'mfNoDept' || err.message === 'mfNoFile' ? t(err.message) : err.message;
+    $('#mfInfo').textContent = `${t('loadErr')} : ${msg}`;
+  } finally { btn.disabled = false; }
+}
+function useStation(id) {
+  state.mfStationId = id;
+  if (!id) { state.apiForcing = state.apiBase; $('#mfInfo').textContent = ''; return; }
+  const s = state.mfStations.find((x) => x.id === id);
+  const station = { ...s, records: stationRecords(state.mfRows, id) };
+  state.apiForcing = mergeStation(state.apiBase, station, state.p.lapseRate);
+  const used = state.apiForcing.meta.station.used;
+  const vars = Object.entries(used).filter(([k, v]) => v > 0 && t(`mfVars.${k}`) !== `mfVars.${k}`)
+    .map(([k, v]) => `${t(`mfVars.${k}`)} ${Math.round(v * 100)} %`).join(', ');
+  const hs = state.apiForcing.obsHS.length ? `${state.apiForcing.obsHS.length} h` : '—';
+  const lines = [fill(t('mfUsed'), { nom: s.nom, alt: Math.round(s.alt), dist: s.dist.toFixed(0), vars: vars || '—', hs })];
+  const dz = Math.round(s.alt - state.p.altitude);
+  if (Math.abs(dz) > 300) lines.push(fill(t('mfWarnAlt'), { dz: Math.abs(dz), dir: t(dz > 0 ? 'mfHigher' : 'mfLower') }));
+  if (s.cover.FF > 0.5 && s.alt < state.p.altitude - 200) lines.push(t('mfWarnWind'));
+  $('#mfInfo').textContent = lines.join(' ');
 }
 function onSitePick({ lat, lon, altitude, label, pending }) {
   state.p.latitude = +lat.toFixed(4);
@@ -243,7 +294,8 @@ function render() {
   const ci = state.ci;
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
-  drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW')]);
+  const st = sim.forcing.meta?.station;
+  drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW'), st ? `${t('mfObsHS')} (${st.nom}, ${Math.round(st.alt)} m)` : '']);
   drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx, t('axisHeight'));
   // légende des repères dessinés par-dessus la stratigraphie
   const marks = `<span class="tip" tabindex="0"><i class="mk mk-rel"></i>${t('legRelease')}<span class="tipbox" role="tooltip"><b>${t('legRelease')}</b>${t('legReleaseD')}</span></span>`
@@ -545,10 +597,15 @@ function bind() {
       const start = getDay($('#apiStart')), end = getDay($('#apiEnd'));
       if (!start || !end || start > end) { $('#apiInfo').textContent = t('dateRangeErr'); return; }
       const f = await fetchOpenMeteo({ lat: state.p.latitude, lon: state.p.longitude, start, end, altitude: state.p.altitude });
-      state.apiForcing = f;
+      state.apiForcing = state.apiBase = f;
+      state.apiRange = { start, end };
+      resetStation();
+      $('#mfSearch').disabled = false;
       $('#apiInfo').textContent = `${f.records.length} h · ${f.meta.source} · ${f.meta.altitude} m`;
     } catch (err) { $('#apiInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };
+  $('#mfSearch').onclick = searchStations;
+  $('#mfStation').onchange = (e) => useStation(e.target.value);
   $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };
   $('#timeSlider').oninput = (e) => { state.idx = +e.target.value; state.skier = null; render(); };
   $('#cvStrat').onclick = (e) => {

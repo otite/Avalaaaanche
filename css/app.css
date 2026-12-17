@@ -196,3 +196,8 @@ canvas { width: 100%; display: block; }
 .sidebar label > input, .sidebar label > select, .datewrap { min-width: 0; }
 .datewrap { width: 100%; }
 .datewrap .datefield { width: 100%; min-width: 0; }
+
+/* station Météo-France (onglet Open-Meteo) */
+.mf { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.mf-title { display: flex; align-items: center; margin: 0; font-size: 12px; color: var(--text); }
+.mf select { width: 100%; min-width: 0; }
