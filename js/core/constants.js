@@ -36,8 +36,9 @@ export const DEFAULT_PARAMS = {
   surroundAlbedo: 0.6,     // albédo du terrain environnant (réflexion vers la pente)
 
   // --- Précipitations / neige fraîche ---
-  rainSnowThreshold: 1.2,  // °C, seuil de phase (SNOWPACK THRESH_RAIN = 1.2 °C)
-  rainSnowWidth: 1.0,      // °C, largeur de la zone mixte
+  rainSnowThreshold: 0.8,  // °C, milieu de la zone mixte (calé au Grand-Bornand ; SNOWPACK : 1.2 °C)
+  rainSnowWidth: 2.0,      // °C, largeur de la zone mixte : neige sous −0.2 °C, pluie au-dessus de 1.8 °C
+  wetSnowBonus: 100,       // kg m-3, supplément de densité de la neige humide (rampe −2 → +1 °C)
   newSnowLaw: 'pahaut',    // 'pahaut' (Crocus, Vionnet 2012) | 'fixed'
   newSnowFixedRho: 100,    // kg m-3 si loi fixe
   lapseRate: -0.0065,      // K m-1, gradient pour la réduction d'altitude

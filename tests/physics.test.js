@@ -312,6 +312,18 @@ test('Dates : saisie jj/mm/aa, affichage selon la langue, horodatages français'
   assert(f.records.length === 2 && f.records[0].t === Date.UTC(2026, 0, 14, 7), 'CSV au format français');
 });
 
+test('Phase et densité de la neige fraîche (calage Grand-Bornand)', async () => {
+  const { snowFraction, newSnowDensity } = await import('../js/physics/newsnow.js');
+  const p = DEFAULT_PARAMS;
+  assert(snowFraction(-0.3, p) === 1 && snowFraction(1.9, p) === 0, 'neige sous −0,2 °C, pluie au-dessus de 1,8 °C');
+  assert(Math.abs(snowFraction(0.8, p) - 0.5) < 1e-9, 'moitié-moitié au seuil');
+  const pahaut = (T, U) => 109 + 6 * T + 26 * Math.sqrt(U);
+  assert(Math.abs(newSnowDensity(-5, 1, p) - pahaut(-5, 1)) < 1e-9, 'neige froide : Pahaut seul');
+  assert(Math.abs(newSnowDensity(1, 1, p) - (pahaut(1, 1) + p.wetSnowBonus)) < 1e-9, 'neige humide : supplément complet à +1 °C');
+  const r0 = newSnowDensity(0, 1, p);
+  assert(r0 > 180 && r0 < 220, `neige à 0 °C, vent faible : ${r0.toFixed(0)} kg/m³`);
+});
+
 test('Le module de graphiques se charge (pas d’erreur de syntaxe)', async () => {
   const m = await import('../js/ui/charts.js');
   assert(typeof m.drawStrat === 'function', 'drawStrat exporté');

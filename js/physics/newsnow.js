@@ -10,9 +10,14 @@ export function snowFraction(TA, p) {
 
 // Densité de la neige fraîche.
 // 'pahaut' : rho = 109 + 6 (Ta − Tf) + 26 U^0.5, min 50 kg m-3 (Pahaut 1976, utilisée par Crocus, Vionnet et al. 2012).
+// Supplément de neige humide (calage empirique, pas une loi publiée) : + wetSnowBonus, en rampe
+// de 0 à −2 °C jusqu'au plein à +1 °C. Calé sur les hauteurs de neige mesurées au Grand-Bornand
+// (74136005, 1430 m) et contrôlé à Flaine (74014004, 1611 m), saison 2026-27 : voir docs/PARAMETRES.md.
+export const WET_RAMP = [-2, 1];
 export function newSnowDensity(TA, VW, p) {
   if (p.newSnowLaw === 'fixed') return p.newSnowFixedRho;
-  return clamp(109 + 6 * TA + 26 * Math.sqrt(Math.max(VW, 0)), 50, 350);
+  const wet = (p.wetSnowBonus || 0) * clamp((TA - WET_RAMP[0]) / (WET_RAMP[1] - WET_RAMP[0]), 0, 1);
+  return clamp(109 + 6 * TA + 26 * Math.sqrt(Math.max(VW, 0)) + wet, 50, 350);
 }
 
 // Crée une couche de neige fraîche pour une masse donnée (kg m-2).
