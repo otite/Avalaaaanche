@@ -22,6 +22,7 @@ export class Column {
     this.G = new Float64Array(0);
     this.diag = {};
     this.windIn = 0; this.windOut = 0;
+    this.sublTot = 0; this.depoTot = 0; this.blownTot = 0; // kg par m² horizontal, cumulés (blown : givre emporté par le vent)
   }
   get HS() { let h = 0; for (const l of this.layers) h += l.h; return h; }
   get SWE() { let m = 0; for (const l of this.layers) m += l.swe; return m; }
@@ -40,6 +41,7 @@ export class Column {
     // 2. Énergie (conduction + surface)
     const m = { ...met, rain: inputs.rain / dt };
     this.diag = heatStep(this, m, inputs.sw, inputs.lw, p, dt);
+    this.sublTot += this.diag.subl; this.depoTot += this.diag.depo;
     // 3. Givre de surface
     surfaceHoar(this, this.diag.depo, met, t);
     // 4. Eau liquide

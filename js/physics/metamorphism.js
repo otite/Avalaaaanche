@@ -92,12 +92,15 @@ export function surfaceHoar(col, depo, met, t) {
   const L = col.layers;
   if (!L.length) return;
   const top = L[L.length - 1];
-  // destruction par le vent ou la fonte
-  if (top.sh && (met.VW > 7 || top.W > 0)) {
-    if (met.VW > 7) { L.pop(); return; }
+  // destruction par le vent
+  if (top.sh && met.VW > 7) { col.blownTot = (col.blownTot || 0) + top.swe; L.pop(); return; }
+  if (depo <= 0) return;
+  // conditions de formation : vent faible, ciel dégagé (refroidissement radiatif), pas de précipitations.
+  // Sinon, le dépôt de vapeur s'ajoute simplement à la couche de surface (bilan de masse fermé).
+  if (met.VW > 4 || col.Ts > -0.5 || met.PSUM > 0.02 || met.CC > 0.5) {
+    top.M += depo; top.h += depo / Math.max(top.rhoDry, 100);
+    return;
   }
-  // conditions de formation : dépôt de vapeur, vent faible, ciel dégagé (refroidissement radiatif), pas de précipitations
-  if (depo <= 0 || met.VW > 4 || col.Ts > -0.5 || met.PSUM > 0.02 || met.CC > 0.5) return;
   const rhoSH = 100;
   if (top.sh) {
     top.M += depo; top.h += depo / rhoSH;

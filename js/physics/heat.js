@@ -14,18 +14,27 @@ export function snowConductivity(rho) {
 // d'énergie de surface linéarisé, avec changement de phase.
 // col : colonne (layers bas→haut, soil profond→surface, Ts), met : forçage du pas,
 // swIn : SW incident sur la pente (W m-2), lwIn : LW incident.
+//
+// Convention géométrique : les couches stockent M, W par m² HORIZONTAL et h à la VERTICALE
+// (comme HS). Tous les flux (SW, LW, H, LE, pluie, flux géothermique) sont par m² DE PENTE.
+// Le calcul se fait donc par m² de pente, en géométrie normale à la pente :
+//   épaisseur normale = h·cosψ, capacité calorifique = heatCap·cosψ.
+// Les masses issues des flux (fonte de surface, sublimation, dépôt), obtenues par m² de pente,
+// sont ramenées par m² horizontal (÷ cosψ) avant d'être appliquées aux couches.
+// Le sol (profondeurs fixes) est considéré directement en géométrie normale à la pente.
 export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
   const L = col.layers;
   const soil = col.soil;
   const nS = soil.length;
   const hasSnow = L.length > 0;
   const n = nS + L.length;
+  const cp = Math.cos(((col.slope || 0) * Math.PI) / 180);
   const k = new Float64Array(n), h = new Float64Array(n), C = new Float64Array(n);
   const T = new Float64Array(n), S = new Float64Array(n);
   for (let i = 0; i < nS; i++) { k[i] = soil[i].k; h[i] = soil[i].h; C[i] = soil[i].C; T[i] = soil[i].T; }
   for (let j = 0; j < L.length; j++) {
     const i = nS + j, l = L[j];
-    k[i] = snowConductivity(l.rho); h[i] = l.h; C[i] = Math.max(l.heatCap, 50); T[i] = l.T;
+    k[i] = snowConductivity(l.rho); h[i] = Math.max(l.h, 1e-4) * cp; C[i] = Math.max(l.heatCap, 50) * cp; T[i] = l.T;
   }
 
   // --- Rayonnement solaire : absorption en surface et en profondeur ---
@@ -40,7 +49,7 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
       if (!p.swExtinction) { swSurf += I; continue; }
       for (let j = L.length - 1; j >= 0 && I > 1e-6; j--) {
         const beta = extinction(L[j].rho, L[j].dopt)[b];
-        const a = I * (1 - Math.exp(-beta * L[j].h));
+        const a = I * (1 - Math.exp(-beta * h[nS + j])); // trajet normal à la pente
         S[nS + j] += a; I -= a;
       }
       S[nS - 1] += I; // le reste atteint le sol
@@ -91,19 +100,22 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
     col.Ts = Ts;
     for (let i = 0; i < n; i++) T[i] = Tn[i];
 
-    // sublimation / dépôt (kg m-2), appliqués à la couche de surface
-    const mflux = ebF.massFlux * dts;
-    if (mflux > 0) diag.depo += mflux; else diag.subl -= mflux;
+    // sublimation / dépôt (kg par m² horizontal), appliqués à la couche de surface
+    const mflux = (ebF.massFlux * dts) / cp;
+    if (hasSnow && mflux > 0) diag.depo += mflux; // ajouté à la surface par surfaceHoar
 
     // écriture + changement de phase
     for (let i = 0; i < nS; i++) soil[i].T = T[i];
+    // fonte de surface : appliquée depuis le haut ; si la couche de surface est trop mince
+    // (ex. givre résiduel), le reste de l'énergie fond les couches sous-jacentes.
+    let meltLeft = surfMeltE / PHYS.Lf / cp;
+    for (let j = L.length - 1; j >= 0 && meltLeft > 0; j--) {
+      const dm = Math.min(meltLeft, L[j].M);
+      meltMass(L[j], dm); diag.melt += dm; meltLeft -= dm;
+    }
     for (let j = 0; j < L.length; j++) {
       const l = L[j];
       l.T = T[nS + j];
-      if (j === L.length - 1 && surfMeltE > 0) {
-        const dm = Math.min(surfMeltE / PHYS.Lf, l.M);
-        meltMass(l, dm); diag.melt += dm;
-      }
       if (l.T > 0) {
         const E = l.heatCap * l.T;
         const dm = Math.min(E / PHYS.Lf, l.M);
@@ -118,13 +130,14 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
         if (dm > 0.05) l.frozenCrust = true;
       }
       T[nS + j] = l.T;
-      C[nS + j] = Math.max(l.heatCap, 50);
-      h[nS + j] = Math.max(l.h, 1e-4);
+      C[nS + j] = Math.max(l.heatCap, 50) * cp;
+      h[nS + j] = Math.max(l.h, 1e-4) * cp;
     }
     if (hasSnow && mflux !== 0) {
       const tl = L[L.length - 1];
       if (mflux < 0) {
         const dm = Math.min(-mflux, tl.M);
+        diag.subl += dm;
         const f = tl.M > 0 ? (tl.M - dm) / tl.M : 0;
         tl.M -= dm; tl.h *= f;
       }

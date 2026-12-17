@@ -94,10 +94,42 @@ test('Conservation de l’eau sur une saison (colonne plate)', () => {
   sim.run(1e6);
   const col = sim.cols[0];
   const precip = sim.metLog.reduce((a, m) => a + m.PSUM, 0);
-  // bilan : précipitations = SWE + ruissellement + sublimation nette (dépôt négatif)
-  const subl = sim.snaps[0].length; // indicatif
-  const resid = precip - col.SWE - col.runoff;
-  assert(Math.abs(resid) < 0.25 * precip, `résidu ${resid.toFixed(1)} mm (sublimation/dépôt) sur ${precip.toFixed(1)} mm, ${subl} h`);
+  // bilan fermé : précipitations + dépôt − sublimation − givre emporté = SWE + ruissellement
+  const resid = precip + col.depoTot - col.sublTot - col.blownTot - col.SWE - col.runoff;
+  assert(Math.abs(resid) < 0.001 * precip, `résidu ${resid.toFixed(3)} mm sur ${precip.toFixed(1)} mm`);
+});
+
+test('Fonte de surface : une fine couche de givre en surface ne bloque pas la fonte', () => {
+  const p = { ...DEFAULT_PARAMS };
+  const col = new Column('T', 0, 0, p);
+  col.layers = [new Layer({ M: 50, h: 0.15, T: 0 }), new Layer({ M: 0.01, h: 0.0001, T: 0, sh: true, type: 'SH' })];
+  col.Ts = 0;
+  col.soil.forEach((s) => (s.T = 0));
+  const d = heatStep(col, { TA: 8, RH: 60, VW: 2, P: 80000 }, 800, 320, p, 3600);
+  assert(d.melt > 1, `fonte ${d.melt.toFixed(2)} kg m-2 (limitée à la masse du givre ?)`);
+});
+
+test('Énergie sur pente : énergie stockée (par m² de pente) = flux entrant, quelle que soit la pente', () => {
+  const p = { ...DEFAULT_PARAMS, swExtinction: false };
+  const temps = [];
+  for (const slope of [0, 38]) {
+    const cp = Math.cos((slope * Math.PI) / 180);
+    const col = new Column('T', 180, slope, p);
+    col.layers = [new Layer({ M: 60, h: 0.2, T: -8 }), new Layer({ M: 40, h: 0.25, T: -12 })];
+    col.Ts = -12;
+    // couches : par m² horizontal → ×cosψ pour passer par m² de pente ; sol déjà normal à la pente
+    const E = () => col.layers.reduce((a, l) => a + l.heatCap * cp * l.T, 0) + col.soil.reduce((a, s) => a + s.C * s.T, 0);
+    const e0 = E();
+    let inflow = 0;
+    for (let i = 0; i < 6; i++) {
+      const d = heatStep(col, { TA: -10, RH: 80, VW: 1, P: 80000 }, 300, 220, p, 3600);
+      inflow += (d.G + p.geoFlux) * 3600;
+    }
+    const ratio = (E() - e0) / inflow;
+    assert(ratio > 0.9 && ratio < 1.1, `pente ${slope}° : stocké/entrant = ${ratio.toFixed(3)}`);
+    temps.push(col.layers[1].T);
+  }
+  assert(Math.abs(temps[0] - temps[1]) > 0.05, 'la pente doit modifier l’évolution thermique');
 });
 
 test('Import SMET', () => {

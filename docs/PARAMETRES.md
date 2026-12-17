@@ -93,6 +93,9 @@ F(Ts) = SW_surf + ε·LW↓ − εσTs⁴ + H + LE + Q_pluie.
 - Schéma d'Euler implicite (algorithme de Thomas). Le bilan de surface est linéarisé puis couplé implicitement à la couche supérieure. Si Ts dépasserait 0 °C, on bascule en condition de Dirichlet Ts = 0 et l'excédent fait fondre la surface.
 - 4 sous-pas par heure ; 6 couches de sol (k = 1.5 W/m/K, C = 2 MJ/m³/K) et flux géothermique à la base.
 - Changement de phase par couche : fonte si T > 0, regel si T < 0 avec de l'eau présente. Un regel important marque une croûte (MFcr).
+- La fonte de surface commence par la couche du haut ; si celle-ci est trop mince (givre résiduel), le reste de l'énergie fond les couches du dessous.
+- **Géométrie sur pente.** Les couches stockent leur masse par m² horizontal et leur épaisseur à la verticale (comme HS). Les flux (rayonnement, flux turbulents, pluie, flux géothermique) sont par m² de pente. La conduction se calcule donc par m² de pente, en géométrie normale à la pente : épaisseur h·cos ψ, capacité calorifique C·cos ψ. Les masses issues des flux (fonte de surface, sublimation, dépôt) sont ramenées par m² horizontal (÷ cos ψ). Le sol est traité directement en géométrie normale à la pente.
+- **Bilan de vapeur.** La sublimation est retirée de la couche de surface. Le dépôt forme du givre de surface quand les conditions sont réunies (voir D6) ; sinon, il s'ajoute à la couche de surface. Le bilan de masse est fermé : précipitations + dépôt − sublimation − givre emporté par le vent = SWE + ruissellement (vérifié par les tests à 0,1 % près).
 
 ### D5. Tassement (`compaction.js`)
 - Viscosité (✅ Vionnet et al. 2012) : η = f₁ f₂ η₀ (ρ/c_η) exp(a_η(T_f − T) + b_η ρ), avec η₀ = 7.62237·10⁶ Pa·s, a_η = 0.1 K⁻¹, b_η = 0.023 m³/kg, c_η = 250 kg/m³ ; f₁ = 1/(1+60·θw) (eau) ; f₂ = taille de grain.
