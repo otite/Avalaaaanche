@@ -736,13 +736,20 @@ function bind() {
     const massif = $('#braMassif').value;
     localStorage.setItem('ava.braMassif', massif);
     const start = parisDay(sim.t0), end = parisDay(sim.recs[sim.recs.length - 1].t);
+    const bar = $('#braBar'), box = bar.parentElement, btn = $('#braLoad');
+    bar.style.transform = 'scaleX(0)'; box.classList.remove('hidden'); btn.disabled = true;
+    $('#braInfo').textContent = fill(t('braLoading'), { n: 0, tot: '…' });
     try {
-      const bulletins = await fetchBulletins(massif, start, end, (n, tot) => { $('#braInfo').textContent = fill(t('braLoading'), { n, tot }); });
+      const bulletins = await fetchBulletins(massif, start, end, (n, tot) => {
+        $('#braInfo').textContent = fill(t('braLoading'), { n, tot });
+        bar.style.transform = `scaleX(${(n / tot).toFixed(3)})`;
+      });
       state.bra = { massif, bulletins, snow: snowSeries(bulletins) };
       $('#braInfo').textContent = fill(t('braLoaded'), { n: bulletins.length, massif })
         + (bulletins.failed ? ` · ${fill(t('braFailed'), { n: bulletins.failed })}` : '');
       render();
     } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+    finally { box.classList.add('hidden'); btn.disabled = false; }
   };
   $('#mfStation').onchange = (e) => useStation(e.target.value);
   $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };

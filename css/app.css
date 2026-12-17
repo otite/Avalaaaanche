@@ -164,6 +164,8 @@ canvas { width: 100%; display: block; }
 .verdict-bra.cmp-more { color: var(--warn); } .verdict-bra.cmp-less { color: var(--danger); } .verdict-bra.cmp-agree { color: var(--ok); }
 .bra-load { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bra-load select { width: auto; min-width: 12em; }
+.bra-progress { width: 140px; }
+#braBar { height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .15s; }
 .verdict-note { margin: 0; color: var(--faint); font-size: 13px; }
 [data-theme="light"] .verdict-note { font-style: italic; }
 
@@ -275,5 +277,5 @@ td.cmp-agree { color: var(--ok); } td.cmp-more { color: var(--warn); } td.cmp-le
   .verdict-badge { font-size: 52px; }
   .welcome { grid-template-columns: 1fr; }
   .welcome .steps { grid-template-columns: 1fr; }
-  .progress { display: none; }
+  .progress:not(.bra-progress) { display: none; }
 }
