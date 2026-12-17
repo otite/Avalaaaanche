@@ -55,6 +55,28 @@ export async function departementOf(lat, lon) {
   return j[0].codeDepartement;
 }
 
+// Départements que touche le cercle de recherche (rayon km) : celui du point, plus ceux de 16 points
+// répartis à mi-distance et à la distance de recherche. Près d'une limite départementale (fréquent en
+// montagne : les Aravis séparent la Savoie de la Haute-Savoie), la station la plus proche peut être
+// dans le département voisin. Les points hors de France sont ignorés.
+export async function departementsAround(lat, lon, km = 40) {
+  const pts = [[lat, lon]];
+  const dLat = km / 111.32, dLon = km / (111.32 * Math.cos((lat * Math.PI) / 180));
+  for (const f of [0.5, 1]) for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    pts.push([lat + f * dLat * Math.cos(a), lon + f * dLon * Math.sin(a)]);
+  }
+  // un point hors de France (mfNoDept) est ignoré ; une erreur réseau sur le point lui-même est remontée
+  const found = await Promise.all(pts.map(([la, lo], i) => departementOf(la.toFixed(5), lo.toFixed(5)).catch((e) => {
+    if (i === 0 && e.message !== 'mfNoDept') throw e;
+    return null;
+  })));
+  const deps = [...new Set(found.filter(Boolean))];
+  if (!deps.length) throw new Error('mfNoDept');
+  // le département du point d'abord
+  return found[0] ? [found[0], ...deps.filter((d) => d !== found[0])] : deps;
+}
+
 // Fichiers du département couvrant la période (le nom du fichier « latest » change à chaque saison).
 export async function deptFiles(dep, start, end) {
   const r = await fetch(DATASET);
@@ -71,6 +93,16 @@ export async function deptFiles(dep, start, end) {
     .filter((f) => f.to >= y0 && f.from <= y1);
 }
 
+// Plusieurs départements : enregistrements concaténés (une station n'appartient qu'à un département).
+export async function loadDeptsHourly(deps, start, end, onProgress = () => {}) {
+  const rows = [];
+  for (const dep of deps) {
+    const r = await loadDeptHourly(dep, start, end, (n) => onProgress(dep, rows.length + n));
+    rows.push(...r);
+  }
+  return rows;
+}
+
 const cache = new Map();
 // Télécharge et décompresse en flux, en ne gardant que la période (mémoire limitée).
 export async function loadDeptHourly(dep, start, end, onProgress = () => {}) {
@@ -80,7 +112,9 @@ export async function loadDeptHourly(dep, start, end, onProgress = () => {}) {
   if (!files.length) throw new Error('mfNoFile');
   const rows = [];
   for (const f of files) {
-    const res = await fetch(f.url);
+    // le serveur S3 de Météo-France coupe parfois la connexion : une nouvelle tentative
+    let res;
+    try { res = await fetch(f.url); } catch { res = await fetch(f.url); }
     if (!res.ok) throw new Error(`Météo-France ${res.status}`);
     const p = makeMFParser(start, end);
     const reader = res.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();

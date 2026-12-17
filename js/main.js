@@ -3,7 +3,7 @@ import { fmtDate, fmtDay, fmtDayISO, parseDay, clamp } from './core/util.js';
 import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
-import { departementOf, loadDeptHourly, stationsNear, stationRecords } from './forcing/meteofrance.js';
+import { departementsAround, loadDeptsHourly, stationsNear, stationRecords } from './forcing/meteofrance.js';
 import { listMassifs, fetchBulletins, riskAt, compareLevel, braHsFor, parisDay, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
@@ -137,9 +137,9 @@ async function searchStations() {
   const btn = $('#mfSearch');
   btn.disabled = true;
   try {
-    const dep = await departementOf(state.p.latitude, state.p.longitude);
-    $('#mfInfo').textContent = fill(t('mfLoading'), { dep, n: 0 });
-    state.mfRows = await loadDeptHourly(dep, start, end, (n) => { $('#mfInfo').textContent = fill(t('mfLoading'), { dep, n }); });
+    const deps = await departementsAround(state.p.latitude, state.p.longitude, 40);
+    $('#mfInfo').textContent = fill(t('mfLoading'), { dep: deps.join(', '), n: 0 });
+    state.mfRows = await loadDeptsHourly(deps, start, end, (dep, n) => { $('#mfInfo').textContent = fill(t('mfLoading'), { dep: `${dep} (${deps.join(', ')})`, n }); });
     state.mfStations = stationsNear(state.mfRows, state.p.latitude, state.p.longitude, start, end);
     const sel = $('#mfStation');
     if (!state.mfStations.length) { $('#mfInfo').textContent = t('mfNoStation'); sel.classList.add('hidden'); return; }

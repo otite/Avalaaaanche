@@ -325,6 +325,21 @@ test('Phase et densité de la neige fraîche (calage Grand-Bornand)', async () =
   assert(r0 > 180 && r0 < 220, `neige à 0 °C, vent faible : ${r0.toFixed(0)} kg/m³`);
 });
 
+test('Stations Météo-France : départements voisins dans le rayon de recherche', async () => {
+  const { departementsAround } = await import('../js/forcing/meteofrance.js');
+  const real = globalThis.fetch;
+  // faux service : limite départementale à 45.85° N, hors de France au-delà de 7° E
+  globalThis.fetch = async (url) => {
+    const q = new URL(url).searchParams, la = +q.get('lat'), lo = +q.get('lon');
+    const body = lo > 7 ? [] : [{ codeDepartement: la < 45.85 ? '73' : '74' }];
+    return { ok: true, json: async () => body };
+  };
+  try {
+    const deps = await departementsAround(45.848, 6.447, 40);
+    assert(deps[0] === '73' && deps.includes('74') && deps.length === 2, `départements : ${deps}`);
+  } finally { globalThis.fetch = real; }
+});
+
 test('Vent de crête : interpolation entre 850 et 700 hPa', async () => {
   const { freeWindAt } = await import('../js/forcing/importers.js');
   const lv = { v8: 4, d8: 350, z8: 1500, v7: 12, d7: 10, z7: 3100 };
