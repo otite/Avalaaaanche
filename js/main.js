@@ -284,7 +284,7 @@ function renderIndices(snap) {
     [t('iRc'), s.rc >= 9 ? '—' : `${(s.rc * 100).toFixed(0)} cm`, cls(s.rc, 0.3, 0.6), t('hRc')],
     [t('iSn38'), fmt(s.Sn38), cls(s.Sn38, 1, 1.5), t('hSn38')], [t('iSK38'), fmt(s.SK38), cls(s.SK38, 1, 1.3), t('hSK38')],
     [t('iLemons'), `${s.lemons} / 6`, cls(s.lemons, 5, 4, true), t('hLemons')], [t('iRta'), s.rta.toFixed(2), cls(s.rta, 0.8, 0.7, true), t('hRta')],
-    [t('iLwc'), s.lwcIdx.toFixed(2), cls(s.lwcIdx, 1, 0.6, true), t('hLwc')], [t('iPunst'), `${(s.pUnst * 100).toFixed(0)} %`, cls(s.pUnst, 0.77, 0.5, true), t('hPunst')],
+    [t('iLwc'), s.lwcIdx.toFixed(2), cls(s.lwcIdx, 1, 0.6, true), t('hLwc')], [t('iPunst'), `${(s.pUnst * 100).toFixed(0)} / 100`, cls(s.pUnst, 0.77, 0.5, true), t('hPunst')],
   ];
   if (s.weak >= 0) {
     const lay = decodeSnapshot(snap)[s.weak];
@@ -337,7 +337,7 @@ function renderEvents() {
   $('#evCount').textContent = `${sim.events.length}`;
   if (!sim.events.length) { el.innerHTML = `<p class="help">${t('noEvents')}</p>`; return; }
   const kc = { slab: '#ff5d5d', wet: '#ffb347', loose: '#9ecbff' };
-  el.innerHTML = `<table><thead><tr><th>${t('dateUTC')}</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}</th></tr></thead><tbody>${
+  el.innerHTML = `<table><thead><tr><th>${t('dateUTC')}</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}${hint(t('flowNote'), 'down left', t('runout'))}</th></tr></thead><tbody>${
     sim.events.map((e, i) => `<tr data-i="${i}" class="${state.shownEvent === e ? 'sel' : ''}"><td class="mono">${fmtDate(e.t)}</td><td>${e.aspect}</td>
       <td><span class="sw" style="background:${kc[e.kind]}"></span>${t('kinds.' + e.kind)} · ${t('problems.' + e.problem)}</td><td>${e.size}</td>
       <td>${(e.depth * 100).toFixed(0)} cm</td><td title="${t(`grains.${e.weakType}.n`)}"><span class="sw" style="background:${GRAIN[e.weakType]?.color}"></span>${t(`grains.${e.weakType}.n`)}</td><td>${e.flow.runout.toFixed(0)} m</td></tr>`).join('')
@@ -420,7 +420,8 @@ function renderSlope(animating) {
       <span>${t('size')} <b>${ev.size}</b></span><span>${t('depth')} <b>${(ev.depth * 100).toFixed(0)} cm</b></span>
       <span>${t('weak')} <b>${t(`grains.${ev.weakType}.n`)}</b></span><span>${t('vmax')} <b>${f.vmax.toFixed(0)} m/s</b></span>
       <span>${t('runout')} <b>${f.runout.toFixed(0)} m</b></span><span>${t('alpha')} <b>${f.alpha.toFixed(1)}°</b></span>
-      <span>${t('pressure')} <b>${f.pressure.toFixed(0)} kPa</b></span><span>μ <b>${f.mu.toFixed(2)}</b></span>`;
+      <span>${t('pressure')} <b>${f.pressure.toFixed(0)} kPa</b></span><span>μ <b>${f.mu.toFixed(2)}</b></span>
+      <span class="help flow-note">${t('flowNote')}</span>`;
   } else if (!state.skier) html += `<span class="help">${t('noEvent')}</span>`;
   info.innerHTML = html;
 }
@@ -458,7 +459,12 @@ function exportAs(kind) {
       return [new Date(s.t).toISOString(), s.HS.toFixed(3), s.SWE.toFixed(1), m.TA.toFixed(2), m.PSUM.toFixed(2), m.VW.toFixed(1), s.Ts.toFixed(2),
         s.sum.Sn38.toFixed(2), s.sum.SK38.toFixed(2), s.sum.SK.toFixed(2), s.sum.rc.toFixed(2), s.sum.lemons, s.sum.rta.toFixed(2), s.sum.lwcIdx.toFixed(2), s.sum.pUnst.toFixed(2), s.problems.join('|')].join(',');
     });
-    download(`avalaaaanche-${id}.csv`, [head, ...rows].join('\n'), 'text/csv');
+    const note = [
+      '# Avalaaaanche - simulation pedagogique d\'une pente ideale (inclinaison fixee, pas de relief reel) / educational simulation of an idealised slope',
+      '# Punstable : score indicatif 0-1 propre a l\'outil, non calibre / tool-specific indicative score, not a calibrated probability',
+      '# Ne remplace ni le bulletin avalanche ni l\'observation de terrain / does not replace the avalanche bulletin or field observation',
+    ];
+    download(`avalaaaanche-${id}.csv`, [...note, head, ...rows].join('\n'), 'text/csv');
   }
   if (kind === 'png') $('#cvStrat').toBlob((b) => download(`stratigraphie-${id}.png`, b));
   if (kind === 'smet') download('forcage.smet', toSMET(sim.metLog, { altitude: state.p.altitude, latitude: state.p.latitude, longitude: state.p.longitude }));
@@ -479,6 +485,8 @@ function toCAAML(snap, id) {
       </caaml:Layer>`).join('\n');
   const temps = lay.map((l) => `      <caaml:Obs><caaml:depth uom="cm">${((HS - (l.z0 + l.z1) / 2) * 100).toFixed(1)}</caaml:depth><caaml:snowTemp uom="degC">${l.T.toFixed(1)}</caaml:snowTemp></caaml:Obs>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
+<!-- Avalaaaanche : profil SIMULÉ sur une pente idéale (inclinaison fixée, pas de relief réel), pas une observation.
+     Outil pédagogique : ne remplace ni le bulletin avalanche ni l'observation de terrain. -->
 <caaml:SnowProfile xmlns:caaml="http://caaml.org/Schemas/SnowProfileIACS/v6.0.3" xmlns:gml="http://www.opengis.net/gml" gml:id="avalaaaanche-${id}">
   <caaml:timeRef><caaml:recordTime><caaml:TimeInstant><caaml:timePosition>${new Date(snap.t).toISOString()}</caaml:timePosition></caaml:TimeInstant></caaml:recordTime></caaml:timeRef>
   <caaml:srcRef><caaml:Operation gml:id="model"><caaml:name>Avalaaaanche (simulation)</caaml:name></caaml:Operation></caaml:srcRef>
