@@ -296,7 +296,7 @@ function render() {
   const ci = state.ci;
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
-  const st = sim.forcing.meta?.station;
+  const st = sim?.forcing?.meta?.station;
   drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW'), st ? `${t('mfObsHS')} (${st.nom}, ${Math.round(st.alt)} m)` : '']);
   drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx, t('axisHeight'));
   // légende des repères dessinés par-dessus la stratigraphie
