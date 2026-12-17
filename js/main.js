@@ -1,5 +1,5 @@
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
-import { fmtDate, fmtDayISO, parseDay, clamp } from './core/util.js';
+import { fmtDate, fmtDay, fmtDayISO, parseDay, clamp } from './core/util.js';
 import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
@@ -297,7 +297,13 @@ function render() {
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
   const st = sim?.forcing?.meta?.station;
-  drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW'), st ? `${t('mfObsHS')} (${st.nom}, ${Math.round(st.alt)} m)` : '']);
+  // hauteurs de neige du BERA à l'altitude du site, pour l'orientation affichée (relevé du matin)
+  const braPts = state.bra && sim ? state.bra.snow
+    .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, state.p.altitude, ci === 0 ? 'FLAT' : colId) }))
+    .filter((p) => p.v != null).map((p) => ({ t: p.t, HS: p.v / 100 })) : [];
+  drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW'),
+    st ? `${t('mfObsHS')} (${st.nom}, ${Math.round(st.alt)} m)` : '',
+    state.bra ? fill(t('braLegHS'), { massif: state.bra.massif }) : ''], braPts);
   drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx, t('axisHeight'));
   // légende des repères dessinés par-dessus la stratigraphie
   const marks = `<span class="tip" tabindex="0"><i class="mk mk-rel"></i>${t('legRelease')}<span class="tipbox" role="tooltip"><b>${t('legRelease')}</b>${t('legReleaseD')}</span></span>`
@@ -313,7 +319,50 @@ function render() {
   renderVerdict(snap);
   renderIndices(snap);
   renderEvents();
+  renderBraTable();
   renderSlope(false);
+}
+
+// Confrontation jour par jour : BERA du jour (risque à l'altitude du site, pentes sensibles, hauteur de neige)
+// et simulation (verdict à midi heure de Paris pour l'orientation affichée, hauteur de neige du matin).
+function renderBraTable() {
+  const panel = $('#braPanel'), el = $('#braTable');
+  const sim = state.sim, bra = state.bra;
+  if (!sim || !bra) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
+  const ci = state.ci, col = sim.cols[ci], alt = state.p.altitude;
+  const snapAt = (t) => { const i = Math.round((t - sim.t0) / 3600e3); return sim.snaps[ci][i] ? { i, s: sim.snaps[ci][i] } : null; };
+  const snowByDate = new Map(bra.snow.map((h) => [h.date, h]));
+  const counts = { agree: 0, more: 0, less: 0 };
+  const rows = bra.bulletins.map((b) => {
+    const noon = snapAt(Date.parse(b.valid + 'T11:00:00Z'));
+    const morning = snapAt(Date.parse(b.valid + 'T06:00:00Z'));
+    if (!noon) return '';
+    const risk = riskAt(b, alt);
+    const { level } = verdictFor(sim, ci, noon.s);
+    const cmp = ci > 0 ? compareLevel(level, risk) : null;
+    if (cmp) counts[cmp]++;
+    const h = snowByDate.get(b.valid);
+    const hsB = h ? braHsFor(h.levels, alt, ci === 0 ? 'FLAT' : col.id) : null;
+    const hsS = morning ? Math.round(morning.s.HS * 100) : null;
+    const aspIn = ci > 0 && b.aspects[col.id];
+    return `<tr data-i="${noon.i}" tabindex="0"><td class="mono">${fmtDay(Date.parse(b.valid + 'T12:00:00Z'))}</td>`
+      + `<td><span class="risk r${risk ?? 0}">${risk ?? '—'}</span></td>`
+      + `<td title="${aspectsList(b)}">${ci === 0 ? '—' : aspIn ? '●' : '○'}</td>`
+      + `<td><span class="vchip v-${level}">${t('vLevel.' + level)}</span></td>`
+      + `<td class="cmp-${cmp || 'none'}">${cmp ? t('braCmpShort.' + cmp) : '—'}</td>`
+      + `<td>${hsB == null ? '—' : Math.round(hsB) + ' cm'}</td><td>${hsS == null ? '—' : hsS + ' cm'}</td>`
+      + `<td class="bra-title">${b.title}</td></tr>`;
+  }).join('');
+  const n = counts.agree + counts.more + counts.less;
+  $('#braSummary').textContent = ci === 0 ? t('braPickAspect')
+    : n ? fill(t('braSummary'), { massif: bra.massif, aspect: col.id, alt, n, agree: counts.agree, more: counts.more, less: counts.less }) : '';
+  el.innerHTML = `<table><thead><tr><th>${t('braDay')}</th><th>${t('braRisk')}</th><th>${t('braAspCol')}</th><th>${t('braSim')}</th><th>${t('braGap')}</th>`
+    + `<th>${t('braHsB')}</th><th>${t('braHsS')}</th><th>${t('braTitle')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  el.querySelectorAll('tbody tr').forEach((tr) => {
+    const go = () => { state.idx = +tr.dataset.i; $('#timeSlider').value = state.idx; state.skier = null; render(); };
+    tr.onclick = go; tr.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  });
 }
 const fmt = (v, d = 2) => (v == null || v >= 9 ? '—' : v.toFixed(d));
 function cls(v, bad, mid, invert = false) {
@@ -644,7 +693,8 @@ function bind() {
     try {
       const bulletins = await fetchBulletins(massif, start, end, (n, tot) => { $('#braInfo').textContent = fill(t('braLoading'), { n, tot }); });
       state.bra = { massif, bulletins, snow: snowSeries(bulletins) };
-      $('#braInfo').textContent = fill(t('braLoaded'), { n: bulletins.length, massif });
+      $('#braInfo').textContent = fill(t('braLoaded'), { n: bulletins.length, massif })
+        + (bulletins.failed ? ` · ${fill(t('braFailed'), { n: bulletins.failed })}` : '');
       render();
     } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };

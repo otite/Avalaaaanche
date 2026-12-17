@@ -198,6 +198,16 @@ dv/dt = g sin θ − μ g cos θ − g v²/(ξ h)
 - ξ = 2000 m/s² ; hauteur d'écoulement h = clamp(2D, 0.5, 4) m. ⚙️
 - Couloir : départ à la pente choisie, couloir, puis zone d'arrêt à `runoutAngle`. On calcule la vitesse maximale, la distance d'arrêt, l'angle α (📚 analogue de l'angle de portée de Lied & Bakkehøi) et la pression ρv²/1000 kPa avec ρ = 300 kg/m³.
 
+## E ter. Confrontation au BERA (`js/forcing/bra.js`)
+
+Les bulletins d'estimation du risque d'avalanche de Météo-France sont archivés au format XML sur data.gouv.fr, un fichier par massif et par jour de rédaction (`AAAA/MM/JJ/xml/Massif_AAAAMMJJhhmmss.xml`, accès direct depuis le navigateur). Le bulletin rédigé le jour J vaut pour J+1 ; l'archive est mise en ligne avec environ un jour de retard. ✅ https://files.data.gouv.fr/meteofrance/data/BULLETIN/BRA/
+
+- **Lus** : risque par tranche d'altitude (RISQUE1 sous ALTITUDE, RISQUE2 au-dessus), risque maximal, pentes sensibles (PENTE), titre, départs spontanés et provoqués, hauteurs de neige nord/sud par niveau d'altitude (ENNEIGEMENT du jour et historique BSH sur 7 jours), neige fraîche sur 24 h.
+- **Hauteur de neige** : interpolée linéairement à l'altitude du site entre les niveaux publiés (pas d'extrapolation au-dessus du plus haut). Versant nord pour N, NE, NW ; sud pour S, SE, SW ; moyenne des deux pour E, W et le terrain plat. Elle s'affiche en losanges sur le graphique Météo.
+- **Écart de niveau** : le verdict simulé à midi (heure de Paris) est comparé à l'indice du BERA à l'altitude du site. Fourchettes admises : Stable 1–2, Fragile 2–3, Instable ou départ 3–5. Hors fourchette : « l'outil est plus alarmiste » (BERA plus bas) ou « plus rassurant » (BERA plus haut). ⚙️ Choix pédagogique, pas une mesure de performance : le BERA couvre un massif entier, la simulation une pente idéale.
+- **Téléchargement** : 8 requêtes en parallèle au plus, délai maximal de 15 s par requête avec une nouvelle tentative (le serveur laisse parfois des requêtes sans réponse) ; les jours en échec sont signalés et repris au chargement suivant.
+- Premier essai (Aravis, 2000 m, versant N, Open-Meteo du 01/11 au 17/12/2026) : 41 bulletins, 28 jours cohérents, 10 où l'outil est plus alarmiste, 3 où il est plus rassurant (épisodes de risque 3 des 11–12/12 et 16/12, liés à la neige humide en adret et aux plaques à vent, que la simulation ne voit pas en versant nord).
+
 ## F. Sorties
 - Stratigraphie temps × hauteur, colorée par type de grain (couleurs IACS), densité, température, eau, SK, rc ou date de dépôt.
 - Profil : pyramide de dureté, T(z), ρ(z), eau liquide, couche critique.

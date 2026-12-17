@@ -70,11 +70,23 @@ export function hsAt(levels, alt, side) {
   return null; // au-dessus du plus haut niveau publié : pas d'extrapolation
 }
 
+// Texte d'une URL avec délai maximal (réponse et lecture du corps) et une nouvelle tentative :
+// le serveur laisse parfois une requête sans réponse. Renvoie null si le statut n'est pas 2xx.
+async function fetchText(url, ms = 15000, tries = 2) {
+  for (let k = 1; ; k++) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      return r.ok ? await r.text() : null;
+    } catch (e) { if (k >= tries) throw e; } finally { clearTimeout(timer); }
+  }
+}
+
 // Liste des fichiers XML d'un jour (index de répertoire HTML).
 async function listDay(iso) {
-  const r = await fetch(`${BASE}/${dayPath(iso)}/xml/`);
-  if (!r.ok) return [];
-  const html = await r.text();
+  const html = await fetchText(`${BASE}/${dayPath(iso)}/xml/`);
+  if (!html) return [];
   return [...html.matchAll(/href="([^"]+\.xml)"/g)].map((m) => decodeURIComponent(m[1].split('/').pop()));
 }
 
@@ -96,23 +108,29 @@ export async function fetchBulletin(massif, iso) {
   let b = null;
   if (files.length) {
     const name = files[files.length - 1];
-    const r = await fetch(`${BASE}/${dayPath(iso)}/xml/${encodeURIComponent(name)}`);
-    if (r.ok) b = parseBRA(await r.text());
+    const xml = await fetchText(`${BASE}/${dayPath(iso)}/xml/${encodeURIComponent(name)}`);
+    if (xml) b = parseBRA(xml);
   }
   cache.set(k, b);
   return b;
 }
 
-// Bulletins valables sur la période [start, end] : rédigés de start−1 à end−1. Requêtes par lots de 12.
+// Bulletins valables sur la période [start, end] : rédigés de start−1 à end−1.
+// 8 requêtes en parallèle au plus ; un jour en échec est simplement absent (failed le compte).
 export async function fetchBulletins(massif, start, end, onProgress = () => {}) {
   const days = [];
   for (let d = addDays(start, -1); d <= addDays(end, -1); d = addDays(d, 1)) days.push(d);
   const out = [];
-  for (let i = 0; i < days.length; i += 12) {
-    const part = await Promise.all(days.slice(i, i + 12).map((d) => fetchBulletin(massif, d).catch(() => null)));
-    out.push(...part.filter(Boolean));
-    onProgress(Math.min(days.length, i + 12), days.length);
-  }
+  let next = 0, done = 0, failed = 0;
+  const worker = async () => {
+    while (next < days.length) {
+      const d = days[next++];
+      try { const b = await fetchBulletin(massif, d); if (b) out.push(b); } catch { failed++; }
+      onProgress(++done, days.length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(8, days.length) }, worker));
+  out.failed = failed;
   return out.sort((a, b) => a.valid.localeCompare(b.valid));
 }
 

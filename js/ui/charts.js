@@ -87,7 +87,9 @@ function timeAxis(ctx, x0, x1, y, t0, t1) {
 
 // ---------- météo ----------
 const OBS_COLOR = '#ffd166';
-export function drawMeteo(cv, sim, ci, idx, labels) {
+const BRA_COLOR = '#f78c6c';
+// bra (optionnel) : [{ t, HS (m) }] hauteurs de neige du BERA pour l'orientation affichée
+export function drawMeteo(cv, sim, ci, idx, labels, bra = []) {
   const { ctx, w, h } = setup(cv);
   if (!sim || !sim.metLog.length) return;
   const m = sim.metLog, S = sim.snaps[ci], F = sim.snaps[0];
@@ -96,8 +98,10 @@ export function drawMeteo(cv, sim, ci, idx, labels) {
   const X = (i) => L + (i / Math.max(1, nTot - 1)) * pw;
   const hTop = (h - T - B) * 0.62, yTop0 = T, yBot0 = T + hTop + 6, hBot = h - B - yBot0;
   // HS (droite) et TA (gauche)
-  const obs = (sim.forcing?.obsHS || []).filter((o) => o.t >= sim.t0 && o.t <= sim.recs[nTot - 1].t);
-  const hsMax = Math.max(0.5, ...S.map((s) => s.HS), ...F.map((s) => s.HS), ...obs.map((o) => o.HS)) * 1.1;
+  const inRange = (o) => o.t >= sim.t0 && o.t <= sim.recs[nTot - 1].t;
+  const obs = (sim.forcing?.obsHS || []).filter(inRange);
+  const braPts = bra.filter(inRange);
+  const hsMax = Math.max(0.5, ...S.map((s) => s.HS), ...F.map((s) => s.HS), ...obs.map((o) => o.HS), ...braPts.map((o) => o.HS)) * 1.1;
   const tas = m.map((r) => r.TA), tMin = Math.min(-15, ...tas), tMax = Math.max(5, ...tas);
   const YT = (v) => yTop0 + hTop - ((v - tMin) / (tMax - tMin)) * hTop;
   const YH = (v) => yTop0 + hTop - (v / hsMax) * hTop;
@@ -113,6 +117,12 @@ export function drawMeteo(cv, sim, ci, idx, labels) {
     ctx.strokeStyle = '#ffffff66'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
     ctx.beginPath(); F.forEach((s, i) => (i ? ctx.lineTo(X(i), YH(s.HS)) : ctx.moveTo(X(i), YH(s.HS)))); ctx.stroke(); ctx.setLineDash([]);
   }
+  // hauteur de neige du BERA (losanges, une valeur par jour)
+  ctx.strokeStyle = BRA_COLOR; ctx.lineWidth = 1.5;
+  braPts.forEach((o) => {
+    const x = X((o.t - sim.t0) / 3600e3), y = YH(o.HS);
+    ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y); ctx.closePath(); ctx.stroke();
+  });
   // hauteur de neige mesurée par la station (un point toutes les 6 h)
   ctx.fillStyle = OBS_COLOR;
   obs.forEach((o) => {
@@ -146,6 +156,7 @@ export function drawMeteo(cv, sim, ci, idx, labels) {
   const names = labels || ['HS', 'TA', 'PSUM', 'VW'];
   const leg = [[names[0], C.accent], [names[1], '#ff8a65'], [names[2], '#9ecbff'], [names[3], '#c792ea']];
   if (obs.length && names[4]) leg.push([names[4], OBS_COLOR]);
+  if (braPts.length && names[5]) leg.push([names[5], BRA_COLOR]);
   let lx = L + 6;
   leg.forEach(([k, c]) => {
     ctx.fillStyle = c; ctx.fillRect(lx, T + 2, 10, 3); ctx.fillStyle = C.axis; ctx.fillText(k, lx + 14, T + 7);
