@@ -183,7 +183,8 @@ test('Import CSV (séparateur ;, virgule décimale)', () => {
 });
 
 test('Stabilité : SK38 plus faible que Sn38', () => {
-  const L = [new Layer({ M: 30, h: 0.2, d: 0, s: 0.1, gs: 2, type: 'FC', T: -5 }), new Layer({ M: 100, h: 0.5, d: 0, s: 0.8, type: 'RG', T: -5 })];
+  // faces planes à 250 kg/m³ (≈ 1.2 kPa) : fragiles mais tiennent seules sous 100 kg/m² à 38°
+  const L = [new Layer({ M: 50, h: 0.2, d: 0, s: 0.1, gs: 2, type: 'FC', T: -5 }), new Layer({ M: 100, h: 0.5, d: 0, s: 0.8, type: 'RG', T: -5 })];
   L[0].type = 'FC'; L[1].type = 'RG';
   const st = stabilityProfile(L, 38, DEFAULT_PARAMS);
   assert(st.layers[0].SK38 < st.layers[0].Sn38, 'SK38 < Sn38');
@@ -322,6 +323,23 @@ test('Phase et densité de la neige fraîche (calage Grand-Bornand)', async () =
   assert(Math.abs(newSnowDensity(1, 1, p) - (pahaut(1, 1) + p.wetSnowBonus)) < 1e-9, 'neige humide : supplément complet à +1 °C');
   const r0 = newSnowDensity(0, 1, p);
   assert(r0 > 180 && r0 < 220, `neige à 0 °C, vent faible : ${r0.toFixed(0)} kg/m³`);
+});
+
+test('Résistance au cisaillement : lois de SNOWPACK (Jamieson & Johnston)', async () => {
+  const { strengthLaw, shearStrength } = await import('../js/mechanics/strength.js');
+  const L = (type, rho, o = {}) => Object.assign(new Layer({ M: rho * 0.1, h: 0.1, d: 0, s: 0.5, type, T: -5 }), { type }, o);
+  const r = 300 / PHYS.rhoIce;
+  const near = (a, b, msg) => assert(Math.abs(a - b) < 1e-6, `${msg} : ${a} au lieu de ${b}`);
+  near(strengthLaw(L('RG', 300)).c, 7.39 * r ** 1.2, 'RG');
+  near(strengthLaw(L('MF', 300)).c, 21 * r ** 1.24, 'MF');
+  near(strengthLaw(L('FC', 300)).c, 18.5 * r ** 2.11, 'FC');
+  assert(strengthLaw(L('FC', 300)).phi === 0, 'FC sans gain de charge');
+  // gain de charge des grains ronds : 2 kPa de contrainte normale ajoutent φ·2 kPa
+  const rg = strengthLaw(L('RG', 300));
+  near(shearStrength(L('RG', 300), { sigN: 2000 }), (rg.c + rg.phi * 2) * 1000, 'RG sous charge');
+  // givre enfoui : régression de 2003, au moins 0.1 kPa
+  const sh = strengthLaw(L('SH', 150, { h: 0.01, age: 240, T: -6 }), { W: 100, D: 0.5, HS: 1.5 });
+  near(sh.c, 0.429 + 0.0138 * 10 + 1.12 * 100 * PHYS.g / 1000 - 0.596 * 0.5 + 0.0785 * 1.5 - 0.271 - 0.0202 * 6, 'SH');
 });
 
 test('Correction des précipitations Open-Meteo : seulement le modèle, pas la station', async () => {

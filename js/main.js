@@ -513,7 +513,9 @@ function runExample() {
   run(() => {
     const evs = state.sim.events;
     if (!evs.length) return;
-    const i = Math.max(0, evs.findIndex((e) => e.problem === 'persistent'));
+    // de préférence un départ sur le givre enfoui, sinon le premier départ sur une couche persistante
+    const sh = evs.findIndex((e) => e.weakType === 'SH');
+    const i = sh >= 0 ? sh : Math.max(0, evs.findIndex((e) => e.problem === 'persistent'));
     selectEvent(i);
     $('#cvSlope').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });

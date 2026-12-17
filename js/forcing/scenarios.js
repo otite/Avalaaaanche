@@ -32,7 +32,7 @@ export const PRESETS = {
     segments: [
       ['snowfall', { HN: 50, days: 2 }], ['cloudy', { days: 2 }],
       ['clear', { days: 4, TA: -9, RH: 88, VW: 1 }],
-      ['storm', { HN: 45, days: 2, VW: 9, DW: 300 }], ['clear', { days: 3 }],
+      ['storm', { HN: 60, days: 2, VW: 9, DW: 300 }], ['clear', { days: 3 }],
     ],
   },
   windSlab: {

@@ -1,6 +1,6 @@
 import { PHYS, PERSISTENT } from '../core/constants.js';
 import { rad, clamp } from '../core/util.js';
-import { shearStrength, youngModulus, POISSON, handHardness } from './strength.js';
+import { strengthLaw, shearStrengthFrom, youngModulus, POISSON, handHardness } from './strength.js';
 import { lwcIndex } from '../physics/water.js';
 
 // Facteur géométrique maximal de la surcharge skieur (Föhn 1987) :
@@ -36,6 +36,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
 
   let W = 0, Dv = 0; // masse et épaisseur au-dessus de la couche j
   let ageW = 0; // somme masse × âge (h) des couches au-dessus : âge moyen de la plaque = ageW / W
+  let cAbove = Infinity; // cohésion de la couche du dessus : l'interface ne peut pas être plus solide (SNOWPACK)
   for (let j = n - 1; j >= 0; j--) {
     const l = layers[j];
     // Interface sous une plaque récente (neige fraîche ou dépôt éolien de moins de 72 h) posée sur
@@ -45,10 +46,12 @@ export function stabilityProfile(layers, slopeDeg, p) {
     const recentSlab = W > 1 && slabAge < 72 && l.age > slabAge + 24;
     const res = { Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, depth: Dv, lemons: 0, rta: 0, hh: hh[j], recentSlab };
     if (W > 1 && Dv > 0.02) {
-      const sigN = W * PHYS.g * Math.cos(psi) ** 2;
-      const tauP = shearStrength(l, sigN);
+      const sigN = W * PHYS.g * Math.cos(psi) ** 2, sigN38 = W * PHYS.g * Math.cos(psi38) ** 2;
+      const law = strengthLaw(l, { sigN: sigN38, W, D: Dv, HS });
+      law.c = Math.min(law.c, cAbove);
+      const tauP = shearStrengthFrom(law, l, sigN), tauP38 = shearStrengthFrom(law, l, sigN38);
       const tg = (ps) => W * PHYS.g * Math.sin(ps) * Math.cos(ps);
-      res.Sn38 = tauP / tg(psi38);
+      res.Sn38 = tauP38 / tg(psi38);
       res.Sn = slopeDeg > 1 ? tauP / tg(psi) : 9;
       const Dn = Dv * Math.cos(psi);
       // Le skieur s'enfonce de Pk : les couches situées au-dessus de la pénétration (+10 cm) ne sont pas
@@ -57,7 +60,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
       const Deff38 = Dv * Math.cos(psi38) - Pk * Math.cos(psi38);
       if (Deff38 >= 0.1) {
         const dTau38 = (2 * p.skierLoad * skierFactor(38)) / (Math.PI * Deff38);
-        res.SK38 = tauP / (tg(psi38) + dTau38);
+        res.SK38 = tauP38 / (tg(psi38) + dTau38);
       }
       if (Deff >= 0.1) {
         const dTau = (2 * p.skierLoad * skierFactor(slopeDeg)) / (Math.PI * Deff);
@@ -76,6 +79,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
       res.tauP = tauP; res.tauG = tgS; res.rhoSlab = rhoSlab; res.slabD = Dn;
     }
     out[j] = res;
+    cAbove = strengthLaw(l, { sigN: W * PHYS.g * Math.cos(psi38) ** 2, W, D: Dv, HS }).c;
     W += l.swe; Dv += l.h; ageW += l.swe * l.age;
   }
 

@@ -4,7 +4,7 @@ export default {
   secForcing: 'Weather forcing', secSite: 'Site and slope', secModel: 'Physical model', secStab: 'Stability and release', secFlow: 'Avalanche flow',
   srcScenario: 'Scenario', srcFile: 'File', srcApi: 'Open-Meteo',
   preset: 'Preset', start: 'Start', seed: 'Random seed', addSeg: '+ Add a sequence',
-  presets: { season: 'Full season (Dec–Feb)', buriedHoar: 'Buried surface hoar', windSlab: 'Wind slab (south wind)', earlyFacets: 'Early-season facets', springMelt: 'Spring warming', custom: 'Custom' },
+  presets: { season: 'Full season (Dec–Feb)', buriedHoar: 'Buried surface hoar', windSlab: 'Wind slab (skier-triggered)', earlyFacets: 'Early-season facets', springMelt: 'Spring warming', custom: 'Custom' },
   segTypes: { clear: 'Clear', cold: 'Cold and dry', cloudy: 'Overcast', snowfall: 'Snowfall', storm: 'Snowstorm', windy: 'Strong dry wind', foehn: 'Foehn', warm: 'Sunny warm spell', rain: 'Rain' },
   days: 'days', HN: 'Snow (cm)', RR: 'Rain (mm)',
   fileHelp: 'CSV (columns: date, TA, RH, VW, DW, ISWR, PSUM, CC…) or SMET (MeteoIO / SNOWPACK). File times are read as UTC.',

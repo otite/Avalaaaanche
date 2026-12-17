@@ -4,7 +4,7 @@ export default {
   secForcing: 'Météo (forçage)', secSite: 'Site et pente', secModel: 'Modèle physique', secStab: 'Stabilité et déclenchement', secFlow: 'Écoulement',
   srcScenario: 'Scénario', srcFile: 'Fichier', srcApi: 'Open-Meteo',
   preset: 'Préréglage', start: 'Début', seed: 'Graine aléatoire', addSeg: '+ Ajouter une séquence',
-  presets: { season: 'Saison complète (déc.–fév.)', buriedHoar: 'Givre de surface enfoui', windSlab: 'Plaque à vent (vent du sud)', earlyFacets: 'Gradient de début de saison', springMelt: 'Redoux printanier', custom: 'Personnalisé' },
+  presets: { season: 'Saison complète (déc.–fév.)', buriedHoar: 'Givre de surface enfoui', windSlab: 'Plaque à vent (déclenchement par un skieur)', earlyFacets: 'Gradient de début de saison', springMelt: 'Redoux printanier', custom: 'Personnalisé' },
   segTypes: { clear: 'Beau temps', cold: 'Froid sec', cloudy: 'Couvert', snowfall: 'Chute de neige', storm: 'Tempête de neige', windy: 'Vent fort sec', foehn: 'Foehn', warm: 'Redoux ensoleillé', rain: 'Pluie' },
   days: 'jours', HN: 'Neige (cm)', RR: 'Pluie (mm)',
   fileHelp: 'CSV (colonnes : date, TA, RH, VW, DW, ISWR, PSUM, CC…) ou SMET (MeteoIO / SNOWPACK). Les heures du fichier sont lues en temps universel (UTC).',

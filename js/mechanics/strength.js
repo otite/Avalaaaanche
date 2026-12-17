@@ -1,33 +1,43 @@
-import { PHYS, PERSISTENT } from '../core/constants.js';
+import { PHYS } from '../core/constants.js';
 import { clamp } from '../core/util.js';
 
-// Résistance au cisaillement (Pa) par classe de grains : loi puissance de la densité,
-// de la forme utilisée par Jamieson & Johnston (2001).
-// ATTENTION : les coefficients n'ont pas pu être vérifiés dans l'article original. Ils sont calés
-// sur les ordres de grandeur mesurés au cadre de cisaillement : couches fragiles persistantes
-// 0.3–2 kPa, grains ronds 1–10 kPa. Voir docs/PARAMETRES.md.
-export function shearStrength(l, sigmaN = 0) {
+// Résistance au cisaillement, reprise de SNOWPACK (StabilityAlgorithms::setShearStrengthDEFAULT,
+// code source vérifié le 17/12/2026), d'après Jamieson & Johnston (1998, 2001) :
+//   τ = c + φ·σn   (kPa), c = a·(ρ/ρ_glace)^b selon le type de grain, φ = 0.08·c + 0.224
+//   (sans gain de charge pour les faces planes et gobelets, comme Jamieson & Johnston 1998).
+// Givre de surface enfoui : régression de B. Jamieson (14/02/2003), modèle sh_mod = 2 de SNOWPACK.
+// Croûtes de regel : 4 kPa (SNOWPACK). Glace : 50 kPa (choix Avalaaaanche, non évaluée par SNOWPACK).
+// ctx : { sigN : contrainte normale (Pa), W : masse au-dessus (kg/m²), D : profondeur du toit de
+// la couche (m), HS : hauteur de neige (m) }.
+export function strengthLaw(l, ctx = {}) {
   const r = l.rhoDry / PHYS.rhoIce;
-  let kPa;
+  const law = (a, b, load = true) => { const c = a * r ** b; return { c, phi: load ? 0.08 * c + 0.224 : 0 }; };
   switch (l.type) {
-    case 'PP': case 'DF': kPa = 18.5 * r ** 2.11; break;
-    case 'FC': case 'DH': kPa = 9.4 * r ** 1.66; break;
-    // givre enfoui : 0.3–1.4 kPa sur le terrain (Jamieson & Schweizer 2000), plus faible pour les grands cristaux
-    case 'SH': kPa = clamp(0.7 - 0.12 * l.gs, 0.25, 0.7); break;
-    case 'IF': kPa = 50; break;
-    default: kPa = 14.5 * r ** 1.73; // RG, RGwp, MF, MFcr
+    case 'PP': {
+      const c = 2.85 * r ** 1.13;
+      return { c, phi: 0.08 * c + 0.056 + 0.022 * (ctx.sigN || 0) / 1000 };
+    }
+    case 'DF': return law(8.75, 1.54);
+    case 'RG': case 'RGwp': return law(7.39, 1.2);
+    case 'MF': return law(21, 1.24);
+    case 'MFcr': return { c: 4, phi: 0.08 * 4 + 0.224 };
+    case 'IF': return { c: 50, phi: 0 };
+    case 'SH': {
+      const W = ctx.W || 0;
+      const c = 0.429 + 0.0138 * (l.age / 24) + 1.12 * (W * PHYS.g) / 1000 - 0.596 * (ctx.D || 0)
+        + 0.0785 * (ctx.HS || 0) - 27.1 * l.h + 0.0202 * Math.min(l.T, 0);
+      return { c: Math.max(0.1, c), phi: 0 };
+    }
+    default: return law(18.5, 2.11, false); // FC, DH
   }
-  let tau = kPa * 1000;
-  // gain de résistance sous charge pour les couches persistantes (frittage sous pression, simplifié)
-  if (PERSISTENT.has(l.type)) {
-    tau += 0.08 * sigmaN;
-    // renforcement lent par frittage après l'enfouissement (~3 % par jour, plafonné à ×1.8)
-    tau *= Math.min(1.8, 1 + 0.03 * (l.age / 24));
-  }
-  // affaiblissement par l'eau liquide (simplifié)
-  tau *= 1 - Math.min(0.8, 10 * l.lwc);
-  return tau;
 }
+// Résistance (Pa) à partir de la cohésion c (kPa, éventuellement plafonnée par la couche du dessus).
+export function shearStrengthFrom({ c, phi }, l, sigN = 0) {
+  const tau = (c + phi * sigN / 1000) * 1000;
+  // affaiblissement par l'eau liquide (simplifié, propre à Avalaaaanche)
+  return tau * (1 - Math.min(0.8, 10 * l.lwc));
+}
+export const shearStrength = (l, ctx = {}) => shearStrengthFrom(strengthLaw(l, ctx), l, ctx.sigN || 0);
 
 // Module d'Young (Pa) : E = 1.873e5 · exp(0.0149 ρ) (Scapozza 2004, utilisé par Gaume et al. 2017).
 export const youngModulus = (rho) => 1.873e5 * Math.exp(0.0149 * rho);

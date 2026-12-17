@@ -155,8 +155,11 @@ Taux par jour, T en K, G = gradient de température (K/m) (📚 Brun et al. 1992
 
 | Grandeur | Formule codée | Source |
 |---|---|---|
-| Résistance au cisaillement τ_p | PP/DF : 18.5 (ρ/ρ_i)^2.11 kPa ; RG/MF : 14.5 (ρ/ρ_i)^1.73 ; FC/DH : 9.4 (ρ/ρ_i)^1.66 ; SH : 0.7 − 0.12 gs (0.25–0.7) kPa ; IF : 50 kPa | forme 📚 Jamieson & Johnston 2001. ⚠️ **Coefficients non vérifiés** : calés ⚙️ sur les ordres de grandeur mesurés au cadre de cisaillement (couches persistantes 0.3–2 kPa) |
-| Effet de la charge (couches persistantes) | + 0.08·σ_n ; frittage × min(1.8, 1 + 0.03·âge en jours) | ⚙️ d'après la tendance décrite par Jamieson & Schweizer 2000 |
+| Résistance au cisaillement τ_p | τ = c + φ·σ_n (kPa), σ_n = contrainte normale ; r = ρ/ρ_glace. PP : c = 2.85 r^1.13, φ = 0.08c + 0.056 + 0.022σ_n ; DF : 8.75 r^1.54 ; RG/RGwp : 7.39 r^1.20 ; MF : 21 r^1.24 ; ces trois-là avec φ = 0.08c + 0.224 ; FC/DH : 18.5 r^2.11 sans gain de charge (φ = 0) ; croûte de regel MFcr : c = 4 kPa ; glace IF : 50 kPa | ✅ code source de SNOWPACK (`StabilityAlgorithms::setShearStrengthDEFAULT`, vérifié le 17/12/2026), d'après Jamieson & Johnston 1998 et 2001. IF : ⚙️ |
+| Givre de surface enfoui SH | c = 0.429 + 0.0138·âge (j) + 1.12·W·g/1000 − 0.596·profondeur (m) + 0.0785·HS (m) − 27.1·épaisseur (m) + 0.0202·T (°C), au moins 0.1 kPa ; φ = 0 | ✅ régression de B. Jamieson (14/02/2003), modèle `sh_mod = 2` de SNOWPACK |
+| Conséquence sur les scénarios | « Givre enfoui » : tempête portée à 60 cm pour que la couche de givre cède seule. « Plaque à vent » : plus de départ spontané avec ces lois ; le scénario illustre un déclenchement par un skieur (SK ≈ 0.1 sous la plaque) | ⚙️ |
+| Interface | la cohésion d'une couche est plafonnée par celle de la couche du dessus ; Sn38 et SK38 utilisent σ_n à 38°, Sn et SK σ_n à la pente réelle | ✅ SNOWPACK (`strength_upper`) |
+| Eau liquide | τ × (1 − min(0.8, 10·θ_w)) | ⚙️ propre à Avalaaaanche (SNOWPACK n'affaiblit pas explicitement) |
 | Effet de l'eau | × (1 − min(0.8, 10·θw)) | ⚙️ |
 | Module d'Young | E = 1.873·10⁵ · e^(0.0149 ρ) Pa | 📚 Scapozza 2004, utilisé par Gaume et al. 2017 |
 | Résistance à la traction | σ_t = 2.4·10⁵ (ρ/ρ_i)^2.44 Pa | 📚 Sigrist 2006 |
@@ -237,6 +240,7 @@ Les bulletins d'estimation du risque d'avalanche de Météo-France sont archivé
 ### Stabilité et mécanique
 - Föhn P. (1987). The stability index and various triggering mechanisms. IAHS 162. 📚
 - Jamieson B., Johnston C. (1998). Refinements to the stability index for skier-triggered dry-slab avalanches. *Ann. Glaciol.* 26 ✅ https://www.cambridge.org/core/services/aop-cambridge-core/content/view/C98D8165A70489B09F92826921133346/S0260305500014993a.pdf
+- SNOWPACK, code source (WSL/SLF), `snowpack/StabilityAlgorithms.cc` et `snowpack/Stability.cc`, consulté le 17/12/2026 sur git.wsl.ch (copie publique du dépôt). ✅
 - Jamieson B., Johnston C. (2001). Evaluation of the shear frame test for weak snowpack layers. *Ann. Glaciol.* 32 ✅ https://www.cambridge.org/core/journals/annals-of-glaciology/article/evaluation-of-the-shear-frame-test-for-weak-snowpack-layers/4791931D28175E01ED68D28281308453
 - Schweizer J. (1997). Rapport SLF sur l'indice de stabilité ✅ https://www.slf.ch/fileadmin/user_upload/WSL/Mitarbeitende/schweizj/Schweizer_Stability_Index_IB712_1997.pdf
 - Monti F. et al. (2016). Snow instability evaluation: calculating the skier-induced stress in a multi-layered snowpack. *NHESS* 16, 775 ✅ https://nhess.copernicus.org/articles/16/775/2016/nhess-16-775-2016.pdf
