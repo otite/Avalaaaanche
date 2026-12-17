@@ -118,6 +118,7 @@ export default {
   hSeed: 'Sets the randomness of small weather variations. Same seed = same result.',
   axisHeight: 'Height above ground (m)',
   datePh: 'yyyy-mm-dd',
+  pickDate: 'Pick from calendar',
   dateErr: 'Invalid date: enter yyyy-mm-dd or dd/mm/yy.',
   dateRangeErr: 'Invalid dates: enter a start and an end, the end after the start.',
   dateUTC: 'Date (UTC)',

@@ -70,14 +70,43 @@ function setDay(el, iso) {
   el.removeAttribute('aria-invalid'); el.classList.remove('invalid'); el.title = '';
 }
 const getDay = (el) => el.dataset.iso || null;
+const CAL_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/></svg>';
 function bindDayField(el) {
   el.addEventListener('change', () => {
     const iso = parseDay(el.value);
     if (iso) setDay(el, iso);
     else { el.dataset.iso = ''; el.setAttribute('aria-invalid', 'true'); el.classList.add('invalid'); el.title = t('dateErr'); }
   });
+  // Calendrier : bouton qui ouvre le sélecteur natif du navigateur (caché). Le champ texte
+  // garde l'affichage jj/mm/aa ; le sélecteur ne sert qu'à choisir le jour.
+  const wrap = document.createElement('span');
+  wrap.className = 'datewrap';
+  el.replaceWith(wrap);
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'calbtn'; btn.innerHTML = CAL_ICON;
+  btn.setAttribute('aria-label', t('pickDate')); btn.title = t('pickDate');
+  const picker = document.createElement('input');
+  picker.type = 'date'; picker.className = 'calpicker'; picker.tabIndex = -1; picker.setAttribute('aria-hidden', 'true');
+  wrap.append(el, btn, picker);
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    picker.value = el.dataset.iso || '';
+    if (typeof picker.showPicker === 'function') { try { picker.showPicker(); return; } catch { /* repli ci-dessous */ } }
+    picker.focus(); picker.click();
+  });
+  picker.addEventListener('change', () => {
+    if (!picker.value) return;
+    setDay(el, picker.value);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.focus();
+  });
 }
-const refreshDayFields = () => ['#scStart', '#apiStart', '#apiEnd'].forEach((id) => { const el = $(id); if (el.dataset.iso) setDay(el, el.dataset.iso); });
+const refreshDayFields = () => ['#scStart', '#apiStart', '#apiEnd'].forEach((id) => {
+  const el = $(id);
+  if (el.dataset.iso) setDay(el, el.dataset.iso);
+  const btn = el.parentElement?.querySelector('.calbtn');
+  if (btn) { btn.setAttribute('aria-label', t('pickDate')); btn.title = t('pickDate'); }
+});
 
 // ---------- carte du site ----------
 let picker = null;

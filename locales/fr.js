@@ -124,6 +124,7 @@ export default {
   hSeed: 'Règle le hasard des petites variations météo. Même graine = même résultat.',
   axisHeight: 'Hauteur au-dessus du sol (m)',
   datePh: 'jj/mm/aa',
+  pickDate: 'Choisir dans le calendrier',
   dateErr: 'Date invalide : saisissez jj/mm/aa (par ex. 05/01/26).',
   dateRangeErr: 'Dates invalides : saisissez début et fin au format jj/mm/aa, la fin après le début.',
   dateUTC: 'Date',
