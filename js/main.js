@@ -311,9 +311,11 @@ function renderVerdict(snap) {
   const aspect = state.ci === 0 ? t('FLAT') : `${t('aspect')} ${col.id} · ${col.slope}°`;
   where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect });
   const s = snap.sum;
-  const lay = s.weak >= 0 ? decodeSnapshot(snap)[s.weak] : null;
-  const weak = lay ? grainName(GRAIN_BY_CODE[lay.type]) : '';
-  const depth = lay ? Math.round((snap.HS - lay.z1) * 100) : 0;
+  const layers = decodeSnapshot(snap);
+  const describe = (l) => (l ? { weak: grainName(GRAIN_BY_CODE[l.type]), depth: Math.round((snap.HS - l.z1) * 100) } : { weak: '', depth: 0 });
+  const lay = s.weak >= 0 ? layers[s.weak] : null;            // couche critique pour le skieur
+  const nat = (s.snWeak ?? -1) >= 0 ? layers[s.snWeak] : null; // couche la plus proche de céder seule
+  const { weak, depth } = describe(lay);
   const ev = sim.events.find((e) => e.aspect === col.id && e.t >= snap.t - 3600e3 && e.t <= snap.t + 3600e3);
   let level, msg;
   if (ev) {
@@ -322,9 +324,10 @@ function renderVerdict(snap) {
   } else if (snap.HS < 0.1) { level = 'none'; msg = t('vNone'); }
   else if (state.ci === 0) { level = s.SK38 < 1 ? 'mid' : 'low'; msg = t('vFlat'); }
   else if (s.lwcIdx >= state.p.lwcIndexThreshold) { level = 'high'; msg = t('vWet'); }
-  else if (lay && s.Sn < 1.2) { level = 'high'; msg = fill(t('vHighNat'), { weak, depth }); }
+  else if (nat && s.Sn < 1.2) { level = 'high'; msg = fill(t('vHighNat'), describe(nat)); }
   else if (lay && s.SK < 1 && s.rc < 0.6) { level = 'high'; msg = fill(t('vHigh'), { weak, depth }); }
-  else if (lay && (s.SK < 1.3 || s.lwcIdx >= 0.6)) { level = 'mid'; msg = s.SK < 1.3 ? fill(t('vMid'), { weak, depth }) : t('vWet'); }
+  else if (lay && s.SK < 1.3) { level = 'mid'; msg = fill(t('vMid'), { weak, depth }); }
+  else if (s.lwcIdx >= 0.6) { level = 'mid'; msg = t('vWet'); }
   else { level = 'low'; msg = t('vLow'); }
   badge.className = `verdict-badge v-${level}`;
   badge.textContent = t('vLevel.' + level);

@@ -156,6 +156,28 @@ test('Stabilité : SK38 plus faible que Sn38', () => {
   assert(st.layers[0].rc > 0 && st.layers[0].rc < 5, 'rc plausible : ' + st.layers[0].rc);
 });
 
+// Manteau ancien homogène de grains ronds (cas Aravis 17/12/2026) : pas de couche critique pour le skieur.
+const oldRoundedPack = (age = 500) => Array.from({ length: 8 }, (_, k) =>
+  new Layer({ M: 0.08 * (240 - 3 * k), h: 0.08, d: 0, s: 0.8, gs: 0.5, T: -5, type: 'RG', age: age - 10 * k }));
+
+test('Couche critique : un manteau ancien homogène n’en a pas (pas de repli sur le SK minimal)', () => {
+  const st = stabilityProfile(oldRoundedPack(), 35, DEFAULT_PARAMS);
+  assert(st.summary.weak === -1, `couche critique inattendue : ${st.summary.weak} (SK ${st.summary.SK})`);
+  assert(st.summary.Sn < 9, 'Sn reste évalué pour les départs naturels');
+});
+
+test('Couche critique : une plaque récente (< 72 h) sur neige ancienne crée une interface candidate', () => {
+  const L = oldRoundedPack();
+  L.push(new Layer({ M: 0.12 * 120, h: 0.12, d: 0.4, s: 0.5, gs: 0.4, T: -6, type: 'DF', age: 100 }));
+  L.push(new Layer({ M: 0.2 * 230, h: 0.2, d: 0, s: 0.6, gs: 0.3, T: -6, type: 'RGwp', windSlab: true, age: 20 }));
+  const st = stabilityProfile(L, 35, DEFAULT_PARAMS);
+  const w = st.summary.weak;
+  assert(w >= 0 && w <= L.length - 2 && st.layers[w].recentSlab, `interface sous la plaque récente attendue, obtenu ${w}`);
+  // la même plaque, vieille de 5 jours, n'est plus candidate
+  L[L.length - 1].age = 120; L[L.length - 2].age = 200;
+  assert(stabilityProfile(L, 35, DEFAULT_PARAMS).summary.weak === -1, 'plaque ancienne : plus de candidate');
+});
+
 test('Dates : saisie jj/mm/aa, affichage selon la langue, horodatages français', async () => {
   const u = await import('../js/core/util.js');
   assert(u.parseDay('05/01/26') === '2026-01-05', 'jj/mm/aa');

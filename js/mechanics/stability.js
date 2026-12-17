@@ -35,9 +35,15 @@ export function stabilityProfile(layers, slopeDeg, p) {
   const Pk = Math.min(0.8 * HS, 34.6 / Math.max(rhoTop, 50));
 
   let W = 0, Dv = 0; // masse et épaisseur au-dessus de la couche j
+  let ageW = 0; // somme masse × âge (h) des couches au-dessus : âge moyen de la plaque = ageW / W
   for (let j = n - 1; j >= 0; j--) {
     const l = layers[j];
-    const res = { Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, depth: Dv, lemons: 0, rta: 0, hh: hh[j] };
+    // Interface sous une plaque récente (neige fraîche ou dépôt éolien de moins de 72 h) posée sur
+    // une neige nettement plus ancienne : problème « neige fraîche » / « neige ventée » (EAWS), qui
+    // n'est pas une couche fragile persistante et échappe donc aux seuils structurels.
+    const slabAge = W > 0 ? ageW / W : Infinity;
+    const recentSlab = W > 1 && slabAge < 72 && l.age > slabAge + 24;
+    const res = { Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, depth: Dv, lemons: 0, rta: 0, hh: hh[j], recentSlab };
     if (W > 1 && Dv > 0.02) {
       const sigN = W * PHYS.g * Math.cos(psi) ** 2;
       const tauP = shearStrength(l, sigN);
@@ -70,7 +76,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
       res.tauP = tauP; res.tauG = tgS; res.rhoSlab = rhoSlab; res.slabD = Dn;
     }
     out[j] = res;
-    W += l.swe; Dv += l.h;
+    W += l.swe; Dv += l.h; ageW += l.swe * l.age;
   }
 
   // Seuils structurels ("lemons", Schweizer & Jamieson 2007) à l'interface supérieure de chaque couche
@@ -103,24 +109,28 @@ export function stabilityProfile(layers, slopeDeg, p) {
 }
 
 function emptySummary() {
-  return { weak: -1, Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, lemons: 0, rta: 0, lwcIdx: 0, pUnst: 0 };
+  return { weak: -1, snWeak: -1, Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, lemons: 0, rta: 0, lwcIdx: 0, pUnst: 0 };
 }
 
-// Couche critique : minimum de SK parmi les couches structurellement faibles
-// (RTA ≥ 0.75 ou "lemons" ≥ 4), sinon minimum de SK sur tout le profil.
+// Couche critique pour le skieur : minimum de SK parmi les couches structurellement faibles
+// (RTA ≥ 0.75 ou "lemons" ≥ 4), comme l'approche RTA + SK38 de Monti et al. (2014),
+// ou situées sous une plaque récente (< 72 h, voir recentSlab).
+// Sans couche structurellement faible, il n'y a pas de couche critique : un SK bas sur une couche
+// homogène juste sous la pénétration du ski reflète la concentration de la charge, pas une fragilité.
+// (Les départs naturels restent évalués couche par couche avec Sn, voir release.js.)
 function summarize(layers, out, p) {
   const s = emptySummary();
   let best = -1, bestSK = Infinity;
-  const isCand = (r) => r.rta >= 0.75 || r.lemons >= 4;
-  for (let pass = 0; pass < 2 && best < 0; pass++) {
-    for (let j = 0; j < layers.length; j++) {
-      const r = out[j];
-      if (r.depth < p.minSlabThickness || r.SK >= 9) continue;
-      if (pass === 0 && !isCand(r)) continue;
-      if (r.SK < bestSK) { bestSK = r.SK; best = j; }
-    }
+  const isCand = (r) => r.rta >= 0.75 || r.lemons >= 4 || r.recentSlab;
+  for (let j = 0; j < layers.length; j++) {
+    const r = out[j];
+    if (r.depth < p.minSlabThickness || r.SK >= 9 || !isCand(r)) continue;
+    if (r.SK < bestSK) { bestSK = r.SK; best = j; }
   }
-  for (const r of out) { s.Sn38 = Math.min(s.Sn38, r.Sn38); s.Sn = Math.min(s.Sn, r.Sn); }
+  out.forEach((r, j) => {
+    s.Sn38 = Math.min(s.Sn38, r.Sn38);
+    if (r.Sn < s.Sn) { s.Sn = r.Sn; s.snWeak = j; } // couche la plus proche de céder naturellement
+  });
   s.lwcIdx = lwcIndex(layers);
   if (best >= 0) {
     const r = out[best];
