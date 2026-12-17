@@ -165,6 +165,35 @@ canvas { width: 100%; display: block; }
 .bra-load { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bra-load select { width: auto; min-width: 12em; }
 .bra-progress { width: 140px; }
+/* Fenêtre « BERA du jour » */
+.bra-dialog { width: min(760px, 94vw); max-height: 88vh; padding: 0; border: 1px solid var(--line2); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow); overflow: auto; }
+.bra-dialog::backdrop { background: #0008; }
+.bra-dialog > * { padding-left: 28px; padding-right: 28px; }
+.bra-dlg-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-top: 22px; position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); padding-bottom: 12px; z-index: 1; }
+.bra-dlg-head h2 { margin: 2px 0 0; font-family: var(--font-display); font-size: 24px; }
+.bra-dlg-close { font-size: 22px; line-height: 1; padding: 4px 12px; }
+.bra-dlg-risk { display: grid; grid-template-columns: auto 1fr auto; gap: 20px; align-items: center; padding-top: 18px; }
+.bra-dlg-risk p { margin: 2px 0; }
+.bra-dlg-max { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.risk.big { font-size: 34px; min-width: 1.6em; padding: 4px 0; border-radius: 8px; }
+.bra-dlg-aspects { margin: 0; text-align: center; max-width: 150px; }
+.bra-rose { width: 92px; height: 92px; }
+.bra-rose path { stroke: var(--panel); stroke-width: 1.5; }
+.bra-rose path.off { fill: var(--line2); } .bra-rose path.on { fill: var(--v-high); }
+.bra-rose text { font-size: 9px; text-anchor: middle; fill: var(--c-rosetext); font-weight: 700; }
+.bra-dlg-title { font-family: var(--font-display); font-size: 19px; margin: 18px 0 0; }
+.bra-dialog section { padding-top: 14px; }
+.bra-dialog section h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 6px 0 6px; }
+.bra-dialog section h4 { font-size: 15px; margin: 10px 0 4px; }
+.bra-dialog section p, .bra-dialog section li { line-height: 1.5; margin: 4px 0; }
+.bra-dialog section ul { margin: 4px 0; padding-left: 20px; }
+.bra-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.bra-dl dt { color: var(--muted); } .bra-dl dd { margin: 0; }
+.bra-table { border-collapse: collapse; font-size: 14px; margin: 6px 0; }
+.bra-table th, .bra-table td { text-align: left; padding: 4px 14px 4px 0; border-bottom: 1px solid var(--line); }
+.bra-table th { color: var(--muted); font-weight: 600; }
+.bra-dlg-foot { padding-top: 16px; padding-bottom: 22px; border-top: 1px solid var(--line); margin-top: 18px; }
+@media (max-width: 760px) { .bra-dlg-risk { grid-template-columns: auto 1fr; } .bra-dlg-aspects { grid-column: 1 / -1; justify-self: start; } .bra-dialog > * { padding-left: 18px; padding-right: 18px; } }
 #braBar { height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .15s; }
 .verdict-note { margin: 0; color: var(--faint); font-size: 13px; }
 [data-theme="light"] .verdict-note { font-style: italic; }

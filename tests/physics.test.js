@@ -204,6 +204,16 @@ test('BERA : lecture du XML Météo-France', () => {
   assert(snowSeries([b, b]).length === 2, 'série sans doublon');
 });
 
+test('BERA : fenêtre du bulletin (textes échappés, sections)', async () => {
+  const { braDialogHTML } = await import('../js/ui/braDialog.js');
+  const b = parseBRA(BRA_XML);
+  b.stability = 'Départs spontanés :\nPlaques <b>fines</b>.\n* première puce\n* seconde';
+  const html = braDialogHTML(b, { t: (k) => k, fill: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? ''), lang: 'fr' });
+  assert(html.includes('&lt;b&gt;fines&lt;/b&gt;') && !html.includes('<b>fines'), 'texte du bulletin échappé');
+  assert(html.includes('<h4>Départs spontanés</h4>') && (html.match(/<li>/g) || []).length >= 2, 'intertitre et puces');
+  assert(html.includes('class="risk r3 big"'), 'risque maximal');
+});
+
 test('BERA : hauteur de neige interpolée à l’altitude', () => {
   const lv = parseBRA(BRA_XML).hs[1].levels;
   assert(hsAt(lv, 1750, 'N') === 77.5 && hsAt(lv, 1750, 'S') === 57.5, 'interpolation linéaire');

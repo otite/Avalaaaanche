@@ -4,7 +4,8 @@ import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
 import { departementsAround, loadDeptsHourly, stationsNear, stationRecords } from './forcing/meteofrance.js';
-import { listMassifs, fetchBulletins, riskAt, compareLevel, braHsFor, parisDay, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
+import { listMassifs, fetchBulletins, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
+import { braDialogHTML } from './ui/braDialog.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
 import { verdictLevel } from './mechanics/verdict.js';
@@ -446,6 +447,29 @@ function verdictFor(sim, ci, snap) {
 }
 
 // ---------- BERA (bulletin d'estimation du risque d'avalanche) ----------
+// BERA du jour sélectionné (curseur de temps), dans une fenêtre. Pris parmi les bulletins déjà chargés
+// pour la comparaison, sinon téléchargé à la demande pour le massif choisi.
+async function openBraDay() {
+  const snap = state.sim?.snaps[state.ci]?.[state.idx];
+  const day = parisDay(snap ? snap.t : Date.now());
+  const massif = $('#braMassif').value;
+  if (!massif) return;
+  const btn = $('#braDay');
+  btn.disabled = true;
+  $('#braInfo').textContent = fill(t('braDayLoading'), { massif, day: fmtDay(Date.parse(day + 'T12:00:00Z')) });
+  try {
+    const known = state.bra?.massif === massif ? state.bra.bulletins.find((b) => b.valid === day) : null;
+    const b = known || await fetchBulletinFor(massif, day);
+    if (!b) { $('#braInfo').textContent = fill(t('braDayNone'), { massif, day: fmtDay(Date.parse(day + 'T12:00:00Z')) }); return; }
+    $('#braInfo').textContent = '';
+    const dlg = $('#braDialog');
+    dlg.innerHTML = braDialogHTML(b, { t, fill, lang: getLang() });
+    dlg.showModal();
+    dlg.scrollTop = 0;
+  } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+  finally { btn.disabled = false; }
+}
+
 const braFor = (t) => state.bra?.bulletins.find((b) => b.valid === parisDay(t)) || null;
 const aspectsList = (b) => ASPECT_KEYS.filter((k) => b.aspects[k]).join(', ');
 // Ligne du verdict : ce que dit le BERA pour la même journée, et l'écart avec la simulation.
@@ -751,6 +775,8 @@ function bind() {
     } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
     finally { box.classList.add('hidden'); btn.disabled = false; }
   };
+  $('#braDay').onclick = openBraDay;
+  $('#braDialog').addEventListener('click', (e) => { if (e.target.id === 'braDialog' || e.target.id === 'braDlgClose') $('#braDialog').close(); });
   $('#mfStation').onchange = (e) => useStation(e.target.value);
   $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };
   $('#timeSlider').oninput = (e) => { state.idx = +e.target.value; state.skier = null; render(); };

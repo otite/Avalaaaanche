@@ -19,6 +19,10 @@ const tags = (src, name) => [...src.matchAll(new RegExp(`<${name}(\\s[^>]*?)?\\s
 const first = (src, name) => tags(src, name)[0] || { a: {}, body: '' };
 const textOf = (src, name) => decode(first(src, name).body.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
+// Texte long en gardant les retours à la ligne (blocs « Titre : », puces « * »).
+const longText = (src, name) => decode(first(src, name).body.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ''))
+  .replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
 export function parseBRA(xml) {
   const rootM = xml.match(/<BULLETINS_NEIGE_AVALANCHE(\s[^>]*)>/);
   if (!rootM) throw new Error('braFormat');
@@ -33,6 +37,8 @@ export function parseBRA(xml) {
     levels: tags(t.body, 'NIVEAU').map((n) => ({ alt: int(n.a.ALTI), N: int(n.a.N), S: int(n.a.S) })).filter((n) => n.alt != null),
   });
   const nf = tags(main, 'NEIGEFRAICHE')[0];
+  const meteo = first(main, 'METEO');
+  const stab = first(main, 'STABILITE').body;
   return {
     massif: root.MASSIF || '',
     issued: root.DATEBULLETIN || '',
@@ -45,6 +51,15 @@ export function parseBRA(xml) {
     title: textOf(first(main, 'STABILITE').body, 'TITRE'),
     natural: textOf(cart, 'NATUREL'),
     accidental: textOf(cart, 'ACCIDENTEL'),
+    summary: longText(cart, 'RESUME'),
+    stability: longText(stab, 'TEXTESANSTITRE') || longText(stab, 'TEXTE'),
+    quality: longText(first(main, 'QUALITE').body, 'TEXTE'),
+    weather: {
+      comment: longText(meteo.body, 'COMMENTAIRE'), alt1: int(meteo.a.ALTITUDEVENT1), alt2: int(meteo.a.ALTITUDEVENT2),
+      steps: tags(meteo.body, 'ECHEANCE').map((e) => ({
+        date: e.a.DATE || '', ff1: int(e.a.FF1), dd1: e.a.DD1 || '', ff2: int(e.a.FF2), dd2: e.a.DD2 || '', iso0: int(e.a.ISO0),
+      })),
+    },
     hs: [...tags(bsh, 'ENNEIGEMENT'), ...tags(main, 'ENNEIGEMENT')].map(snow),
     newSnow: nf ? { alt: int(nf.a.ALTITUDESS), days: tags(nf.body, 'NEIGE24H').map((n) => ({
       date: (n.a.DATE || '').slice(0, 10), min: int(n.a.SS24Min), max: int(n.a.SS24Max), rr: int(n.a.RR24),
@@ -109,11 +124,14 @@ export async function fetchBulletin(massif, iso) {
   if (files.length) {
     const name = files[files.length - 1];
     const xml = await fetchText(`${BASE}/${dayPath(iso)}/xml/${encodeURIComponent(name)}`);
-    if (xml) b = parseBRA(xml);
+    if (xml) { b = parseBRA(xml); b.url = `${BASE}/${dayPath(iso)}/xml/${encodeURIComponent(name)}`; }
   }
   cache.set(k, b);
   return b;
 }
+
+// Bulletin valable le jour iso (rédigé la veille).
+export const fetchBulletinFor = (massif, iso) => fetchBulletin(massif, addDays(iso, -1));
 
 // Bulletins valables sur la période [start, end] : rédigés de start−1 à end−1.
 // 8 requêtes en parallèle au plus ; un jour en échec est simplement absent (failed le compte).
