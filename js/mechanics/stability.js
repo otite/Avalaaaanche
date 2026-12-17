@@ -149,6 +149,17 @@ function summarize(layers, out, p) {
 }
 
 // Problème avalancheux type (EAWS), heuristique.
+// Quantité critique de neige fraîche en 3 jours (W. Munter, méthode 3×3, 1997) :
+// 10–20 cm en conditions défavorables, 20–30 cm en conditions moyennes, 30–50 cm en conditions
+// favorables. On prend le milieu de chaque fourchette (m). Conditions évaluées pendant les heures
+// de chute de neige : défavorables si vent de crête ≥ 7 m/s ou T ≤ −8 °C ; favorables si vent < 4 m/s
+// et T > −3 °C ; moyennes sinon.
+export function criticalNewSnow(windMean, taMean) {
+  if (windMean >= 7 || taMean <= -8) return { crit: 0.15, cls: 'bad' };
+  if (windMean < 4 && taMean > -3) return { crit: 0.40, cls: 'good' };
+  return { crit: 0.25, cls: 'mid' };
+}
+
 export function avalancheProblem(layers, sum, newSnow72, windLoad24) {
   const probs = [];
   if (sum.lwcIdx >= 0.8) probs.push('wet');

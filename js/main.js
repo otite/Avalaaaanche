@@ -7,6 +7,7 @@ import { departementOf, loadDeptHourly, stationsNear, stationRecords } from './f
 import { listMassifs, fetchBulletins, riskAt, compareLevel, braHsFor, parisDay, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
+import { verdictLevel } from './mechanics/verdict.js';
 import { buildPath, runVoellmy } from './terrain/flow.js';
 import { createMapPicker, bindPlaceSearch } from './ui/mapPicker.js';
 import { drawMeteo, drawStrat, drawProfile, drawRose, roseHit, drawSlope, legendHTML, stratGeometry } from './ui/charts.js';
@@ -25,11 +26,11 @@ const state = {
 
 // ---------- formulaires de paramètres ----------
 const FIELDS = {
-  pOM: [['omPrecipCorrection', 'c'], ['omPrecipFactor', 'n', 0.05]],
+  pOM: [['omPrecipCorrection', 'c'], ['omPrecipFactor', 'n', 0.05], ['ridgeWind', 'c'], ['ridgeWindFactor', 'n', 0.05]],
   pSite: [['altitude', 'n', 10], ['slope', 'n', 1], ['latitude', 'n', 0.1], ['longitude', 'n', 0.1], ['skyView', 'n', 0.05], ['z0', 'n', 0.001], ['soilT0', 'n', 0.5]],
   pModel: [['rainSnowThreshold', 'n', 0.1], ['rainSnowWidth', 'n', 0.1], ['wetSnowBonus', 'n', 10], ['newSnowLaw', 's', ['pahaut', 'fixed']], ['newSnowFixedRho', 'n', 5], ['windTransport', 'c'],
     ['windTransportCoef', 'n', 0.0005], ['windSlabRho', 'n', 10], ['swExtinction', 'c'], ['stabilityCorrection', 'c']],
-  pStab: [['naturalRelease', 'c'], ['releaseRemovesSnow', 'c'], ['sn38Threshold', 'n', 0.05], ['sk38Threshold', 'n', 0.05], ['rcThreshold', 'n', 0.05], ['lwcIndexThreshold', 'n', 0.1],
+  pStab: [['naturalRelease', 'c'], ['newSnowRule', 'c'], ['releaseRemovesSnow', 'c'], ['sn38Threshold', 'n', 0.05], ['sk38Threshold', 'n', 0.05], ['rcThreshold', 'n', 0.05], ['lwcIndexThreshold', 'n', 0.1],
     ['naturalMinSlab', 'n', 0.05], ['minSlabRho', 'n', 10], ['skierLoad', 'n', 100]],
   pFlow: [['voellmyMu', 'n', 0.01], ['voellmyXi', 'n', 100], ['pathLength', 'n', 50], ['runoutAngle', 'n', 1], ['releaseWidth', 'n', 10], ['releaseLength', 'n', 10]],
 };
@@ -430,24 +431,17 @@ function renderVerdict(snap) {
 }
 
 // Niveau et message du verdict pour une orientation et un instant (aussi utilisé par la confrontation au BERA).
+// La logique est dans js/mechanics/verdict.js ; ici, seulement la mise en mots.
 function verdictFor(sim, ci, snap) {
-  const col = sim.cols[ci];
-  const s = snap.sum;
-  const layers = decodeSnapshot(snap);
-  const describe = (l) => (l ? { weak: grainName(GRAIN_BY_CODE[l.type]), depth: Math.round((snap.HS - l.z1) * 100) } : { weak: '', depth: 0 });
-  const lay = s.weak >= 0 ? layers[s.weak] : null;            // couche critique pour le skieur
-  const nat = (s.snWeak ?? -1) >= 0 ? layers[s.snWeak] : null; // couche la plus proche de céder seule
-  const { weak, depth } = describe(lay);
-  const ev = sim.events.find((e) => e.aspect === col.id && e.t >= snap.t - 3600e3 && e.t <= snap.t + 3600e3);
-  if (ev) return { level: 'release', msg: fill(t('vRelease'), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) }) };
-  if (snap.HS < 0.1) return { level: 'none', msg: t('vNone') };
-  if (ci === 0) return { level: s.SK38 < 1 ? 'mid' : 'low', msg: t('vFlat') };
-  if (s.lwcIdx >= state.p.lwcIndexThreshold) return { level: 'high', msg: t('vWet') };
-  if (nat && s.Sn < 1.2) return { level: 'high', msg: fill(t('vHighNat'), describe(nat)) };
-  if (lay && s.SK < 1 && s.rc < 0.6) return { level: 'high', msg: fill(t('vHigh'), { weak, depth }) };
-  if (lay && s.SK < 1.3) return { level: 'mid', msg: fill(t('vMid'), { weak, depth }) };
-  if (s.lwcIdx >= 0.6) return { level: 'mid', msg: t('vWet') };
-  return { level: 'low', msg: t('vLow') };
+  const v = verdictLevel(sim, ci, snap, state.p);
+  const vars = v.vars || {};
+  if (v.key === 'vRelease') {
+    const ev = v.ev;
+    return { level: v.level, msg: fill(t('vRelease'), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) }) };
+  }
+  if (v.key === 'vNewSnow') return { level: v.level, msg: fill(t(v.level === 'high' ? 'vNewSnowHigh' : 'vNewSnow'), { hn: vars.hn, crit: vars.crit, cond: t('nsCond.' + vars.cls) }) };
+  const weak = vars.weakType != null ? grainName(GRAIN_BY_CODE[vars.weakType]) : '';
+  return { level: v.level, msg: fill(t(v.key), { weak, depth: vars.depth }) };
 }
 
 // ---------- BERA (bulletin d'estimation du risque d'avalanche) ----------
@@ -727,7 +721,7 @@ function bind() {
       state.apiRange = { start, end };
       resetStation();
       $('#mfSearch').disabled = false;
-      $('#apiInfo').textContent = `${f.records.length} h · ${f.meta.source} · ${f.meta.altitude} m`;
+      $('#apiInfo').textContent = `${f.records.length} h · ${f.meta.source} · ${f.meta.altitude} m${f.meta.freeWind ? ' · ' + t('freeWindOk') : ''}`;
     } catch (err) { $('#apiInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };
   $('#mfSearch').onclick = searchStations;

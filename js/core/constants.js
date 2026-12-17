@@ -41,6 +41,8 @@ export const DEFAULT_PARAMS = {
   wetSnowBonus: 100,       // kg m-3, supplément de densité de la neige humide (rampe −2 → +1 °C)
   omPrecipCorrection: false, // corrige les précipitations Open-Meteo (sous-estimées en montagne)
   omPrecipFactor: 1.2,       // facteur appliqué aux précipitations Open-Meteo (pas à celles d'une station)
+  ridgeWind: true,           // transport par le vent de crête (vent libre en altitude) plutôt que le vent à 10 m
+  ridgeWindFactor: 0.6,      // vent de crête = facteur × vent libre (calé sur 10 stations de haute montagne)
   newSnowLaw: 'pahaut',    // 'pahaut' (Crocus, Vionnet 2012) | 'fixed'
   newSnowFixedRho: 100,    // kg m-3 si loi fixe
   lapseRate: -0.0065,      // K m-1, gradient pour la réduction d'altitude
@@ -63,6 +65,7 @@ export const DEFAULT_PARAMS = {
 
   // --- Stabilité / déclenchement ---
   skierLoad: 1500,         // N m-1 (Föhn 1987, charge linéique skieur)
+  newSnowRule: true,       // plancher du verdict selon la quantité critique de neige fraîche (Munter)
   sn38Threshold: 1.0,
   sk38Threshold: 1.0,
   rcThreshold: 0.5,        // m, longueur critique "propagation facile"

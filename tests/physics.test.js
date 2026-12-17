@@ -325,6 +325,33 @@ test('Phase et densité de la neige fraîche (calage Grand-Bornand)', async () =
   assert(r0 > 180 && r0 < 220, `neige à 0 °C, vent faible : ${r0.toFixed(0)} kg/m³`);
 });
 
+test('Vent de crête : interpolation entre 850 et 700 hPa', async () => {
+  const { freeWindAt } = await import('../js/forcing/importers.js');
+  const lv = { v8: 4, d8: 350, z8: 1500, v7: 12, d7: 10, z7: 3100 };
+  const mid = freeWindAt(2300, lv);
+  assert(Math.abs(mid.V - 8) < 1e-9, `vitesse à mi-hauteur : ${mid.V}`);
+  assert(mid.D < 10 || mid.D > 350, `direction sans saut à 360° : ${mid.D}`);
+  assert(freeWindAt(1000, lv).V === 4 && freeWindAt(3800, lv).V === 12, 'borné hors des deux niveaux');
+  const { transportSurface } = await import('../js/physics/wind.js');
+  const L = [new Layer({ M: 20, h: 0.15, d: 0.8, s: 0.5, type: 'PP' }), Object.assign(new Layer({ M: 0.2, h: 0.002, type: 'SH' }), { type: 'SH', sh: true })];
+  L[0].type = 'PP';
+  assert(transportSurface(L) === L[0], 'le seuil de transport ignore le givre de surface');
+});
+
+test('Règle de neige fraîche (Munter) : plancher du verdict', async () => {
+  const { criticalNewSnow } = await import('../js/mechanics/stability.js');
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
+  assert(criticalNewSnow(8, -5).crit === 0.15 && criticalNewSnow(3, -1).crit === 0.40 && criticalNewSnow(5, -5).crit === 0.25, 'seuils');
+  const sim = { cols: [{ id: 'FLAT' }, { id: 'N' }], events: [] };
+  const snap = (hn72) => ({ t: 0, HS: 1, n: 0, lay: new Float32Array(0), hn72, ns: { crit: 0.25, cls: 'mid' },
+    sum: { weak: -1, snWeak: -1, SK: 9, SK38: 9, Sn: 9, rc: 9, lwcIdx: 0 } });
+  const p = { ...DEFAULT_PARAMS };
+  assert(verdictLevel(sim, 1, snap(0.1), p).level === 'low', 'peu de neige fraîche : stable');
+  assert(verdictLevel(sim, 1, snap(0.3), p).level === 'mid', 'au-delà du seuil : fragile');
+  assert(verdictLevel(sim, 1, snap(0.6), p).level === 'high', 'au double : instable');
+  assert(verdictLevel(sim, 1, snap(0.6), { ...p, newSnowRule: false }).level === 'low', 'règle désactivable');
+});
+
 test('Métamorphose sèche : taux de SNOWPACK (gradient modéré lent)', async () => {
   const { spRate, ddRate } = await import('../js/physics/metamorphism.js');
   const c = Math.exp(-6000 / 268.15); // −5 °C

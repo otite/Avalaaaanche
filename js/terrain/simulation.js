@@ -3,8 +3,8 @@ import { pressureAt, HOUR } from '../core/util.js';
 import { Column } from '../physics/model.js';
 import { snowFraction } from '../physics/newsnow.js';
 import { sunPosition, clearSkyGHI, cloudyGHI, cloudFromGHI, slopeSW, incomingLW } from '../physics/radiation.js';
-import { thresholdWind, erodibleMass, erode, deposit, transportRate, exposure } from '../physics/wind.js';
-import { stabilityProfile, avalancheProblem } from '../mechanics/stability.js';
+import { thresholdWind, transportSurface, erodibleMass, erode, deposit, transportRate, exposure } from '../physics/wind.js';
+import { stabilityProfile, avalancheProblem, criticalNewSnow } from '../mechanics/stability.js';
 import { handHardness } from '../mechanics/strength.js';
 import { checkNaturalRelease } from './release.js';
 import { buildPath, runVoellmy } from './flow.js';
@@ -29,6 +29,7 @@ export class Simulation {
     this.i = 0;
     this.lastCC = 0.5;
     this.hist = this.cols.map(() => ({ hn: [], wind: [] }));
+    this.fallHist = []; // 72 h : vent de crête, température et chute de neige (règle de neige fraîche)
     this.done = false;
   }
 
@@ -46,7 +47,10 @@ export class Simulation {
     const ISWR = r.ISWR != null ? r.ISWR : cloudyGHI(ghiCs, CC);
     return {
       t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
-      CC, ISWR, ILWR: r.ILWR, PSUM: Math.max(0, r.PSUM ?? 0) * (r.PSUMobs ? 1 : this.omFactor), sun, ghiCs,
+      CC, ISWR, ILWR: r.ILWR,
+      // vent de crête pour le transport de la neige (0.6 × vent libre, calé sur les stations Nivôse)
+      ...(p.ridgeWind && r.VWfree != null ? { VWt: p.ridgeWindFactor * r.VWfree, DWt: r.DWfree } : { VWt: r.VW ?? 2, DWt: r.DW ?? 270 }),
+      PSUM: Math.max(0, r.PSUM ?? 0) * (r.PSUMobs ? 1 : this.omFactor), sun, ghiCs,
     };
   }
 
@@ -62,10 +66,10 @@ export class Simulation {
 
       // --- Transport par le vent entre expositions ---
       const flat = this.cols[0];
-      const Ut = thresholdWind(flat.layers[flat.layers.length - 1], met.TA);
-      const Q = p.windTransport ? transportRate(met.VW, Ut, p.windTransportCoef) : 0;
-      const exps = this.cols.map((c, ci) => (ci === 0 ? 0 : exposure(c.az, met.DW)));
-      const windFactor = Q > 0 ? Math.min(1, (met.VW - Ut) / 10) : 0;
+      const Ut = thresholdWind(transportSurface(flat.layers), met.TA);
+      const Q = p.windTransport ? transportRate(met.VWt, Ut, p.windTransportCoef) : 0;
+      const exps = this.cols.map((c, ci) => (ci === 0 ? 0 : exposure(c.az, met.DWt)));
+      const windFactor = Q > 0 ? Math.min(1, (met.VWt - Ut) / 10) : 0;
       let pool = 0;
       const eroded = this.cols.map((c, ci) => {
         if (Q <= 0 || exps[ci] <= 0.3) return 0;
@@ -76,7 +80,12 @@ export class Simulation {
       const leeW = exps.map((e, ci) => (ci === 0 ? 0 : Math.max(0, -e - 0.3)));
       const leeSum = leeW.reduce((a, b) => a + b, 0);
 
-      this.metLog.push({ t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
+      this.fallHist.push({ snow: snowTot, VWt: met.VWt, TA: met.TA });
+      if (this.fallHist.length > 72) this.fallHist.shift();
+      const falls = this.fallHist.filter((h) => h.snow > 0.1);
+      const fw = falls.length ? falls : this.fallHist;
+      const ns = criticalNewSnow(fw.reduce((a, h) => a + h.VWt, 0) / fw.length, fw.reduce((a, h) => a + h.TA, 0) / fw.length);
+      this.metLog.push({ t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWt: met.VWt, DWt: met.DWt, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
 
       this.cols.forEach((c, ci) => {
         const svf = p.skyView * (1 + Math.cos((c.slope * Math.PI) / 180)) / 2 + (c.slope === 0 ? 1 - p.skyView : 0);
@@ -124,14 +133,14 @@ export class Simulation {
           }
         }
         const problems = avalancheProblem(c.layers, stab.summary, hn72, wl24);
-        this.snaps[ci].push(this.snapshot(c, met.t, stab, problems, hn24));
+        this.snaps[ci].push(this.snapshot(c, met.t, stab, problems, hn24, hn72, ns));
       });
     }
     if (this.i >= this.recs.length) this.done = true;
     return this.done;
   }
 
-  snapshot(c, t, stab, problems, hn24) {
+  snapshot(c, t, stab, problems, hn24, hn72 = 0, ns = null) {
     const L = c.layers;
     const arr = new Float32Array(L.length * NF);
     for (let j = 0; j < L.length; j++) {
@@ -144,7 +153,7 @@ export class Simulation {
     }
     const d = c.diag;
     return {
-      t, HS: c.HS, SWE: c.SWE, Ts: c.Ts, runoff: c.runoff, hn24, problems,
+      t, HS: c.HS, SWE: c.SWE, Ts: c.Ts, runoff: c.runoff, hn24, hn72, ns, problems,
       sum: stab.summary,
       eb: { swNet: d.swNet ?? 0, lwIn: d.lwIn ?? 0, lwOut: d.lwOut ?? 0, H: d.H ?? 0, LE: d.LE ?? 0, G: d.G ?? 0, albedo: d.albedo ?? 0, melt: d.melt ?? 0 },
       windIn: c.windIn, windOut: c.windOut,

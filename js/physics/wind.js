@@ -13,6 +13,16 @@ export function thresholdWind(top, TA) {
   return base;
 }
 
+// Couche qui fixe le seuil de transport : la première sous le givre de surface (emporté avec la neige
+// meuble qu'il recouvre) et sous les pellicules de moins de 5 mm.
+export function transportSurface(layers) {
+  for (let j = layers.length - 1; j >= 0; j--) {
+    const l = layers[j];
+    if (l.type !== 'SH' && !l.sh && l.h >= 0.005) return l;
+  }
+  return layers[layers.length - 1];
+}
+
 // Masse érodable : couches sèches et peu denses de surface, jusqu'à la première couche dure.
 export function erodibleMass(layers) {
   let m = 0;

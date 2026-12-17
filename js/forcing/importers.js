@@ -157,7 +157,40 @@ export async function fetchOpenMeteo({ lat, lon, start, end, altitude }) {
     ISWR: h.shortwave_radiation[i], CC: h.cloud_cover[i] != null ? h.cloud_cover[i] / 100 : null,
     PSUM: h.precipitation[i], P: h.surface_pressure?.[i] != null ? h.surface_pressure[i] * 100 : null,
   })).filter((r) => r.TA != null);
-  return { records: recs, meta: { source: useArchive ? 'open-meteo-archive' : 'open-meteo-forecast', altitude: j.elevation ?? altitude, url } };
+  // Vent libre à l'altitude du site (niveaux 850 et 700 hPa) pour le transport de la neige par le vent.
+  // L'archive ERA5 n'a pas de niveaux de pression : on les prend aux prévisions (passées ou récentes).
+  let freeWind = false;
+  try {
+    const fw = await fetchFreeWind({ lat, lon, start, end, altitude, recent: !useArchive });
+    for (const r of recs) { const w = fw.get(r.t); if (w) { r.VWfree = w.V; r.DWfree = w.D; } }
+    freeWind = fw.size > 0;
+  } catch { /* sans vent d'altitude, le transport utilise le vent à 10 m */ }
+  return { records: recs, meta: { source: useArchive ? 'open-meteo-archive' : 'open-meteo-forecast', altitude: j.elevation ?? altitude, url, freeWind } };
+}
+
+// Vent à 850 et 700 hPa, interpolé linéairement en altitude entre les deux niveaux (borné en dehors),
+// direction interpolée sur les composantes. Renvoie Map(t → { V (m/s), D (°) }).
+export async function fetchFreeWind({ lat, lon, start, end, altitude, recent }) {
+  const base = recent ? 'https://api.open-meteo.com/v1/forecast' : 'https://historical-forecast-api.open-meteo.com/v1/forecast';
+  const vars = 'wind_speed_850hPa,wind_direction_850hPa,geopotential_height_850hPa,wind_speed_700hPa,wind_direction_700hPa,geopotential_height_700hPa';
+  const res = await fetch(`${base}?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&hourly=${vars}&wind_speed_unit=ms&timezone=GMT`);
+  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+  const h = (await res.json()).hourly;
+  const out = new Map();
+  h.time.forEach((ts, i) => {
+    const v8 = h.wind_speed_850hPa[i], v7 = h.wind_speed_700hPa[i], z8 = h.geopotential_height_850hPa[i], z7 = h.geopotential_height_700hPa[i];
+    if ([v8, v7, z8, z7].some((v) => v == null)) return;
+    out.set(Date.parse(ts + 'Z'), freeWindAt(altitude, { v8, d8: h.wind_direction_850hPa[i], z8, v7, d7: h.wind_direction_700hPa[i], z7 }));
+  });
+  return out;
+}
+export function freeWindAt(alt, { v8, d8, z8, v7, d7, z7 }) {
+  const w = Math.min(1, Math.max(0, (alt - z8) / (z7 - z8)));
+  const rad = Math.PI / 180;
+  // composantes (d'où vient le vent) pour interpoler la direction sans saut à 360°
+  const u = (1 - w) * v8 * Math.sin(d8 * rad) + w * v7 * Math.sin(d7 * rad);
+  const v = (1 - w) * v8 * Math.cos(d8 * rad) + w * v7 * Math.cos(d7 * rad);
+  return { V: (1 - w) * v8 + w * v7, D: (Math.atan2(u, v) / rad + 360) % 360 };
 }
 
 // Export SMET (pour réutiliser un scénario dans SNOWPACK).
