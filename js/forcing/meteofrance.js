@@ -64,7 +64,8 @@ export async function deptFiles(dep, start, end) {
   return ds.resources
     .filter((res) => new RegExp(`/H_${dep}_`).test(res.url) && /\.csv\.gz$/.test(res.url))
     .map((res) => {
-      const m = res.url.match(/_(\d{4})-(\d{4})\.csv\.gz$/);
+      // H_74_2010-2019, H_74_previous-2020-2024, H_74_latest-2025-2026
+      const m = res.url.match(/(\d{4})-(\d{4})\.csv\.gz$/);
       return { url: res.url, from: m ? +m[1] : 0, to: m ? +m[2] : 9999, size: res.filesize };
     })
     .filter((f) => f.to >= y0 && f.from <= y1);
