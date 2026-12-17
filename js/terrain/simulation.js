@@ -1,0 +1,157 @@
+import { ASPECTS, GRAIN } from '../core/constants.js';
+import { pressureAt, HOUR } from '../core/util.js';
+import { Column } from '../physics/model.js';
+import { snowFraction } from '../physics/newsnow.js';
+import { sunPosition, clearSkyGHI, cloudyGHI, cloudFromGHI, slopeSW, incomingLW } from '../physics/radiation.js';
+import { thresholdWind, erodibleMass, erode, deposit, transportRate, exposure } from '../physics/wind.js';
+import { stabilityProfile, avalancheProblem } from '../mechanics/stability.js';
+import { handHardness } from '../mechanics/strength.js';
+import { checkNaturalRelease } from './release.js';
+import { buildPath, runVoellmy } from './flow.js';
+
+export const LAYER_FIELDS = ['h', 'rho', 'T', 'lwc', 'gs', 'type', 'hh', 'born', 'SK', 'rc', 'Sn', 'd', 's', 'rta'];
+export const NF = LAYER_FIELDS.length;
+
+// Simulation d'ensemble : une colonne de référence à plat + 8 expositions sur la pente choisie.
+export class Simulation {
+  constructor(forcing, params) {
+    this.p = { ...params };
+    this.forcing = forcing;
+    this.recs = forcing.records;
+    this.t0 = this.recs[0].t;
+    this.dataAlt = forcing.meta?.altitude ?? this.p.altitude;
+    this.cols = [new Column('FLAT', 0, 0, this.p), ...ASPECTS.map((a) => new Column(a.id, a.az, this.p.slope, this.p))];
+    this.snaps = this.cols.map(() => []);
+    this.metLog = [];
+    this.events = [];
+    this.i = 0;
+    this.lastCC = 0.5;
+    this.hist = this.cols.map(() => ({ hn: [], wind: [] }));
+    this.done = false;
+  }
+
+  get progress() { return this.i / this.recs.length; }
+
+  prepMet(r) {
+    const p = this.p;
+    const TA = r.TA + p.lapseRate * (p.altitude - this.dataAlt);
+    const sun = sunPosition(r.t + HOUR / 2, p.latitude, p.longitude);
+    const ghiCs = clearSkyGHI(sun.cosZ, p.altitude);
+    let CC = r.CC;
+    if (CC == null && r.ISWR != null) { const c = cloudFromGHI(r.ISWR, ghiCs); CC = c ?? this.lastCC; }
+    if (CC == null) CC = this.lastCC;
+    this.lastCC = CC;
+    const ISWR = r.ISWR != null ? r.ISWR : cloudyGHI(ghiCs, CC);
+    return {
+      t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
+      CC, ISWR, ILWR: r.ILWR, PSUM: Math.max(0, r.PSUM ?? 0), sun, ghiCs,
+    };
+  }
+
+  // Avance de n pas horaires.
+  run(n = 24) {
+    const p = this.p;
+    const dt = 3600;
+    for (let k = 0; k < n && this.i < this.recs.length; k++, this.i++) {
+      const r = this.recs[this.i];
+      const met = this.prepMet(r);
+      const fs = snowFraction(met.TA, p);
+      const snowTot = met.PSUM * fs, rainTot = met.PSUM * (1 - fs);
+
+      // --- Transport par le vent entre expositions ---
+      const flat = this.cols[0];
+      const Ut = thresholdWind(flat.layers[flat.layers.length - 1], met.TA);
+      const Q = p.windTransport ? transportRate(met.VW, Ut, p.windTransportCoef) : 0;
+      const exps = this.cols.map((c, ci) => (ci === 0 ? 0 : exposure(c.az, met.DW)));
+      const windFactor = Q > 0 ? Math.min(1, (met.VW - Ut) / 10) : 0;
+      let pool = 0;
+      const eroded = this.cols.map((c, ci) => {
+        if (Q <= 0 || exps[ci] <= 0.3) return 0;
+        const m = Math.min(Q * exps[ci], erodibleMass(c.layers));
+        return erode(c.layers, m);
+      });
+      pool = eroded.reduce((a, b) => a + b, 0) * 0.8; // ~20 % perdus par sublimation
+      const leeW = exps.map((e, ci) => (ci === 0 ? 0 : Math.max(0, -e - 0.3)));
+      const leeSum = leeW.reduce((a, b) => a + b, 0);
+
+      this.metLog.push({ t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
+
+      this.cols.forEach((c, ci) => {
+        const svf = p.skyView * (1 + Math.cos((c.slope * Math.PI) / 180)) / 2 + (c.slope === 0 ? 1 - p.skyView : 0);
+        const sw = slopeSW(met.ISWR, met.sun, c.slope, c.az, svf, p.surroundAlbedo).total;
+        const lw = met.ILWR != null ? met.ILWR : incomingLW(met.TA, met.RH, met.CC, svf);
+        // la neige qui tombe par vent fort est elle aussi redistribuée
+        const fSnow = ci === 0 ? 1 : Math.max(0.2, 1 - 0.6 * windFactor * exps[ci]);
+        const depo = leeSum > 0 ? (pool * leeW[ci]) / leeSum : 0;
+        if (depo > 0) deposit(c.layers, depo, met.TA, met.t, p.windSlabRho);
+        c.windIn = depo; c.windOut = eroded[ci];
+        const hs0 = c.HS;
+        c.step(met, met.t, dt, { snow: snowTot * fSnow, rain: rainTot, sw, lw }, p);
+        const H = this.hist[ci];
+        // hauteur de neige nouvelle de l'heure (chute + dépôt éolien), nette du tassement
+        H.hn.push(snowTot * fSnow > 0.05 || depo > 0 ? Math.max(0, c.HS - hs0) : 0);
+        H.wind.push(depo);
+        if (H.hn.length > 72) H.hn.shift();
+        if (H.wind.length > 24) H.wind.shift();
+
+        // --- Stabilité et départs naturels ---
+        let stab = stabilityProfile(c.layers, c.slope, p);
+        const hn24 = H.hn.slice(-24).reduce((a, b) => a + b, 0);
+        const hn72 = H.hn.reduce((a, b) => a + b, 0);
+        const wl24 = H.wind.reduce((a, b) => a + b, 0);
+        if (ci > 0) {
+          const ev = checkNaturalRelease(c, stab, met.t, p, hn24);
+          if (ev) {
+            const path = buildPath(p, c.slope);
+            ev.flow = runVoellmy(path, ev.depth, p, ev.size);
+            ev.preHS = c.HS;
+            c.truncateAbove(ev.weakIndex);
+            c.lastRelease = met.t;
+            ev.postHS = c.HS;
+            this.events.push(ev);
+            stab = stabilityProfile(c.layers, c.slope, p);
+          }
+        }
+        const problems = avalancheProblem(c.layers, stab.summary, hn72, wl24);
+        this.snaps[ci].push(this.snapshot(c, met.t, stab, problems, hn24));
+      });
+    }
+    if (this.i >= this.recs.length) this.done = true;
+    return this.done;
+  }
+
+  snapshot(c, t, stab, problems, hn24) {
+    const L = c.layers;
+    const arr = new Float32Array(L.length * NF);
+    for (let j = 0; j < L.length; j++) {
+      const l = L[j], r = stab.layers[j] || {};
+      const o = j * NF;
+      arr[o] = l.h; arr[o + 1] = l.rhoDry; arr[o + 2] = l.T; arr[o + 3] = l.lwc; arr[o + 4] = l.gs;
+      arr[o + 5] = GRAIN[l.type]?.code ?? 2; arr[o + 6] = r.hh ?? handHardness(l);
+      arr[o + 7] = (l.born - this.t0) / 86400e3; arr[o + 8] = r.SK ?? 9; arr[o + 9] = r.rc ?? 9;
+      arr[o + 10] = r.Sn ?? 9; arr[o + 11] = l.d; arr[o + 12] = l.s; arr[o + 13] = r.rta ?? 0;
+    }
+    const d = c.diag;
+    return {
+      t, HS: c.HS, SWE: c.SWE, Ts: c.Ts, runoff: c.runoff, hn24, problems,
+      sum: stab.summary,
+      eb: { swNet: d.swNet ?? 0, lwIn: d.lwIn ?? 0, lwOut: d.lwOut ?? 0, H: d.H ?? 0, LE: d.LE ?? 0, G: d.G ?? 0, albedo: d.albedo ?? 0, melt: d.melt ?? 0 },
+      windIn: c.windIn, windOut: c.windOut,
+      lay: arr, n: L.length,
+    };
+  }
+}
+
+// Reconstitue des objets couche lisibles depuis un instantané.
+export function decodeSnapshot(snap) {
+  const out = [];
+  let z = 0;
+  for (let j = 0; j < snap.n; j++) {
+    const o = j * NF, a = snap.lay;
+    const rec = { z0: z };
+    LAYER_FIELDS.forEach((f, k) => { rec[f] = a[o + k]; });
+    z += rec.h; rec.z1 = z;
+    out.push(rec);
+  }
+  return out;
+}

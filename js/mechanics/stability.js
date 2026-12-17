@@ -1,0 +1,145 @@
+import { PHYS, PERSISTENT } from '../core/constants.js';
+import { rad, clamp } from '../core/util.js';
+import { shearStrength, youngModulus, POISSON, handHardness } from './strength.js';
+import { lwcIndex } from '../physics/water.js';
+
+// Facteur géométrique maximal de la surcharge skieur (Föhn 1987) :
+// Δτ = 2R cosα sin²α sin(α+ψ) / (π D) ; on cherche le α qui maximise.
+const skierCache = new Map();
+function skierFactor(psiDeg) {
+  const key = Math.round(psiDeg * 10);
+  if (skierCache.has(key)) return skierCache.get(key);
+  const psi = rad(psiDeg);
+  let m = 0;
+  for (let a = 0.001; a < Math.PI / 2; a += 0.002) {
+    m = Math.max(m, Math.cos(a) * Math.sin(a) ** 2 * Math.sin(a + psi));
+  }
+  skierCache.set(key, m);
+  return m;
+}
+
+// Calcule, pour chaque couche considérée comme couche fragile potentielle,
+// les indices de stabilité. slopeDeg : pente réelle de la colonne.
+export function stabilityProfile(layers, slopeDeg, p) {
+  const n = layers.length;
+  const out = new Array(n);
+  if (!n) return { layers: out, summary: emptySummary() };
+  const psi = rad(slopeDeg), psi38 = rad(38);
+  const hh = layers.map(handHardness);
+
+  // densité moyenne des 30 cm supérieurs (pénétration du ski, Jamieson & Johnston 1998)
+  let z = 0, m = 0;
+  for (let j = n - 1; j >= 0 && z < 0.3; j--) { const dz = Math.min(layers[j].h, 0.3 - z); m += layers[j].rhoDry * dz; z += dz; }
+  const rhoTop = z > 0 ? m / z : 100;
+  let HS = 0; for (const l of layers) HS += l.h;
+  const Pk = Math.min(0.8 * HS, 34.6 / Math.max(rhoTop, 50));
+
+  let W = 0, Dv = 0; // masse et épaisseur au-dessus de la couche j
+  for (let j = n - 1; j >= 0; j--) {
+    const l = layers[j];
+    const res = { Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, depth: Dv, lemons: 0, rta: 0, hh: hh[j] };
+    if (W > 1 && Dv > 0.02) {
+      const sigN = W * PHYS.g * Math.cos(psi) ** 2;
+      const tauP = shearStrength(l, sigN);
+      const tg = (ps) => W * PHYS.g * Math.sin(ps) * Math.cos(ps);
+      res.Sn38 = tauP / tg(psi38);
+      res.Sn = slopeDeg > 1 ? tauP / tg(psi) : 9;
+      const Dn = Dv * Math.cos(psi);
+      // Le skieur s'enfonce de Pk : les couches situées au-dessus de la pénétration (+10 cm) ne sont pas
+      // évaluées (le ski les traverse), comme dans SNOWPACK.
+      const Deff = Dn - Pk * Math.cos(psi);
+      const Deff38 = Dv * Math.cos(psi38) - Pk * Math.cos(psi38);
+      if (Deff38 >= 0.1) {
+        const dTau38 = (2 * p.skierLoad * skierFactor(38)) / (Math.PI * Deff38);
+        res.SK38 = tauP / (tg(psi38) + dTau38);
+      }
+      if (Deff >= 0.1) {
+        const dTau = (2 * p.skierLoad * skierFactor(slopeDeg)) / (Math.PI * Deff);
+        res.SK = tauP / (tg(psi) + dTau);
+      }
+      // longueur critique de fissure (Gaume et al. 2017)
+      const rhoSlab = W / Dv;
+      const Ep = youngModulus(rhoSlab) / (1 - POISSON ** 2);
+      const Ewl = youngModulus(l.rhoDry);
+      const Gwl = Ewl / (2 * (1 + POISSON));
+      const Dwl = Math.max(l.h * Math.cos(psi), 0.005);
+      const Lam = Math.sqrt((Ep * Dn * Dwl) / Gwl);
+      const tgS = tg(psi);
+      const sN = Math.max(W * PHYS.g * Math.cos(psi) ** 2, 1);
+      res.rc = tauP <= tgS ? 0 : (Lam * (-tgS + Math.sqrt(tgS * tgS + 2 * sN * (tauP - tgS)))) / sN;
+      res.tauP = tauP; res.tauG = tgS; res.rhoSlab = rhoSlab; res.slabD = Dn;
+    }
+    out[j] = res;
+    W += l.swe; Dv += l.h;
+  }
+
+  // Seuils structurels ("lemons", Schweizer & Jamieson 2007) à l'interface supérieure de chaque couche
+  const vals = [];
+  for (let j = 0; j < n; j++) {
+    const l = layers[j], up = layers[j + 1];
+    const dGs = up ? Math.abs(l.gs - up.gs) : 0;
+    const dHh = up ? Math.abs(hh[j] - hh[j + 1]) : 0;
+    const depth = out[j].depth;
+    let lem = 0;
+    if (l.gs >= 1.25) lem++;
+    if (dGs >= 0.75) lem++;
+    if (hh[j] <= 1.3) lem++;
+    if (dHh >= 1.7) lem++;
+    if (PERSISTENT.has(l.type)) lem++;
+    if (depth >= 0.18 && depth <= 0.94) lem++;
+    out[j].lemons = lem;
+    vals.push([l.gs, dGs, -hh[j], dHh, PERSISTENT.has(l.type) ? 1 : 0, depth >= 0.18 && depth <= 0.94 ? 1 : 0]);
+  }
+  // Approche relative (RTA, Monti & Schweizer 2013) : chaque variable normalisée dans le profil
+  for (let k = 0; k < 6; k++) {
+    const col = vals.map((v) => v[k]);
+    const mean = col.reduce((a, b) => a + b, 0) / n;
+    const sd = Math.sqrt(col.reduce((a, b) => a + (b - mean) ** 2, 0) / n) || 1;
+    const zs = col.map((x) => (x - mean) / sd);
+    const zmin = Math.min(...zs), zmax = Math.max(...zs);
+    zs.forEach((zz, j) => { out[j].rta += (zmax > zmin ? (zz - zmin) / (zmax - zmin) : 0) / 6; });
+  }
+  return { layers: out, summary: summarize(layers, out, p) };
+}
+
+function emptySummary() {
+  return { weak: -1, Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, lemons: 0, rta: 0, lwcIdx: 0, pUnst: 0 };
+}
+
+// Couche critique : minimum de SK parmi les couches structurellement faibles
+// (RTA ≥ 0.75 ou "lemons" ≥ 4), sinon minimum de SK sur tout le profil.
+function summarize(layers, out, p) {
+  const s = emptySummary();
+  let best = -1, bestSK = Infinity;
+  const isCand = (r) => r.rta >= 0.75 || r.lemons >= 4;
+  for (let pass = 0; pass < 2 && best < 0; pass++) {
+    for (let j = 0; j < layers.length; j++) {
+      const r = out[j];
+      if (r.depth < p.minSlabThickness || r.SK >= 9) continue;
+      if (pass === 0 && !isCand(r)) continue;
+      if (r.SK < bestSK) { bestSK = r.SK; best = j; }
+    }
+  }
+  for (const r of out) { s.Sn38 = Math.min(s.Sn38, r.Sn38); s.Sn = Math.min(s.Sn, r.Sn); }
+  s.lwcIdx = lwcIndex(layers);
+  if (best >= 0) {
+    const r = out[best];
+    Object.assign(s, { weak: best, SK38: r.SK38, SK: r.SK, rc: r.rc, lemons: r.lemons, rta: r.rta, wSn: r.Sn });
+    // Probabilité d'instabilité indicative. Ce n'est PAS la forêt aléatoire de Mayer et al. (2022) :
+    // c'est une combinaison logistique de variables comparables (SK, rc, structure, persistance).
+    const zz = -1.2 + 2.4 * (1 - Math.min(r.SK, 2)) + 2.2 * (0.6 - Math.min(r.rc, 1.5))
+      + 0.35 * r.lemons + (PERSISTENT.has(layers[best].type) ? 0.8 : 0);
+    s.pUnst = 1 / (1 + Math.exp(-zz));
+  }
+  return s;
+}
+
+// Problème avalancheux type (EAWS), heuristique.
+export function avalancheProblem(layers, sum, newSnow72, windLoad24) {
+  const probs = [];
+  if (sum.lwcIdx >= 0.8) probs.push('wet');
+  if (newSnow72 > 0.3) probs.push('new');
+  if (windLoad24 > 5) probs.push('wind');
+  if (sum.weak >= 0 && PERSISTENT.has(layers[sum.weak].type) && sum.SK < 1.3) probs.push('persistent');
+  return probs;
+}

@@ -1,0 +1,114 @@
+import { PERSISTENT, GRAIN_BY_CODE } from '../core/constants.js';
+
+// Taille d'avalanche à partir de la masse (classes canadiennes / EAWS : taille 1 ≈ 10 t … taille 5 ≈ 1e5 t,
+// McClung & Schaerer). Interpolée et arrondie à la demi-classe.
+export function avalancheSize(massT) {
+  const s = Math.log10(Math.max(massT, 1));
+  return Math.max(1, Math.min(5, Math.round(s * 2) / 2));
+}
+
+function slabInfo(layers, j) {
+  let W = 0, D = 0, wind = 0, newS = 0;
+  for (let k = j + 1; k < layers.length; k++) {
+    const l = layers[k];
+    W += l.swe; D += l.h;
+    if (l.windSlab) wind += l.h;
+    if (l.type === 'PP' || l.type === 'DF') newS += l.h;
+  }
+  return { W, D, rho: D > 0 ? W / D : 0, windFrac: D > 0 ? wind / D : 0, newFrac: D > 0 ? newS / D : 0 };
+}
+
+function makeEvent(col, j, kind, trigger, stab, t, p) {
+  const L = col.layers;
+  const slab = slabInfo(L, j);
+  const Dn = slab.D * Math.cos((col.slope * Math.PI) / 180);
+  const area = p.releaseWidth * p.releaseLength;
+  const massT = (area * Dn * slab.rho) / 1000;
+  const wl = L[j];
+  const r = stab.layers[j] || {};
+  let problem = kind;
+  if (kind === 'slab') {
+    if (PERSISTENT.has(wl.type)) problem = 'persistent';
+    else if (slab.windFrac > 0.4) problem = 'wind';
+    else problem = 'new';
+  }
+  return {
+    t, aspect: col.id, slope: col.slope, kind, trigger, problem,
+    depth: Dn, slabRho: slab.rho, weakType: wl.type, weakBorn: wl.born, weakIndex: j,
+    Sn: r.Sn, SK: r.SK, rc: r.rc, lwcIdx: stab.summary.lwcIdx, massT, size: avalancheSize(massT),
+  };
+}
+
+// Évalue les critères de départ naturel pour une colonne. Renvoie un événement ou null.
+export function checkNaturalRelease(col, stab, t, p, newSnow24) {
+  if (!p.naturalRelease || col.slope < 28) return null;
+  if (t - col.lastRelease < p.releaseCooldownH * 3600e3) return null;
+  const L = col.layers;
+  if (L.length < 2) return null;
+
+  // 1. Plaque sèche : Sn < seuil sur la pente réelle, plaque assez épaisse et cohésive,
+  //    et propagation possible (rc court, Gaume et al. 2017).
+  //    Pendant un chargement rapide (chute de neige, dépôt éolien), la neige n'a pas le temps de se
+  //    renforcer : le seuil de Sn est relevé jusqu'à +30 % (approximation de l'effet de vitesse de chargement).
+  const snThr = p.sn38Threshold * (1 + 0.3 * Math.min(1, newSnow24 / 0.3));
+  let best = -1, bestSn = Infinity;
+  for (let j = 0; j < L.length - 1; j++) {
+    const r = stab.layers[j];
+    if (!r || r.Sn >= snThr) continue;
+    if (r.depth < p.naturalMinSlab || (r.rhoSlab || 0) < p.minSlabRho) continue;
+    if (r.rc > 2 * p.rcThreshold) continue;
+    if (L[j].W > 0.01 && L[j].lwc > 0.03) continue; // traité comme neige humide
+    if (r.Sn < bestSn) { bestSn = r.Sn; best = j; }
+  }
+  if (best >= 0) return makeEvent(col, best, 'slab', 'natural', stab, t, p);
+
+  // 2. Neige humide : indice LWC (Mitterer et al. 2011) et eau arrivée sur une interface
+  if (stab.summary.lwcIdx >= p.lwcIndexThreshold && col.slope >= 30) {
+    let jw = -1;
+    for (let j = L.length - 1; j > 0; j--) {
+      const l = L[j], b = L[j - 1];
+      if (l.lwc > 0.02 && (b.lwc < l.lwc * 0.5 || b.gs > 1.5 * l.gs || b.type === 'MFcr' || PERSISTENT.has(b.type))) { jw = j - 1; }
+    }
+    if (jw < 0 && stab.summary.lwcIdx >= 1.5 * p.lwcIndexThreshold) {
+      // départ ponctuel humide dans les couches de surface saturées
+      let z = 0; jw = L.length - 1;
+      while (jw > 0 && z < 0.3) { z += L[jw].h; jw--; }
+    }
+    if (jw >= 0 && slabInfo(L, jw).D >= 0.1) return makeEvent(col, jw, 'wet', 'natural', stab, t, p);
+  }
+
+  // 3. Avalanche de neige sèche sans cohésion (pentes raides, forte neige fraîche peu liée)
+  if (col.slope >= 40 && newSnow24 >= 0.25) {
+    const top = L[L.length - 1];
+    if ((top.type === 'PP' || top.type === 'DF') && top.rhoDry < 110) {
+      let z = 0, j = L.length - 1;
+      while (j > 0 && z < newSnow24 && (L[j].type === 'PP' || L[j].type === 'DF')) { z += L[j].h; j--; }
+      return makeEvent(col, j, 'loose', 'natural', stab, t, p);
+    }
+  }
+  return null;
+}
+
+// Test de déclenchement par un skieur sur un instantané (ne modifie pas la simulation).
+// lay : couches décodées (decodeSnapshot), snap.sum : couche critique.
+// Critère : SK < seuil (Föhn 1987, Jamieson & Johnston 1998) et fissure courte (rc, Gaume et al. 2017),
+// couche fragile à portée du skieur (≤ 1.5 m) sous une plaque cohésive.
+export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
+  const s = snap.sum;
+  if (s.weak < 0 || slope < 1) return { triggered: false, reason: 'noWeak' };
+  const wl = lay[s.weak];
+  let D = 0, W = 0;
+  for (let k = s.weak + 1; k < lay.length; k++) { D += lay[k].h; W += lay[k].h * lay[k].rho; }
+  const rhoSlab = D > 0 ? W / D : 0;
+  const Dn = D * Math.cos((slope * Math.PI) / 180);
+  const triggered = slope >= 28 && wl.SK < p.sk38Threshold && wl.rc < p.rcThreshold * 1.6 && D <= 1.5
+    && rhoSlab >= p.minSlabRho * 0.8;
+  const massT = (p.releaseWidth * p.releaseLength * Dn * rhoSlab) / 1000;
+  const event = {
+    t: snap.t, aspect: aspectId, slope, kind: 'slab', trigger: 'skier',
+    problem: PERSISTENT.has(GRAIN_BY_CODE[wl.type]) ? 'persistent' : 'new',
+    depth: Dn, slabRho: rhoSlab, weakType: GRAIN_BY_CODE[wl.type], weakIndex: s.weak,
+    SK: wl.SK, rc: wl.rc, Sn: wl.Sn, massT, size: avalancheSize(massT),
+  };
+  return { triggered, event };
+}

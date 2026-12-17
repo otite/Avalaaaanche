@@ -1,0 +1,11 @@
+{
+  "name": "avalaaaanche",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Simulateur interactif du manteau neigeux et du déclenchement des avalanches (HTML + JS, sans build).",
+  "scripts": {
+    "test": "node tests/run-node.js",
+    "serve": "python -m http.server 8080"
+  }
+}

@@ -1,0 +1,456 @@
+import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
+import { fmtDate, clamp } from './core/util.js';
+import { t, setLang, getLang, apply } from './ui/i18n.js';
+import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
+import { parseCSV, parseSMET, fetchOpenMeteo, toSMET } from './forcing/importers.js';
+import { Simulation, decodeSnapshot } from './terrain/simulation.js';
+import { skierTestSnapshot } from './terrain/release.js';
+import { buildPath, runVoellmy } from './terrain/flow.js';
+import { drawMeteo, drawStrat, drawProfile, drawRose, roseHit, drawSlope, legendHTML, stratGeometry } from './ui/charts.js';
+
+const $ = (s) => document.querySelector(s);
+const state = {
+  p: { ...DEFAULT_PARAMS },
+  src: 'scenario', preset: 'buriedHoar', start: '', seed: 42, segments: [],
+  fileForcing: null, apiForcing: null,
+  sim: null, idx: 0, ci: 1, colorBy: 'grain',
+  anim: null, shownEvent: null, skier: null, playing: false,
+};
+
+// ---------- formulaires de paramètres ----------
+const FIELDS = {
+  pSite: [['altitude', 'n', 10], ['slope', 'n', 1], ['latitude', 'n', 0.1], ['longitude', 'n', 0.1], ['skyView', 'n', 0.05], ['z0', 'n', 0.001], ['soilT0', 'n', 0.5]],
+  pModel: [['rainSnowThreshold', 'n', 0.1], ['newSnowLaw', 's', ['pahaut', 'fixed']], ['newSnowFixedRho', 'n', 5], ['windTransport', 'c'],
+    ['windTransportCoef', 'n', 0.0005], ['windSlabRho', 'n', 10], ['swExtinction', 'c'], ['stabilityCorrection', 'c']],
+  pStab: [['naturalRelease', 'c'], ['sn38Threshold', 'n', 0.05], ['sk38Threshold', 'n', 0.05], ['rcThreshold', 'n', 0.05], ['lwcIndexThreshold', 'n', 0.1],
+    ['naturalMinSlab', 'n', 0.05], ['minSlabRho', 'n', 10], ['skierLoad', 'n', 100]],
+  pFlow: [['voellmyMu', 'n', 0.01], ['voellmyXi', 'n', 100], ['pathLength', 'n', 50], ['runoutAngle', 'n', 1], ['releaseWidth', 'n', 10], ['releaseLength', 'n', 10]],
+};
+function buildParams() {
+  for (const [box, defs] of Object.entries(FIELDS)) {
+    const el = document.getElementById(box);
+    el.innerHTML = '';
+    for (const [key, type, opt] of defs) {
+      const lab = document.createElement('label');
+      if (type === 'c') {
+        lab.className = 'check';
+        lab.innerHTML = `<input type="checkbox" ${state.p[key] ? 'checked' : ''}><span data-i18n="${key}"></span>`;
+        lab.querySelector('input').onchange = (e) => { state.p[key] = e.target.checked; };
+      } else if (type === 's') {
+        lab.innerHTML = `<span data-i18n="${key}"></span><select>${opt.map((o) => `<option value="${o}" data-i18n="${o}"></option>`).join('')}</select>`;
+        const s = lab.querySelector('select'); s.value = state.p[key];
+        s.onchange = (e) => { state.p[key] = e.target.value; };
+      } else {
+        lab.innerHTML = `<span data-i18n="${key}"></span><input type="number" step="${opt}" value="${state.p[key]}">`;
+        lab.querySelector('input').onchange = (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) state.p[key] = v; };
+      }
+      el.appendChild(lab);
+    }
+  }
+  apply();
+}
+
+// ---------- éditeur de séquences ----------
+function loadPreset(name) {
+  state.preset = name;
+  if (name !== 'custom') {
+    const ps = presetSegments(name);
+    state.start = ps.start; state.segments = ps.segments;
+  }
+  $('#scStart').value = state.start;
+  renderSegments();
+}
+function renderSegments() {
+  const box = $('#segments');
+  box.innerHTML = '';
+  state.segments.forEach((sg, i) => {
+    const d = document.createElement('div');
+    d.className = 'seg';
+    const isP = sg.type === 'snowfall' || sg.type === 'storm';
+    const isR = sg.type === 'rain';
+    d.innerHTML = `
+      <div class="head">
+        <select>${Object.keys(SEGMENT_TYPES).map((k) => `<option value="${k}" ${k === sg.type ? 'selected' : ''}>${t('segTypes.' + k)}</option>`).join('')}</select>
+        <button data-a="up" title="↑">↑</button><button data-a="down" title="↓">↓</button><button data-a="del" title="✕">✕</button>
+      </div>
+      <label>${t('days')}<input type="number" step="0.5" min="0.5" data-k="days" value="${sg.days}"></label>
+      <label>TA °C<input type="number" step="1" data-k="TA" value="${sg.TA}"></label>
+      <label>VW m/s<input type="number" step="1" min="0" data-k="VW" value="${sg.VW}"></label>
+      <label>DW °<input type="number" step="10" data-k="DW" value="${sg.DW}"></label>
+      ${isP ? `<label>${t('HN')}<input type="number" step="5" min="0" data-k="HN" value="${sg.HN ?? 0}"></label>` : ''}
+      ${isR ? `<label>${t('RR')}<input type="number" step="5" min="0" data-k="RR" value="${sg.RR ?? 0}"></label>` : ''}
+      <label>RH %<input type="number" step="5" data-k="RH" value="${sg.RH}"></label>
+      <label>CC<input type="number" step="0.1" min="0" max="1" data-k="CC" value="${sg.CC}"></label>`;
+    d.querySelector('select').onchange = (e) => {
+      state.segments[i] = { ...SEGMENT_TYPES[e.target.value], type: e.target.value, days: sg.days };
+      markCustom(); renderSegments();
+    };
+    d.querySelectorAll('input').forEach((inp) => {
+      inp.onchange = () => { sg[inp.dataset.k] = parseFloat(inp.value); markCustom(); };
+    });
+    d.querySelectorAll('button').forEach((b) => {
+      b.onclick = () => {
+        const a = b.dataset.a, S = state.segments;
+        if (a === 'del') S.splice(i, 1);
+        if (a === 'up' && i > 0) [S[i - 1], S[i]] = [S[i], S[i - 1]];
+        if (a === 'down' && i < S.length - 1) [S[i + 1], S[i]] = [S[i], S[i + 1]];
+        markCustom(); renderSegments();
+      };
+    });
+    box.appendChild(d);
+  });
+}
+function markCustom() { state.preset = 'custom'; $('#preset').value = 'custom'; }
+function buildPresetSelect() {
+  const s = $('#preset');
+  s.innerHTML = [...Object.keys(PRESETS), 'custom'].map((k) => `<option value="${k}">${t('presets.' + k)}</option>`).join('');
+  s.value = state.preset;
+}
+
+// ---------- forçage ----------
+function currentForcing() {
+  if (state.src === 'scenario') {
+    state.start = $('#scStart').value || state.start;
+    state.seed = parseInt($('#scSeed').value, 10) || 42;
+    const f = generateScenario(state.start, state.segments, state.seed, state.p);
+    f.meta.altitude = state.p.altitude;
+    return f;
+  }
+  if (state.src === 'file') {
+    if (!state.fileForcing) throw new Error(t('fileHelp'));
+    const alt = parseFloat($('#fileAlt').value);
+    state.fileForcing.meta.altitude = Number.isFinite(alt) ? alt : (state.fileForcing.meta.altitude ?? state.p.altitude);
+    return state.fileForcing;
+  }
+  if (!state.apiForcing) throw new Error(t('apiHelp'));
+  return state.apiForcing;
+}
+
+// ---------- simulation ----------
+function run() {
+  let forcing;
+  try { forcing = currentForcing(); } catch (e) { status(e.message, true); return; }
+  if (!forcing.records.length) { status(t('loadErr'), true); return; }
+  const sim = new Simulation(forcing, state.p);
+  state.sim = sim; state.idx = 0; state.anim = null; state.skier = null; state.shownEvent = null;
+  $('#runBtn').disabled = true; $('#runBtn').textContent = t('running');
+  const t0 = performance.now();
+  const chunk = () => {
+    const done = sim.run(96);
+    $('#progressBar').style.transform = `scaleX(${sim.progress.toFixed(3)})`;
+    state.idx = sim.snaps[0].length - 1;
+    $('#timeSlider').max = sim.recs.length - 1;
+    $('#timeSlider').value = state.idx;
+    if (sim.i % 480 < 96 || done) render();
+    if (!done) setTimeout(chunk, 0);
+    else {
+      $('#runBtn').disabled = false; $('#runBtn').textContent = t('run');
+      status(`${t('done')} · ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim.events.length} ${t('events')}`);
+      // se placer sur le premier départ s'il y en a un sur l'exposition choisie
+      render();
+    }
+  };
+  chunk();
+}
+function status(msg, err = false) { const s = $('#status'); s.textContent = msg; s.style.color = err ? 'var(--danger)' : ''; }
+
+// ---------- rendu ----------
+let roseGeo = null;
+function render() {
+  const sim = state.sim;
+  const idx = sim ? clamp(state.idx, 0, sim.snaps[0].length - 1) : 0;
+  const ci = state.ci;
+  const colId = sim ? sim.cols[ci].id : '';
+  $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
+  drawMeteo($('#cvMeteo'), sim, ci, idx);
+  drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx);
+  $('#stratLegend').innerHTML = legendHTML(state.colorBy, t);
+  const snap = sim?.snaps[ci][idx];
+  $('#profileTime').textContent = snap ? fmtDate(snap.t) + ' UTC' : '';
+  $('#timeLabel').textContent = snap ? fmtDate(snap.t) : '—';
+  const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
+  drawProfile($('#cvProfile'), snap, snap?.t, crit);
+  roseGeo = drawRose($('#cvRose'), sim, idx, ci);
+  $('#roseLegend').innerHTML = `<span>SK :</span>${legendHTML('SK', t)}`;
+  renderIndices(snap);
+  renderEvents();
+  renderSlope(false);
+}
+const fmt = (v, d = 2) => (v == null || v >= 9 ? '—' : v.toFixed(d));
+function cls(v, bad, mid, invert = false) {
+  if (v == null || v >= 9) return '';
+  const b = invert ? v > bad : v < bad, m = invert ? v > mid : v < mid;
+  return b ? 'bad' : m ? 'mid' : 'good';
+}
+function renderIndices(snap) {
+  const el = $('#indices');
+  if (!snap) { el.innerHTML = `<span class="k">${t('noData')}</span>`; return; }
+  const s = snap.sum, e = snap.eb;
+  const rows = [
+    [t('HS'), `${(snap.HS * 100).toFixed(0)} cm`], [t('SWE'), `${snap.SWE.toFixed(0)} mm`],
+    [t('HN24'), `${(snap.hn24 * 100).toFixed(0)} cm`], [t('Ts'), `${snap.Ts.toFixed(1)} °C`],
+    ['Sn38', fmt(s.Sn38), cls(s.Sn38, 1, 1.5)], ['SK38', fmt(s.SK38), cls(s.SK38, 1, 1.3)],
+    [`SK (${state.ci ? state.p.slope : 0}°)`, fmt(s.SK), cls(s.SK, 1, 1.3)],
+    ['rc', s.rc >= 9 ? '—' : `${s.rc.toFixed(2)} m`, cls(s.rc, 0.3, 0.6)],
+    [t('lemons'), `${s.lemons}/6`, cls(s.lemons, 5, 4, true)], [t('rta'), s.rta.toFixed(2), cls(s.rta, 0.8, 0.7, true)],
+    [t('LWCi'), s.lwcIdx.toFixed(2), cls(s.lwcIdx, 1, 0.6, true)], [t('pUnst'), `${(s.pUnst * 100).toFixed(0)} %`, cls(s.pUnst, 0.77, 0.5, true)],
+  ];
+  if (s.weak >= 0) {
+    const lay = decodeSnapshot(snap)[s.weak];
+    rows.push([t('weak'), `${GRAIN_BY_CODE[lay.type]} · ${lay.gs.toFixed(1)} mm · ${HARDNESS_LABELS[Math.round(clamp(lay.hh, 1, 6))]} · ${(snap.HS - lay.z1).toFixed(2)} m`]);
+  }
+  let html = rows.map(([k, v, c = '']) => `<span class="k">${k}</span><span class="v ${c}">${v}</span>`).join('');
+  html += `<div class="full">${snap.problems.length ? snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('') : ''}</div>`;
+  html += `<span class="k full">${t('eb')} (W/m²)</span>`;
+  html += [['SW net', e.swNet], ['LW net', e.lwIn - e.lwOut], ['H', e.H], ['LE', e.LE], ['albedo', e.albedo]]
+    .map(([k, v]) => `<span class="k">${k}</span><span class="v">${k === 'albedo' ? v.toFixed(2) : v.toFixed(0)}</span>`).join('');
+  el.innerHTML = html;
+}
+function renderEvents() {
+  const sim = state.sim, el = $('#events');
+  if (!sim) { el.innerHTML = ''; $('#evCount').textContent = ''; return; }
+  $('#evCount').textContent = `${sim.events.length}`;
+  if (!sim.events.length) { el.innerHTML = `<p class="help">${t('none')}</p>`; return; }
+  const kc = { slab: '#ff5d5d', wet: '#ffb347', loose: '#9ecbff' };
+  el.innerHTML = `<table><thead><tr><th>Date</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}</th></tr></thead><tbody>${
+    sim.events.map((e, i) => `<tr data-i="${i}" class="${state.shownEvent === e ? 'sel' : ''}"><td class="mono">${fmtDate(e.t)}</td><td>${e.aspect}</td>
+      <td><span class="sw" style="background:${kc[e.kind]}"></span>${t('kinds.' + e.kind)} · ${t('problems.' + e.problem)}</td><td>${e.size}</td>
+      <td>${(e.depth * 100).toFixed(0)} cm</td><td><span class="sw" style="background:${GRAIN[e.weakType]?.color}"></span>${e.weakType}</td><td>${e.flow.runout.toFixed(0)} m</td></tr>`).join('')
+  }</tbody></table>`;
+  el.querySelectorAll('tbody tr').forEach((tr) => {
+    tr.onclick = () => {
+      const e = sim.events[+tr.dataset.i];
+      state.ci = sim.cols.findIndex((c) => c.id === e.aspect);
+      // l'instantané juste avant le départ montre le manteau intact
+      state.idx = Math.max(0, Math.round((e.t - sim.t0) / 3600e3) - 1);
+      $('#timeSlider').value = state.idx;
+      state.skier = null;
+      startAnim(e);
+      render();
+    };
+  });
+}
+
+// ---------- versant ----------
+function eventAtCursor() {
+  const sim = state.sim;
+  if (!sim || state.ci === 0) return null;
+  const id = sim.cols[state.ci].id;
+  const t0 = sim.snaps[0][state.idx]?.t;
+  return sim.events.find((e) => e.aspect === id && e.t >= t0 && e.t - t0 <= 3600e3) || null;
+}
+function startAnim(ev) { state.anim = { ev, start: performance.now() }; state.shownEvent = ev; loopAnim(); }
+function loopAnim() {
+  if (!state.anim) return;
+  renderSlope(true);
+  const el = (performance.now() - state.anim.start) / 1000;
+  if (el < 12) requestAnimationFrame(loopAnim); else { state.anim = null; renderSlope(false); }
+}
+function renderSlope(animating) {
+  const sim = state.sim;
+  const cv = $('#cvSlope'), info = $('#slopeInfo');
+  const slope = state.ci === 0 ? state.p.slope : sim?.cols[state.ci].slope ?? state.p.slope;
+  const path = buildPath(state.p, slope);
+  const snap = sim?.snaps[state.ci][state.idx];
+  let ev = null, animT = 99;
+  if (animating && state.anim) { ev = state.anim.ev; animT = (performance.now() - state.anim.start) / 1000; }
+  else if (state.skier?.triggered) ev = state.skier.event;
+  else ev = eventAtCursor() || (state.shownEvent && Math.abs(state.shownEvent.t - (snap?.t ?? 0)) < 2 * 3600e3 ? state.shownEvent : null);
+  drawSlope(cv, path, snap, ev, ev ? animT : 0, { zone: '▲ ' + (getLang() === 'fr' ? 'zone de départ' : 'release zone') });
+  if (!snap) { info.innerHTML = ''; return; }
+  let html = '';
+  if (state.skier) {
+    html += state.skier.triggered ? `<span class="alert">${t('skierYes')}</span>` : `<span class="okmsg">${t('skierNo')}</span>`;
+    const e = state.skier.event;
+    if (e) html += `<span>SK <b>${fmt(e.SK)}</b></span><span>rc <b>${fmt(e.rc)} m</b></span><span>${t('weak')} <b>${e.weakType}</b></span><span>${t('depth')} <b>${(e.depth * 100).toFixed(0)} cm</b></span>`;
+  }
+  if (ev && ev.flow) {
+    const f = ev.flow;
+    html += `<span class="alert">${t('kinds.' + ev.kind)} (${ev.trigger === 'skier' ? t('evSkier') : t('evNatural')})</span>
+      <span>${t('size')} <b>${ev.size}</b></span><span>${t('depth')} <b>${(ev.depth * 100).toFixed(0)} cm</b></span>
+      <span>${t('weak')} <b>${ev.weakType}</b></span><span>${t('vmax')} <b>${f.vmax.toFixed(0)} m/s</b></span>
+      <span>${t('runout')} <b>${f.runout.toFixed(0)} m</b></span><span>${t('alpha')} <b>${f.alpha.toFixed(1)}°</b></span>
+      <span>${t('pressure')} <b>${f.pressure.toFixed(0)} kPa</b></span><span>μ <b>${f.mu.toFixed(2)}</b></span>`;
+  } else if (!state.skier) html += `<span class="help">${t('noEvent')}</span>`;
+  info.innerHTML = html;
+}
+function skierTest() {
+  const sim = state.sim;
+  if (!sim) return;
+  if (state.ci === 0) { state.ci = 1; }
+  const snap = sim.snaps[state.ci][state.idx];
+  const lay = decodeSnapshot(snap);
+  const res = skierTestSnapshot(snap, lay, sim.cols[state.ci].slope, sim.cols[state.ci].id, state.p);
+  if (res.event) res.event.flow = runVoellmy(buildPath(state.p, sim.cols[state.ci].slope), res.event.depth, state.p, res.event.size);
+  state.skier = res;
+  if (res.triggered) startAnim(res.event); else { state.anim = null; renderSlope(false); }
+}
+
+// ---------- exports ----------
+function download(name, content, type = 'text/plain') {
+  const blob = content instanceof Blob ? content : new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportAs(kind) {
+  const sim = state.sim;
+  const id = sim ? sim.cols[state.ci].id : 'x';
+  if (kind === 'json') {
+    download('avalaaaanche-session.json', JSON.stringify({ version: 1, params: state.p, src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: state.segments }, null, 2), 'application/json');
+    return;
+  }
+  if (!sim) { status(t('noData'), true); return; }
+  if (kind === 'csv') {
+    const head = 'time,HS_m,SWE_mm,TA_C,PSUM_mm,VW_ms,TSS_C,Sn38,SK38,SK,rc_m,lemons,RTA,LWCindex,Punstable,problems';
+    const rows = sim.snaps[state.ci].map((s, i) => {
+      const m = sim.metLog[i];
+      return [new Date(s.t).toISOString(), s.HS.toFixed(3), s.SWE.toFixed(1), m.TA.toFixed(2), m.PSUM.toFixed(2), m.VW.toFixed(1), s.Ts.toFixed(2),
+        s.sum.Sn38.toFixed(2), s.sum.SK38.toFixed(2), s.sum.SK.toFixed(2), s.sum.rc.toFixed(2), s.sum.lemons, s.sum.rta.toFixed(2), s.sum.lwcIdx.toFixed(2), s.sum.pUnst.toFixed(2), s.problems.join('|')].join(',');
+    });
+    download(`avalaaaanche-${id}.csv`, [head, ...rows].join('\n'), 'text/csv');
+  }
+  if (kind === 'png') $('#cvStrat').toBlob((b) => download(`stratigraphie-${id}.png`, b));
+  if (kind === 'smet') download('forcage.smet', toSMET(sim.metLog, { altitude: state.p.altitude, latitude: state.p.latitude, longitude: state.p.longitude }));
+  if (kind === 'caaml') download(`profil-${id}.caaml`, toCAAML(sim.snaps[state.ci][state.idx], id), 'application/xml');
+}
+function toCAAML(snap, id) {
+  const lay = decodeSnapshot(snap).reverse(); // CAAML : du haut vers le bas
+  const HS = snap.HS;
+  const hh = (v) => HARDNESS_LABELS[Math.round(clamp(v, 1, 6))];
+  const layers = lay.map((l) => `      <caaml:Layer>
+        <caaml:depthTop uom="cm">${((HS - l.z1) * 100).toFixed(1)}</caaml:depthTop>
+        <caaml:thickness uom="cm">${(l.h * 100).toFixed(1)}</caaml:thickness>
+        <caaml:grainFormPrimary>${GRAIN_BY_CODE[l.type].slice(0, 2)}</caaml:grainFormPrimary>
+        <caaml:grainSize uom="mm"><caaml:Components><caaml:avg>${l.gs.toFixed(2)}</caaml:avg></caaml:Components></caaml:grainSize>
+        <caaml:hardness uom="">${hh(l.hh)}</caaml:hardness>
+        <caaml:density uom="kgm-3">${l.rho.toFixed(0)}</caaml:density>
+        <caaml:wetness uom="">${l.lwc > 0.03 ? 'W' : l.lwc > 0.005 ? 'M' : 'D'}</caaml:wetness>
+      </caaml:Layer>`).join('\n');
+  const temps = lay.map((l) => `      <caaml:Obs><caaml:depth uom="cm">${((HS - (l.z0 + l.z1) / 2) * 100).toFixed(1)}</caaml:depth><caaml:snowTemp uom="degC">${l.T.toFixed(1)}</caaml:snowTemp></caaml:Obs>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<caaml:SnowProfile xmlns:caaml="http://caaml.org/Schemas/SnowProfileIACS/v6.0.3" xmlns:gml="http://www.opengis.net/gml" gml:id="avalaaaanche-${id}">
+  <caaml:timeRef><caaml:recordTime><caaml:TimeInstant><caaml:timePosition>${new Date(snap.t).toISOString()}</caaml:timePosition></caaml:TimeInstant></caaml:recordTime></caaml:timeRef>
+  <caaml:srcRef><caaml:Operation gml:id="model"><caaml:name>Avalaaaanche (simulation)</caaml:name></caaml:Operation></caaml:srcRef>
+  <caaml:locRef gml:id="site"><caaml:name>${id}</caaml:name>
+    <caaml:validElevation><caaml:ElevationPosition uom="m"><caaml:position>${state.p.altitude}</caaml:position></caaml:ElevationPosition></caaml:validElevation>
+    <caaml:validSlopeAngle><caaml:SlopeAnglePosition uom="deg"><caaml:position>${id === 'FLAT' ? 0 : state.p.slope}</caaml:position></caaml:SlopeAnglePosition></caaml:validSlopeAngle>
+  </caaml:locRef>
+  <caaml:snowProfileResultsOf><caaml:SnowProfileMeasurements dir="top down">
+    <caaml:hS><caaml:Components><caaml:height uom="cm">${(HS * 100).toFixed(1)}</caaml:height></caaml:Components></caaml:hS>
+    <caaml:stratProfile>
+${layers}
+    </caaml:stratProfile>
+    <caaml:tempProfile uomDepth="cm" uomTemp="degC">
+${temps}
+    </caaml:tempProfile>
+  </caaml:SnowProfileMeasurements></caaml:snowProfileResultsOf>
+</caaml:SnowProfile>`;
+}
+
+// ---------- câblage ----------
+function bind() {
+  $('#runBtn').onclick = run;
+  document.querySelectorAll('.lang button').forEach((b) => {
+    b.onclick = () => { setLang(b.dataset.lang); refreshLang(); };
+  });
+  document.querySelectorAll('#srcTabs button').forEach((b) => {
+    b.onclick = () => {
+      state.src = b.dataset.src;
+      document.querySelectorAll('#srcTabs button').forEach((x) => x.classList.toggle('on', x === b));
+      document.querySelectorAll('.src').forEach((x) => x.classList.toggle('hidden', x.dataset.src !== state.src));
+    };
+  });
+  $('#preset').onchange = (e) => loadPreset(e.target.value);
+  $('#scStart').onchange = (e) => { state.start = e.target.value; };
+  $('#addSeg').onclick = () => { state.segments.push({ type: 'clear', ...SEGMENT_TYPES.clear }); markCustom(); renderSegments(); };
+  $('#forcingFile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const txt = await f.text();
+      state.fileForcing = /\[HEADER\]/i.test(txt) ? parseSMET(txt) : parseCSV(txt);
+      const r = state.fileForcing.records;
+      $('#fileInfo').textContent = `${f.name} · ${r.length} h · ${fmtDate(r[0].t)} → ${fmtDate(r[r.length - 1].t)}`;
+      if (state.fileForcing.meta.altitude != null) $('#fileAlt').value = state.fileForcing.meta.altitude;
+    } catch (err) { $('#fileInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+  };
+  $('#apiFetch').onclick = async () => {
+    $('#apiInfo').textContent = '…';
+    try {
+      const f = await fetchOpenMeteo({ lat: state.p.latitude, lon: state.p.longitude, start: $('#apiStart').value, end: $('#apiEnd').value, altitude: state.p.altitude });
+      state.apiForcing = f;
+      $('#apiInfo').textContent = `${f.records.length} h · ${f.meta.source} · ${f.meta.altitude} m`;
+    } catch (err) { $('#apiInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+  };
+  $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };
+  $('#timeSlider').oninput = (e) => { state.idx = +e.target.value; state.skier = null; render(); };
+  $('#cvStrat').onclick = (e) => {
+    if (!state.sim) return;
+    const g = stratGeometry($('#cvStrat'), state.sim);
+    const r = e.target.getBoundingClientRect();
+    state.idx = clamp(Math.round(((e.clientX - r.left - g.L) / g.pw) * g.n), 0, state.sim.snaps[0].length - 1);
+    $('#timeSlider').value = state.idx; state.skier = null; render();
+  };
+  $('#cvRose').onclick = (e) => {
+    if (!roseGeo) return;
+    const r = e.target.getBoundingClientRect();
+    const k = roseHit(roseGeo, e.clientX - r.left, e.clientY - r.top);
+    if (k >= 0) { state.ci = k; state.skier = null; render(); }
+  };
+  $('#skierBtn').onclick = skierTest;
+  $('#replayBtn').onclick = () => { const ev = state.skier?.triggered ? state.skier.event : eventAtCursor() || state.shownEvent; if (ev) startAnim(ev); };
+  $('#playBtn').onclick = () => {
+    state.playing = !state.playing;
+    $('#playBtn').textContent = state.playing ? '❚❚' : '▶';
+    const step = () => {
+      if (!state.playing || !state.sim) return;
+      const n = state.sim.snaps[0].length;
+      state.idx = (state.idx + Math.max(1, Math.round(n / 400))) % n;
+      $('#timeSlider').value = state.idx; render();
+      setTimeout(step, 40);
+    };
+    step();
+  };
+  document.querySelectorAll('[data-export]').forEach((b) => { b.onclick = () => exportAs(b.dataset.export); });
+  $('#sessionFile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const s = JSON.parse(await f.text());
+      Object.assign(state.p, s.params || {});
+      state.segments = s.segments || state.segments; state.start = s.start || state.start; state.seed = s.seed ?? 42; state.preset = s.preset || 'custom';
+      $('#scSeed').value = state.seed; $('#preset').value = state.preset; $('#scStart').value = state.start;
+      buildParams(); renderSegments(); status('Session OK');
+    } catch (err) { status(`${t('loadErr')} : ${err.message}`, true); }
+  };
+  window.addEventListener('resize', () => render());
+  document.addEventListener('keydown', (e) => {
+    if (!state.sim || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    const n = state.sim.snaps[0].length;
+    if (e.key === 'ArrowRight') state.idx = Math.min(n - 1, state.idx + (e.shiftKey ? 24 : 1));
+    else if (e.key === 'ArrowLeft') state.idx = Math.max(0, state.idx - (e.shiftKey ? 24 : 1));
+    else return;
+    $('#timeSlider').value = state.idx; state.skier = null; render();
+  });
+}
+function refreshLang() {
+  document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === getLang()));
+  apply(); buildPresetSelect(); buildParams(); renderSegments();
+  $('#runBtn').textContent = t('run');
+  if (state.sim?.done) status(`${t('done')} · ${state.sim.events.length} ${t('events')}`);
+  render();
+}
+
+function init() {
+  const today = new Date();
+  const iso = (d) => d.toISOString().slice(0, 10);
+  $('#apiEnd').value = iso(new Date(today.getTime() - 7 * 86400e3));
+  $('#apiStart').value = iso(new Date(today.getTime() - 67 * 86400e3));
+  setLang(getLang());
+  buildPresetSelect();
+  loadPreset(state.preset);
+  buildParams();
+  bind();
+  refreshLang();
+  run();
+}
+init();

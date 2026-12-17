@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Avalaaaanche — tests</title>
+  <style>body{font:14px system-ui;background:#0e141b;color:#dbe5ef;padding:20px}.ok{color:#57d39b}.ko{color:#ff5d5d}pre{color:#ffb3b3;margin:2px 0 8px 20px}</style>
+</head>
+<body>
+  <h1>Tests du moteur physique</h1>
+  <div id="out"></div>
+  <script type="module">
+    import { tests } from './physics.test.js';
+    const out = document.getElementById('out');
+    let ok = 0, ko = 0;
+    for (const t of tests) {
+      const d = document.createElement('div');
+      try { await t.fn(); ok++; d.innerHTML = `<span class="ok">✔</span> ${t.name}`; }
+      catch (e) { ko++; d.innerHTML = `<span class="ko">✘</span> ${t.name}<pre>${e.message}</pre>`; }
+      out.appendChild(d);
+    }
+    const s = document.createElement('h2');
+    s.textContent = `${ok} réussis, ${ko} échoués`; s.className = ko ? 'ko' : 'ok';
+    out.appendChild(s);
+  </script>
+</body>
+</html>

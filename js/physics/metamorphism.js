@@ -1,0 +1,108 @@
+import { PHYS } from '../core/constants.js';
+import { clamp } from '../core/util.js';
+import { Layer } from './layer.js';
+
+// Gradient de température (K m-1) de chaque couche, à partir des températures d'interface.
+export function temperatureGradients(layers, Ts, Tsoil) {
+  const n = layers.length;
+  const G = new Float64Array(n);
+  for (let j = 0; j < n; j++) {
+    const l = layers[j];
+    const below = j > 0 ? layers[j - 1] : null;
+    const above = j < n - 1 ? layers[j + 1] : null;
+    const Tb = below ? (below.T * l.h + l.T * below.h) / (l.h + below.h) : Tsoil;
+    const Tt = above ? (above.T * l.h + l.T * above.h) / (l.h + above.h) : Ts;
+    G[j] = Math.abs(Tt - Tb) / Math.max(l.h, 1e-3);
+  }
+  return G;
+}
+
+// Métamorphose (Brun et al. 1992 pour la neige sèche, Brun 1989 pour la neige humide,
+// Marbouty 1980 pour la croissance des faces). Taux exprimés par jour.
+export function metamorphose(layers, G, dt) {
+  const dtd = dt / 86400;
+  for (let j = 0; j < layers.length; j++) {
+    const l = layers[j];
+    const g = G[j];
+    const TK = Math.min(l.T, 0) + PHYS.Tf;
+    const e = Math.exp(-6000 / TK);
+    const wet = l.W > 1e-3 && l.lwc > 1e-4;
+    l.age += dt / 3600;
+
+    if (l.sh) { // givre de surface : évolue peu une fois enfoui ; l'humidification le détruit
+      if (wet) { l.sh = false; l.d = 0; l.s = 0.5; }
+      else continue;
+    }
+
+    if (wet) {
+      const th = clamp((100 * l.W) / (l.M + l.W), 0, 15); // % massique
+      const r = (th ** 3) / 16;
+      if (l.d > 0) { l.d -= r * dtd; l.s += r * dtd; }
+      else {
+        l.s += r * dtd;
+        // croissance des grains humides (Brun 1989) : dv/dt = 1.28e-8 + 4.22e-10 θ³ (mm³ s-1)
+        const v = (Math.PI * l.gs ** 3) / 6 + (1.28e-8 + 4.22e-10 * th ** 3) * dt;
+        l.gs = Math.cbrt((6 * v) / Math.PI);
+      }
+    } else if (l.d > 0) {
+      if (g <= 5) { l.d -= 2e8 * e * dtd; l.s += 1e9 * e * dtd; }
+      else { const r = 2e8 * e * g ** 0.4; l.d -= r * dtd; l.s -= r * dtd; }
+    } else {
+      if (g <= 5) {
+        l.s += 1e9 * e * dtd;
+        // mûrissement lent des grains ronds
+        l.gs += 0.01 * Math.exp(-6000 * (1 / TK - 1 / PHYS.Tf)) * dtd / Math.max(l.gs, 0.2);
+      } else {
+        const r = 2e8 * e * g ** 0.4;
+        l.s -= r * dtd;
+        if (g > 15) { // croissance des faces (Marbouty 1980)
+          const fT = l.T >= -6 ? 1 : Math.max(0, 1 + (l.T + 6) / 34);
+          const rhoD = l.rhoDry;
+          const hR = rhoD < 150 ? 1 : Math.max(0, 1 - (rhoD - 150) / 250);
+          const gG = Math.min(1, (g - 15) / 10);
+          l.gs += fT * hR * gG * 0.09 * dtd; // 1.0417e-9 m s-1 = 0.09 mm j-1
+        }
+      }
+    }
+    if (l.d < 0) { l.s = clamp(l.s, 0, 1); l.gs = Math.max(l.gs, 0.1 * (4 - l.s)); l.d = 0; }
+    l.d = clamp(l.d, 0, 1); l.s = clamp(l.s, 0, 1); l.gs = clamp(l.gs, 0.1, 10);
+    if (wet || l.W > 0) l.wetHist = true;
+  }
+}
+
+// Classification morphologique (Fierz et al. 2009) à partir des variables d'état.
+export function classify(l, G = 0) {
+  if (l.rhoDry > 700) return 'IF';
+  if (l.sh) return 'SH';
+  if (l.wetHist && (l.W > 0 || l.s > 0.35)) {
+    if (l.W > 1e-3) return 'MF';
+    return l.frozenCrust ? 'MFcr' : 'MF';
+  }
+  if (l.d > 0.75 && l.age < 48) return 'PP';
+  if (l.d > 0) return 'DF';
+  if (l.s < 0.1 && l.gs > 1.5) return 'DH';
+  if (l.s < 0.4) return 'FC';
+  if (l.windSlab) return 'RGwp';
+  return 'RG';
+}
+
+// Givre de surface : croissance par dépôt de vapeur (flux latent négatif vers la neige)
+// par nuit claire et vent faible (Föhn 2001 ; Hachikubo & Akitaya 1997).
+export function surfaceHoar(col, depo, met, t) {
+  const L = col.layers;
+  if (!L.length) return;
+  const top = L[L.length - 1];
+  // destruction par le vent ou la fonte
+  if (top.sh && (met.VW > 7 || top.W > 0)) {
+    if (met.VW > 7) { L.pop(); return; }
+  }
+  // conditions de formation : dépôt de vapeur, vent faible, ciel dégagé (refroidissement radiatif), pas de précipitations
+  if (depo <= 0 || met.VW > 4 || col.Ts > -0.5 || met.PSUM > 0.02 || met.CC > 0.5) return;
+  const rhoSH = 100;
+  if (top.sh) {
+    top.M += depo; top.h += depo / rhoSH;
+    top.gs = clamp(1 + 25 * top.M, 1, 10);
+  } else {
+    L.push(new Layer({ M: depo, h: depo / rhoSH, T: col.Ts, d: 0, s: 0, gs: 1, born: t, sh: true, type: 'SH', origin: 'hoar' }));
+  }
+}
