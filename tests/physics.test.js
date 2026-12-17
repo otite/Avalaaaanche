@@ -325,6 +325,15 @@ test('Phase et densité de la neige fraîche (calage Grand-Bornand)', async () =
   assert(r0 > 180 && r0 < 220, `neige à 0 °C, vent faible : ${r0.toFixed(0)} kg/m³`);
 });
 
+test('Métamorphose sèche : taux de SNOWPACK (gradient modéré lent)', async () => {
+  const { spRate, ddRate } = await import('../js/physics/metamorphism.js');
+  const c = Math.exp(-6000 / 268.15); // −5 °C
+  assert(Math.abs(spRate(8, c, 0.5) + (3 * 0.5e8 * c) / 17) < 1e-12, 'ds/dt à 8 K/m');
+  assert(-spRate(8, c, 0.5) * 7 < 0.02, 'une semaine à 8 K/m retire moins de 0.02 de sphéricité');
+  assert(spRate(2, c, 0.6) > 0 && spRate(2, c, 0.3) < spRate(2, c, 0.6), 'arrondissement plus lent pour les grains anguleux');
+  assert(ddRate(2, c) === -3e8 * c && Math.abs(ddRate(9, c) + 1.5e8 * c * 3) < 1e-12, 'dendricité');
+});
+
 test('Résistance au cisaillement : lois de SNOWPACK (Jamieson & Johnston)', async () => {
   const { strengthLaw, shearStrength } = await import('../js/mechanics/strength.js');
   const L = (type, rho, o = {}) => Object.assign(new Layer({ M: rho * 0.1, h: 0.1, d: 0, s: 0.5, type, T: -5 }), { type }, o);

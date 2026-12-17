@@ -17,8 +17,21 @@ export function temperatureGradients(layers, Ts, Tsoil) {
   return G;
 }
 
-// Métamorphose (Brun et al. 1992 pour la neige sèche, Brun 1989 pour la neige humide,
-// Marbouty 1980 pour la croissance des faces). Taux exprimés par jour.
+// Taux de la neige sèche, par jour, repris de SNOWPACK (Metamorphism::ddRate et spRateDEFAULT,
+// code source vérifié le 17/12/2026) : formes de Crocus (Brun et al. 1992) recalées par M. Lehning
+// et S. Bellaire. Au-delà de 5 K/m, la sphéricité baisse en (G − 5) et non en G^0.4 : un gradient
+// modéré (5–15 K/m) ne transforme presque plus la neige en faces planes en quelques jours.
+// e = exp(−6000 / T).
+export function ddRate(g, e) {
+  return Math.max(-1, g < 5 ? -3e8 * e : -1.5e8 * e * Math.sqrt(g));
+}
+export function spRate(g, e, s) {
+  if (g < 5) return s < 0.49 ? (5 - g) * 0.2e8 * e * s : (5 - g) * 0.5e8 * e;
+  return -((g - 5) * 0.5e8 * e) / 17;
+}
+
+// Métamorphose (SNOWPACK pour la dendricité et la sphéricité de la neige sèche, Brun 1989 pour la
+// neige humide, Marbouty 1980 pour la croissance des faces). Taux exprimés par jour.
 export function metamorphose(layers, G, dt) {
   const dtd = dt / 86400;
   for (let j = 0; j < layers.length; j++) {
@@ -45,16 +58,14 @@ export function metamorphose(layers, G, dt) {
         l.gs = Math.cbrt((6 * v) / Math.PI);
       }
     } else if (l.d > 0) {
-      if (g <= 5) { l.d -= 2e8 * e * dtd; l.s += 1e9 * e * dtd; }
-      else { const r = 2e8 * e * g ** 0.4; l.d -= r * dtd; l.s -= r * dtd; }
+      l.d += ddRate(g, e) * dtd;
+      l.s += spRate(g, e, l.s) * dtd;
     } else {
-      if (g <= 5) {
-        l.s += 1e9 * e * dtd;
+      l.s += spRate(g, e, l.s) * dtd;
+      if (g < 5) {
         // mûrissement lent des grains ronds
         l.gs += 0.01 * Math.exp(-6000 * (1 / TK - 1 / PHYS.Tf)) * dtd / Math.max(l.gs, 0.2);
       } else {
-        const r = 2e8 * e * g ** 0.4;
-        l.s -= r * dtd;
         if (g > 15) { // croissance des faces (Marbouty 1980)
           const fT = l.T >= -6 ? 1 : Math.max(0, 1 + (l.T + 6) / 34);
           const rhoD = l.rhoDry;

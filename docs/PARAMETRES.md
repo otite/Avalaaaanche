@@ -112,15 +112,15 @@ F(Ts) = SW_surf + ε·LW↓ − εσTs⁴ + H + LE + Q_pluie.
 - Tassement par le vent près de la surface quand U > 5 m/s. ⚙️
 
 ### D6. Métamorphose (`metamorphism.js`)
-Taux par jour, T en K, G = gradient de température (K/m) (📚 Brun et al. 1992 ; Brun 1989 ; Marbouty 1980) :
+Taux par jour, T en K, G = gradient de température (K/m), c = e^(−6000/T). Neige sèche : ✅ code source de SNOWPACK (`Metamorphism::ddRate` et `spRateDEFAULT`, vérifié le 17/12/2026), formes de Brun et al. 1992 recalées par M. Lehning et S. Bellaire. Croissance des faces : 📚 Marbouty 1980. Neige humide : 📚 Brun 1989.
 
 | Régime | Évolution |
 |---|---|
-| Sec, dendritique, G ≤ 5 | dd/dt = −2·10⁸ e^(−6000/T) ; ds/dt = +10⁹ e^(−6000/T) |
-| Sec, dendritique, G > 5 | dd/dt = ds/dt = −2·10⁸ e^(−6000/T) G^0.4 |
-| Sec, non dendritique, G ≤ 5 | s augmente (arrondissement) ; mûrissement lent de gs ⚙️ |
-| Sec, non dendritique, 5 < G ≤ 15 | s diminue (transition vers les faces) |
-| Sec, G > 15 | s diminue ; croissance des faces (Marbouty) : dgs/dt = f(T)·h(ρ)·g(G) × 0.09 mm/j |
+| Sec, dendritique, G < 5 | dd/dt = −3·10⁸ c |
+| Sec, dendritique, G ≥ 5 | dd/dt = −1.5·10⁸ c √G |
+| Sec, G < 5 | ds/dt = (5 − G)·0.5·10⁸ c, ou (5 − G)·0.2·10⁸ c·s si s < 0.49 (arrondissement) ; mûrissement lent de gs ⚙️ |
+| Sec, G ≥ 5 | ds/dt = −(G − 5)·0.5·10⁸ c / 17 : un gradient modéré ne fait presque plus de faces en quelques jours (avant, loi de Crocus en G^0.4, environ 50 fois plus rapide à 8 K/m) |
+| Sec, G > 15 | en plus, croissance des faces (Marbouty) : dgs/dt = f(T)·h(ρ)·g(G) × 0.09 mm/j |
 | Humide | dd/dt = −θ³/16, ds/dt = +θ³/16 (θ en % massique) ; croissance dv/dt = 1.28·10⁻⁸ + 4.22·10⁻¹⁰ θ³ mm³/s (Brun 1989) |
 
 **Classification** (⚙️, cohérente avec Fierz 2009) :
