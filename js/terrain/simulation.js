@@ -132,6 +132,7 @@ export class Simulation {
           c.flux['net' + n] = net;
           c.flux['fall' + n] = fall;
         }
+        c.flux.wind24 = wl24;
         let stab = stabilityProfile(c.layers, c.slope, p);
         if (ci > 0) {
           const ev = checkNaturalRelease(c, stab, met.t, p, c.flux.fall24, c.flux.load24);

@@ -142,8 +142,20 @@
       </section>
 
       <section class="card rosePanel">
-        <h2 class="eyebrow"><span data-i18n="panelRose"></span><span data-hint="hintRose" data-hint-pos="down right"></span></h2>
-        <canvas id="cvRose" height="280"></canvas>
+        <h2 class="eyebrow"><span id="roseTitle" data-i18n="panelRose"></span><span data-hint="hintRose" data-hint-pos="down right"></span></h2>
+        <select id="roseMode" aria-labelledby="roseTitle">
+          <option value="overall" data-i18n="rose.overall"></option>
+          <option value="SK" data-i18n="rose.SK"></option>
+          <option value="Sn" data-i18n="rose.Sn"></option>
+          <option value="rc" data-i18n="rose.rc"></option>
+          <option value="wet" data-i18n="rose.wet"></option>
+          <option value="hn72" data-i18n="rose.hn72"></option>
+          <option value="wind24" data-i18n="rose.wind24"></option>
+        </select>
+        <div class="rosePlot">
+          <canvas id="cvRose" height="280" tabindex="0" aria-labelledby="roseTitle roseMode" aria-describedby="roseTip"></canvas>
+          <div id="roseTip" role="tooltip" class="hidden"></div>
+        </div>
         <div class="legend" id="roseLegend"></div>
       </section>
     </div>

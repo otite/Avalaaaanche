@@ -592,3 +592,57 @@ test('Export horaire relu comme référence externe', async () => {
   const report = compareStation(sim,parseReference(csv),1);
   assert(report.metrics.HS_cm.n === 2 && report.metrics.HS_cm.mae <= 0.051,'arrondi au millimètre');
 });
+
+test('Rose · verdict humide au sud avec huit indices skieur absents', async () => {
+  const { roseSectors, roseLegend, roseTip } = await import('../js/ui/rose.js');
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
+  const { default: fr } = await import('../locales/fr.js');
+  const t = key => key.split('.').reduce((obj, k) => obj[k], fr);
+  const { start, segments } = presetSegments('windSlab');
+  const sim = new Simulation(generateScenario(start, segments, 42, DEFAULT_PARAMS), DEFAULT_PARAMS);
+  const idx = sim.recs.findIndex(r => r.t === Date.UTC(2026, 1, 6, 13));
+  assert(idx >= 0, 'heure du cas de régression');
+  sim.run(idx + 1);
+  const all = roseSectors(sim, idx, 'overall', t);
+  const skier = roseSectors(sim, idx, 'SK', t);
+  assert(skier.slice(1).every(s => s.color === null && s.detail === fr.rose.noLayer), 'SK indisponible');
+  const south = all.find(s => s?.id === 'S');
+  assert(south.label === 'Instable' && south.color && south.verdict.key === 'vWetPond', 'verdict humide visible');
+  assert(roseTip(south, 'Accumulation', t).includes('Instable'), 'infobulle');
+  assert(roseLegend('overall', all, t).includes(south.color), 'couleur de la légende');
+  for (let ci = 1; ci <= 8; ci++) {
+    const v = verdictLevel(sim, ci, sim.snaps[ci][idx], sim.p);
+    assert(all[ci].verdict.level === v.level && skier[ci].verdict.key === v.key, 'verdict commun');
+  }
+  assert(roseSectors(sim, idx, 'wet', t)[5].label === '2.7', 'eau liquide en %');
+  for (const [ci, a] of sim.snaps.entries()) {
+    if (!ci) continue;
+    for (let i = 0; i <= idx; i++) {
+      near(a[i].wind24, a.slice(Math.max(0, i - 23), i + 1).reduce((s, x) => s + x.windIn, 0), 1e-8, 'dépôt glissant');
+    }
+  }
+});
+
+test('Rose · valeurs physiques, absence de neige et départ récent', async () => {
+  const { roseSectors, roseLegend, roseTip } = await import('../js/ui/rose.js');
+  const { default: en } = await import('../locales/en.js');
+  const t = key => key.split('.').reduce((obj, k) => obj[k], en);
+  const snap = {t: 0, HS: 0.6, n: 0, sum: { weak: 0, snWeak: 0, SK: 1.5, Sn: 1.8, rc: 0.37, lwcSurf: 0.5 }, hn72: 0.52, wind24: 12.5};
+  const sim = { cols: [{}, {id:'N',slope:38}], snaps: [[],[snap]], events: [], p: DEFAULT_PARAMS };
+  const get = mode => roseSectors(sim, 0, mode, t)[1];
+  for (const [mode, label] of Object.entries({SK:'1.50',Sn:'1.80',rc:'37',wet:'1.5',hn72:'52.0',wind24:'12.5'})) {
+    const s = get(mode);
+    assert(s.color && s.label === label, mode);
+    assert(!roseLegend(mode, [s], t).includes('undefined') && !roseTip(s, 'Test', t).includes('undefined'), 'traductions');
+  }
+  snap.HS = 0;
+  assert(!get('overall').color, 'peu de neige');
+  sim.events.push({aspect:'N',t:HOUR});
+  assert(!get('overall').recent, 'pas de départ futur');
+  snap.t = HOUR;
+  assert(get('overall').label === 'Release' && get('overall').recent, 'départ même après retrait');
+  snap.t += HOUR;
+  assert(get('overall').recent && !get('overall').color, 'historique et verdict courant distincts');
+  snap.t += 23 * HOUR;
+  assert(!get('overall').recent, 'fin du rappel');
+});

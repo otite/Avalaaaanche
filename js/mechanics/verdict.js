@@ -33,7 +33,7 @@ function baseVerdict(sim, ci, snap, p) {
   const col = sim.cols[ci];
   const s = snap.sum;
   const layers = decodeSnapshot(snap);
-  const describe = (l) => (l ? { weakType: l.type, depth: Math.round((snap.HS - l.z1) * 100) } : { weakType: null, depth: 0 });
+  const describe = (l) => (l ? { weakType: l.type, depth: Math.round((snap.HS - l.z1) * 100), SK: l.SK, rc: l.rc } : { weakType: null, depth: 0 });
   const lay = s.weak >= 0 ? layers[s.weak] : null;             // couche critique pour le skieur
   const nat = (s.snWeak ?? -1) >= 0 ? layers[s.snWeak] : null; // couche la plus proche de céder seule
   const ev = sim.events.find((e) => e.aspect === col.id && e.t === snap.t);

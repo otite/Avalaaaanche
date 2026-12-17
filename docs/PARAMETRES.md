@@ -226,7 +226,9 @@ Les bulletins d'estimation du risque d'avalanche de Météo-France sont archivé
 ## F. Sorties
 - Stratigraphie temps × hauteur, colorée par type de grain (couleurs IACS), densité, température, eau, SK, rc ou date de dépôt.
 - Profil : pyramide de dureté, T(z), ρ(z), eau liquide, couche critique.
-- Rose des 8 expositions (SK) et colonne de référence à plat.
+- La rose des huit expositions affiche par défaut le verdict complet de chaque pente à l’heure du curseur. Le centre indique la hauteur à plat. Le violet marque un départ simulé à cet instant. Le symbole « ! » rappelle un départ survenu au cours des 24 dernières heures.
+- Le sélecteur isole aussi SK, Sn sur la pente, la longueur critique de fissure de la couche retenue pour le skieur (cm), la teneur volumique moyenne en eau sur les 20 cm superficiels disponibles (%), la neige récente avec dépôts avant tassement sur 72 h (cm) ou les seuls dépôts de neige érodée sur 24 h (kg/m²). Les bornes des dégradés servent à la lecture. Le gris en mode SK ou rc indique une absence de couche critique identifiée et peut coexister avec un verdict global instable.
+- Survoler ou toucher un secteur affiche son diagnostic. Lorsque la rose a le focus, les flèches changent de versant et la touche Début sélectionne le plat.
 - Versant animé : propagation de la fissure, couronne, écoulement, nuage de poudre, angle α.
 - Journal des avalanches.
 - Exports : CSV, PNG, CAAML v6 (profil, schéma simplifié), SMET, session JSON.

@@ -32,7 +32,8 @@ export function setup(cv) {
   syncPalette();
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth || 300;
-  const h = Number(cv.getAttribute('height')) || 200;
+  // L'attribut height devient une taille en pixels physiques après le premier tracé.
+  const h = parseFloat(cv.style.height) || Number(cv.getAttribute('height')) || 200;
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     cv.style.height = h + 'px';
@@ -86,7 +87,6 @@ export function legendHTML(mode, t) {
     case 'T': return grad(cold, -20, 0, '°C') + '<span><i style="background:#ff9f43"></i>0 °C + eau</span>';
     case 'lwc': return grad((x) => seqBlue(0.15 + x * 0.85), 0, 8, '%');
     case 'SK': return grad(stab, '0', '≥1.5', '');
-    case 'stabWords': return grad(stab, t('fragile'), t('stable'), '');
     case 'rc': return grad(stab, '0', '≥1.0', 'm');
     case 'born': return `<span>${t('bornLegend')}</span>`;
     default: return '';
@@ -202,7 +202,7 @@ function cursor(ctx, x, y0, y1) {
 // ---------- stratigraphie ----------
 const stratCache = { key: '', img: null };
 export function stratGeometry(cv, sim) {
-  const w = cv.clientWidth, h = Number(cv.getAttribute('height'));
+  const w = cv.clientWidth, h = parseFloat(cv.style.height) || Number(cv.getAttribute('height'));
   const L = 42, R = 10, T = 10, B = 16;
   return { L, R, T, B, pw: w - L - R, ph: h - T - B, n: sim ? sim.recs.length : 1 };
 }
@@ -337,29 +337,25 @@ export function drawProfile(cv, snap, t, critLabel) {
 }
 
 // ---------- rose des expositions ----------
-export function drawRose(cv, sim, idx, selCi, metric = 'SK') {
+export function drawRose(cv, sim, idx, selCi, sectors) {
   const { ctx, w, h } = setup(cv);
   const cx = w / 2, cy = h / 2 + 4, R = Math.min(w, h) / 2 - 22, r0 = R * 0.32;
   const geo = { cx, cy, R, r0 };
   if (!sim) return geo;
-  const valOf = (snap) => (metric === 'SK' ? snap.sum.SK : snap.sum.pUnst);
   for (let k = 0; k < 8; k++) {
-    const ci = k + 1, snap = sim.snaps[ci][idx];
-    if (!snap) continue;
+    const ci = k + 1, sector = sectors[ci];
+    if (!sector) continue;
     const a0 = rad(k * 45 - 22.5 - 90), a1 = rad(k * 45 + 22.5 - 90);
-    const v = valOf(snap);
-    ctx.fillStyle = snap.HS < 0.05 ? C.nosnow : v >= 9 ? C.empty : stab(v / 1.5);
+    ctx.fillStyle = sector.color ?? C.empty;
     ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.arc(cx, cy, r0, a1, a0, true); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = ci === selCi ? C.cursor : C.bg; ctx.lineWidth = ci === selCi ? 2.5 : 1.5; ctx.stroke();
     const am = rad(k * 45 - 90), rm = (R + r0) / 2;
-    ctx.fillStyle = C.rosetext; ctx.textAlign = 'center'; ctx.font = '600 11px "Segoe UI", system-ui';
+    ctx.fillStyle = sector.color ? C.rosetext : C.text; ctx.textAlign = 'center'; ctx.font = '600 12px "Segoe UI", system-ui';
     ctx.fillText(sim.cols[ci].id, cx + Math.cos(am) * rm, cy + Math.sin(am) * rm - 2);
     ctx.font = '10px "Segoe UI", system-ui';
-    ctx.fillText(v >= 9 ? '—' : v.toFixed(2), cx + Math.cos(am) * rm, cy + Math.sin(am) * rm + 10);
+    ctx.fillText(sector.label, cx + Math.cos(am) * rm, cy + Math.sin(am) * rm + 10, R * 0.42);
     // départ dans les dernières 24 h
-    const t = snap.t;
-    const recent = sim.events.some((e) => e.aspect === sim.cols[ci].id && e.t <= t && t - e.t < 24 * 3600e3);
-    if (recent) {
+    if (sector.recent) {
       const rx = cx + Math.cos(am) * (R + 11), ry = cy + Math.sin(am) * (R + 11);
       ctx.fillStyle = C.danger; ctx.beginPath(); ctx.arc(rx, ry, 6, 0, 7); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.font = 'bold 9px system-ui'; ctx.fillText('!', rx, ry + 3);

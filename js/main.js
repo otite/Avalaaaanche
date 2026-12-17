@@ -13,6 +13,7 @@ import { braDialogHTML } from './ui/braDialog.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
 import { verdictLevel } from './mechanics/verdict.js';
+import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { buildPath, runVoellmy } from './terrain/flow.js';
 import { createMapPicker, bindPlaceSearch } from './ui/mapPicker.js';
 import { drawMeteo, drawStrat, drawProfile, drawRose, roseHit, drawSlope, legendHTML, stratGeometry } from './ui/charts.js';
@@ -315,7 +316,53 @@ function run(onDone) {
 function status(msg, err = false) { const s = $('#status'); s.textContent = msg; s.style.color = err ? 'var(--danger)' : ''; }
 
 // ---------- rendu ----------
-let roseGeo = null;
+let roseGeo = null, sectors = [], hovered = -1;
+
+function showRoseTip(ci) {
+  hovered = ci;
+  const tip = $('#roseTip'), sector = sectors[ci];
+  if (!sector) { tip.className = 'hidden'; tip.textContent = ''; return; }
+  tip.textContent = roseTip(sector, formatVerdict(sector.verdict).msg, t);
+  tip.className = ci >= 4 && ci <= 6 ? 'above' : 'below';
+}
+
+function renderRose(sim, idx, ci) {
+  const mode = $('#roseMode').value;
+  sectors = roseSectors(sim, idx, mode, t);
+  roseGeo = drawRose($('#cvRose'), sim, idx, ci, sectors);
+  $('#roseLegend').innerHTML = roseLegend(mode, sectors, t);
+  if (hovered >= 0) showRoseTip(hovered);
+}
+
+function bindRose() {
+  const canvas = $('#cvRose');
+  const hit = e => {
+    if (!roseGeo || !state.sim) return -1;
+    const r = canvas.getBoundingClientRect();
+    return roseHit(roseGeo, e.clientX - r.left, e.clientY - r.top);
+  };
+  const select = ci => {
+    if (ci < 0 || !state.sim) return;
+    state.ci = ci; state.skier = null; hovered = ci;
+    render();
+  };
+  $('#roseMode').onchange = () => renderRose(state.sim, state.idx, state.ci);
+  canvas.onpointermove = e => {
+    const ci = hit(e);
+    if (ci !== hovered) showRoseTip(ci);
+  };
+  canvas.onpointerleave = canvas.onblur = () => showRoseTip(-1);
+  canvas.onclick = e => select(hit(e));
+  canvas.onfocus = () => showRoseTip(state.ci);
+  canvas.onkeydown = e => {
+    if (e.key === 'Escape') { showRoseTip(-1); return; }
+    if (!['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home'].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();
+    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+    const next = back ? (state.ci <= 1 ? 8 : state.ci - 1) : state.ci % 8 + 1;
+    select(e.key === 'Home' ? 0 : next);
+  };
+}
 function render() {
   updateSiteSummary();
   const sim = state.sim;
@@ -341,8 +388,7 @@ function render() {
   $('#timeLabel').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '—';
   const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
   drawProfile($('#cvProfile'), snap, snap?.t, crit);
-  roseGeo = drawRose($('#cvRose'), sim, idx, ci);
-  $('#roseLegend').innerHTML = `<span class="legtitle">${t('roseLegend')}</span>${legendHTML('stabWords', t)}<span><i style="background:var(--c-empty)"></i>${t('roseNA')}</span>`;
+  renderRose(sim, idx, ci);
   renderVerdict(snap);
   renderIndices(snap);
   renderAnalysis(sim, ci, idx);
@@ -370,7 +416,7 @@ function renderBraTable() {
     const morning = snapAt(Date.parse(b.valid + 'T06:00:00Z'));
     if (!noon) return '';
     const risk = riskAt(b, alt);
-    const { level } = verdictFor(sim, ci, noon.s);
+    const { level } = verdictLevel(sim, ci, noon.s, sim.p);
     const cmp = ci > 0 ? compareLevel(level, risk) : null;
     if (cmp) counts[cmp]++;
     const h = snowByDate.get(b.valid);
@@ -444,7 +490,7 @@ function renderVerdict(snap) {
   const col = sim.cols[state.ci];
   const aspect = state.ci === 0 ? t('FLAT') : `${t('aspect')} ${col.id} · ${col.slope}°`;
   where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect });
-  const { level, msg } = verdictFor(sim, state.ci, snap);
+  const { level, msg } = formatVerdict(sectors[state.ci]?.verdict ?? verdictLevel(sim, state.ci, snap, sim.p));
   badge.className = `verdict-badge v-${level}`;
   badge.textContent = t('vLevel.' + level);
   text.textContent = msg;
@@ -452,10 +498,8 @@ function renderVerdict(snap) {
   renderBraLine(snap, level);
 }
 
-// Niveau et message du verdict pour une orientation et un instant (aussi utilisé par la confrontation au BERA).
-// La logique est dans js/mechanics/verdict.js ; ici, seulement la mise en mots.
-function verdictFor(sim, ci, snap) {
-  const v = verdictLevel(sim, ci, snap, sim.p);
+// Message commun au bandeau et aux infobulles de la rose.
+function formatVerdict(v) {
   const vars = v.vars || {};
   if (v.key === 'vRelease') {
     const ev = v.ev;
@@ -816,12 +860,7 @@ function bind() {
     state.idx = clamp(Math.round(((e.clientX - r.left - g.L) / g.pw) * g.n), 0, state.sim.snaps[0].length - 1);
     $('#timeSlider').value = state.idx; state.skier = null; render();
   };
-  $('#cvRose').onclick = (e) => {
-    if (!roseGeo) return;
-    const r = e.target.getBoundingClientRect();
-    const k = roseHit(roseGeo, e.clientX - r.left, e.clientY - r.top);
-    if (k >= 0) { state.ci = k; state.skier = null; render(); }
-  };
+  bindRose();
   $('#skierBtn').onclick = skierTest;
   $('#replayBtn').onclick = () => { const ev = state.skier?.triggered ? state.skier.event : eventAtCursor() || state.shownEvent; if (ev) startAnim(ev); };
   $('#playBtn').onclick = () => {

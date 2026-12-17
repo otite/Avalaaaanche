@@ -101,7 +101,7 @@ export default {
   hintStrat: 'Chaque colonne verticale est le manteau neigeux à une heure donnée, du sol (en bas) à la surface (en haut). Chaque bande colorée est une couche. On voit les chutes de neige s’empiler, se tasser et se transformer. Cliquez pour choisir l’instant.',
   hintProfile: 'Coupe du manteau à l’instant choisi, comme un sondage sur le terrain. Barres : dureté de chaque couche (plus large = plus dure, de F « poing » à I « glace »). Courbe orange : température ; bleue : densité. Pointillés rouges : couche la plus fragile.',
   hintSlope: 'Coupe du couloir (épaisseur de neige exagérée). Quand une avalanche part, on voit la fissure se propager puis la neige descendre. « Test skieur » vérifie si un skieur déclencherait une plaque à l’instant choisi. Le couloir est un profil idéalisé (longueur, zone de départ et pente d’arrêt réglables) : taille, vitesse et distance d’arrêt sont illustratives. Par défaut, un départ simulé ne retire pas la neige de la pente (réglage « Un départ emporte la neige »).',
-  hintRose: 'Les 8 orientations de la pente vues du dessus (N en haut). Ce sont 8 pentes fictives de même inclinaison, pas le relief réel : la carte ne fournit que le lieu (météo) et l’altitude, et le vent déplace la neige d’une orientation à l’autre. Couleur = stabilité au passage d’un skieur : rouge fragile, vert stable, gris = rien à évaluer. Le rond central est le terrain plat. Cliquez une orientation pour l’afficher partout.',
+  hintRose: 'Les huit pentes simulées ont la même inclinaison. La stabilité globale reprend le verdict de chacune à l’heure choisie. Les autres vues isolent un indicateur. Survolez ou touchez un secteur pour le détail. Cliquez pour changer de versant, ou utilisez les flèches sur la rose. Le centre représente le plat.',
   hintEvents: 'Toutes les avalanches simulées. Cliquez une ligne pour aller à l’instant du départ et voir l’animation dans le panneau Versant.',
   hintIdx: 'Les indices de stabilité calculés pour l’orientation et l’instant choisis. Survolez chaque nom pour son explication et ses seuils.',
   // --- indices ---
@@ -126,7 +126,15 @@ export default {
   hAlb: 'Part du soleil renvoyée par la neige : 0,9 pour de la neige fraîche, 0,6 pour de la neige vieille ou mouillée.',
   // --- légendes ---
   legHS: 'Hauteur de neige', legTA: 'Température', legP: 'Précipitations', legVW: 'Vent',
-  roseLegend: 'Stabilité au passage d’un skieur', fragile: 'fragile', stable: 'stable', roseNA: 'rien à évaluer',
+  rose: {
+    overall: 'Stabilité globale', SK: 'Déclenchement skieur · SK', Sn: 'Départ spontané · Sn',
+    rc: 'Propagation · rc (cm)', wet: 'Eau liquide · 20 cm supérieurs (%)',
+    hn72: 'Neige récente · 72 h (cm)', wind24: 'Dépôt éolien · 24 h (kg/m²)',
+    none: 'Neige ou données insuffisantes', noLayer: 'Aucune couche critique identifiée',
+    noIndex: 'Indice indisponible', release: 'Départ simulé', shortRelease: 'Départ',
+    recent: 'Départ simulé dans les dernières 24 h', water: 'Eau liquide', critical: 'Seuil',
+    shortRc: 'Rouge · fissure critique plus courte', lowIndex: 'Rouge · indice de stabilité plus faible',
+  },
   // --- séquences météo ---
   segUp: 'Monter', segDown: 'Descendre', segDel: 'Supprimer la séquence',
   segDays: 'Durée (j)', segTA: 'Temp. (°C)', segVW: 'Vent (m/s)', segDW: 'Vent du (°)', segRH: 'Humidité (%)', segCC: 'Nuages (0–1)',
