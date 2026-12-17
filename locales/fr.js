@@ -54,6 +54,10 @@ export default {
   legendHH: 'Dureté main', critical: 'couche critique',
   // --- accueil ---
   help: 'Aide',
+  settings: 'Réglages', more: 'Plus', close: 'Fermer', slopeShort: 'pente',
+  viewSnow: 'Manteau neigeux', viewSlope: 'Pente et test skieur', viewBra: 'Comparaison BERA', viewDetails: 'Détails',
+  themeToLight: 'Thème clair', themeToDark: 'Thème sombre',
+  braEmpty: 'Choisissez un massif sous le verdict, puis « Comparer au BERA ».',
   welcomeTitle: 'Voir comment la neige évolue, et quand elle cède',
   welcomeLead: 'Avalaaaanche simule, heure par heure, les couches du manteau neigeux sur une pente idéale, déclinée selon 8 orientations. Il montre quand une couche fragile peut lâcher.',
   welcomeS1: 'Choisissez un lieu sur la carte : il donne la météo et l’altitude (qui se remplit seule), pas la forme du relief.',

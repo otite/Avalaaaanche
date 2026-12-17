@@ -1,135 +1,166 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Avalaaaanche — simulateur du manteau neigeux</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('ava.theme') || 'dark';</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Source+Sans+3:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <link rel="stylesheet" href="css/app.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 28 L14 6 L20 16 L24 10 L30 28Z' fill='%2389c2ff'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 28 L14 6 L20 16 L24 10 L30 28Z' fill='%237cc4ff'/></svg>">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M2 28 L14 6 L20 16 L24 10 L30 28Z" fill="#89c2ff"/><path d="M14 6 L17 11 L12 13Z" fill="#fff"/></svg>
-      <div><h1>Avalaaaanche</h1><p data-i18n="appSub"></p></div>
-    </div>
+    <div class="brand">Avalaaaanche</div>
+    <div class="site-summary" id="siteSummary"></div>
     <div class="actions">
+      <span id="status" class="status" aria-live="polite"></span>
+      <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+      <button id="settingsBtn" class="ghost" aria-controls="drawer" aria-expanded="false" data-i18n="settings"></button>
       <button id="runBtn" class="primary" data-i18n="run"></button>
-      <div class="progress"><div id="progressBar"></div></div>
-      <span id="status" class="status"></span>
       <details class="menu">
-        <summary data-i18n="export"></summary>
+        <summary data-i18n="more"></summary>
         <div class="menu-body">
+          <button id="themeBtn"></button>
+          <div class="lang"><button data-lang="fr">FR</button><button data-lang="en">EN</button></div>
+          <hr>
           <button data-export="csv" data-i18n="exCSV"></button>
           <button data-export="png" data-i18n="exPNG"></button>
           <button data-export="caaml" data-i18n="exCAAML"></button>
           <button data-export="smet" data-i18n="exSMET"></button>
           <button data-export="json" data-i18n="exJSON"></button>
           <label class="filebtn"><span data-i18n="importSession"></span><input type="file" id="sessionFile" accept=".json"></label>
+          <hr>
+          <button id="helpBtn" data-i18n="help"></button>
+          <a class="menu-link" href="docs/PARAMETRES.md" target="_blank" data-i18n="docs"></a>
         </div>
       </details>
-      <button id="helpBtn" class="ghost" data-i18n="help"></button>
-      <a class="link" href="docs/PARAMETRES.md" target="_blank" data-i18n="docs"></a>
-      <div class="lang">
-        <button data-lang="fr">FR</button><button data-lang="en">EN</button>
-      </div>
     </div>
   </header>
 
-  <div class="layout">
-    <aside class="sidebar">
-      <details open id="siteDetails"><summary data-i18n="secSite"></summary>
-        <div class="mapbox">
-          <div class="mapsearch">
-            <input type="search" id="placeSearch" data-i18n-placeholder="searchPlace" autocomplete="off">
-            <ul id="placeResults" class="placeresults hidden"></ul>
-          </div>
-          <div id="map"></div>
-          <p class="help" id="mapInfo" data-i18n="mapHelp"></p>
+  <div class="scrim hidden" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-labelledby="drawerTitle" aria-hidden="true">
+    <div class="drawer-head">
+      <h2 id="drawerTitle" data-i18n="settings"></h2>
+      <button id="drawerClose" class="icon" data-i18n-title="close" aria-label="Fermer">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <details open id="siteDetails"><summary data-i18n="secSite"></summary>
+      <div class="mapbox">
+        <div class="mapsearch">
+          <input type="search" id="placeSearch" data-i18n-placeholder="searchPlace" autocomplete="off">
+          <ul id="placeResults" class="placeresults hidden"></ul>
         </div>
-        <div id="pSite" class="params"></div>
-      </details>
-      <details open>
-        <summary data-i18n="secForcing"></summary>
-        <div class="tabs" id="srcTabs">
-          <button data-src="scenario" class="on" data-i18n="srcScenario"></button>
-          <button data-src="file" data-i18n="srcFile"></button>
-          <button data-src="api" data-i18n="srcApi"></button>
+        <div id="map"></div>
+        <p class="help" id="mapInfo" data-i18n="mapHelp"></p>
+      </div>
+      <div id="pSite" class="params"></div>
+    </details>
+    <details open>
+      <summary data-i18n="secForcing"></summary>
+      <div class="tabs" id="srcTabs">
+        <button data-src="scenario" class="on" data-i18n="srcScenario"></button>
+        <button data-src="file" data-i18n="srcFile"></button>
+        <button data-src="api" data-i18n="srcApi"></button>
+      </div>
+      <div class="src" data-src="scenario">
+        <label><span data-i18n="preset"></span><select id="preset"></select></label>
+        <div class="row2">
+          <label><span data-i18n="start"></span><input type="text" id="scStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
+          <label><span class="lab"><span data-i18n="seed"></span><span data-hint="hSeed" data-hint-pos="down right"></span></span><input type="number" id="scSeed" value="42"></label>
         </div>
-        <div class="src" data-src="scenario">
-          <label><span data-i18n="preset"></span><select id="preset"></select></label>
-          <div class="row2">
-            <label><span data-i18n="start"></span><input type="text" id="scStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
-            <label><span class="lab"><span data-i18n="seed"></span><span data-hint="hSeed" data-hint-pos="down right"></span></span><input type="number" id="scSeed" value="42"></label>
-          </div>
-          <div id="segments" class="segments"></div>
-          <button id="addSeg" class="ghost" data-i18n="addSeg"></button>
+        <div id="segments" class="segments"></div>
+        <button id="addSeg" class="ghost" data-i18n="addSeg"></button>
+      </div>
+      <div class="src hidden" data-src="file">
+        <p class="help" data-i18n="fileHelp"></p>
+        <input type="file" id="forcingFile" accept=".csv,.txt,.smet">
+        <label><span data-i18n="dataAlt"></span><input type="number" id="fileAlt" placeholder="—"></label>
+        <p id="fileInfo" class="help"></p>
+      </div>
+      <div class="src hidden" data-src="api">
+        <p class="help" data-i18n="apiHelp"></p>
+        <div class="row2">
+          <label><span data-i18n="start"></span><input type="text" id="apiStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
+          <label><span data-i18n="end"></span><input type="text" id="apiEnd" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
         </div>
-        <div class="src hidden" data-src="file">
-          <p class="help" data-i18n="fileHelp"></p>
-          <input type="file" id="forcingFile" accept=".csv,.txt,.smet">
-          <label><span data-i18n="dataAlt"></span><input type="number" id="fileAlt" placeholder="—"></label>
-          <p id="fileInfo" class="help"></p>
+        <button id="apiFetch" class="ghost" data-i18n="fetch"></button>
+        <p id="apiInfo" class="help"></p>
+        <div class="mf">
+          <p class="mf-title"><span data-i18n="mfTitle"></span><span data-hint="mfHelp" data-hint-pos="down"></span></p>
+          <button id="mfSearch" class="ghost" data-i18n="mfSearch" disabled></button>
+          <select id="mfStation" class="hidden" aria-label="Station"></select>
+          <p id="mfInfo" class="help"></p>
         </div>
-        <div class="src hidden" data-src="api">
-          <p class="help" data-i18n="apiHelp"></p>
-          <div class="row2">
-            <label><span data-i18n="start"></span><input type="text" id="apiStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
-            <label><span data-i18n="end"></span><input type="text" id="apiEnd" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
-          </div>
-          <button id="apiFetch" class="ghost" data-i18n="fetch"></button>
-          <p id="apiInfo" class="help"></p>
-          <div class="mf">
-            <p class="mf-title"><span data-i18n="mfTitle"></span><span data-hint="mfHelp" data-hint-pos="down"></span></p>
-            <button id="mfSearch" class="ghost" data-i18n="mfSearch" disabled></button>
-            <select id="mfStation" class="hidden" aria-label="Station"></select>
-            <p id="mfInfo" class="help"></p>
-          </div>
-        </div>
-      </details>
-      <details><summary><span data-i18n="secModel"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pModel" class="params"></div></details>
-      <details><summary><span data-i18n="secStab"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pStab" class="params"></div></details>
-      <details><summary><span data-i18n="secFlow"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pFlow" class="params"></div></details>
-    </aside>
+      </div>
+    </details>
+    <details><summary><span data-i18n="secModel"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pModel" class="params"></div></details>
+    <details><summary><span data-i18n="secStab"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pStab" class="params"></div></details>
+    <details><summary><span data-i18n="secFlow"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pFlow" class="params"></div></details>
+  </aside>
 
-    <main class="main">
-      <section class="panel welcome span2 hidden" id="welcome" aria-labelledby="welcomeTitle">
-        <div class="welcome-text">
-          <h2 id="welcomeTitle" data-i18n="welcomeTitle"></h2>
-          <p class="lead" data-i18n="welcomeLead"></p>
-          <ol class="steps">
-            <li><span class="n">1</span><span data-i18n="welcomeS1"></span></li>
-            <li><span class="n">2</span><span data-i18n="welcomeS2"></span></li>
-            <li><span class="n">3</span><span data-i18n="welcomeS3"></span></li>
-          </ol>
-          <p class="disclaimer" data-i18n="disclaimer"></p>
-        </div>
-        <div class="welcome-actions">
-          <button id="exampleBtn" class="primary" data-i18n="welcomeExample"></button>
-          <button id="welcomeClose" class="ghost" data-i18n="welcomeClose"></button>
-        </div>
-      </section>
+  <main class="main">
+    <section class="card welcome hidden" id="welcome" aria-labelledby="welcomeTitle">
+      <div class="welcome-text">
+        <h2 id="welcomeTitle" data-i18n="welcomeTitle"></h2>
+        <p class="lead" data-i18n="welcomeLead"></p>
+        <ol class="steps">
+          <li><span class="n">1</span><span data-i18n="welcomeS1"></span></li>
+          <li><span class="n">2</span><span data-i18n="welcomeS2"></span></li>
+          <li><span class="n">3</span><span data-i18n="welcomeS3"></span></li>
+        </ol>
+        <p class="disclaimer" data-i18n="disclaimer"></p>
+      </div>
+      <div class="welcome-actions">
+        <button id="exampleBtn" class="primary" data-i18n="welcomeExample"></button>
+        <button id="welcomeClose" class="ghost" data-i18n="welcomeClose"></button>
+      </div>
+    </section>
 
-      <section class="panel verdict span2" id="verdictPanel" aria-live="polite">
+    <div class="hero">
+      <section class="card verdict" id="verdictPanel" aria-live="polite">
+        <div class="eyebrow verdict-head"><span id="verdictWhere"></span><span data-hint="hintVerdict" data-hint-pos="down"></span></div>
         <div class="verdict-badge" id="verdictBadge"></div>
-        <div class="verdict-body">
-          <div class="verdict-head"><span id="verdictWhere"></span><span data-hint="hintVerdict" data-hint-pos="down"></span></div>
-          <p id="verdictText"></p>
-          <div id="verdictChips"></div>
+        <p id="verdictText" class="verdict-text"></p>
+        <div id="verdictChips" class="chips"></div>
+        <div class="bra-block">
           <p id="verdictBra" class="verdict-bra hidden"></p>
-          <p class="verdict-note" data-i18n="verdictNote"></p>
           <div class="bra-load"><select id="braMassif" aria-label="Massif"></select><button id="braLoad" class="ghost" data-i18n="braLoad"></button><span id="braInfo" class="help"></span></div>
         </div>
+        <p class="verdict-note" data-i18n="verdictNote"></p>
       </section>
 
-      <section class="panel span2" id="meteoPanel">
-        <h2><span data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
-        <canvas id="cvMeteo" height="170"></canvas>
+      <section class="card rosePanel">
+        <h2 class="eyebrow"><span data-i18n="panelRose"></span><span data-hint="hintRose" data-hint-pos="down right"></span></h2>
+        <canvas id="cvRose" height="280"></canvas>
+        <div class="legend" id="roseLegend"></div>
       </section>
+    </div>
 
-      <section class="panel stratPanel">
+    <section class="card timeline" id="meteoPanel">
+      <h2 class="eyebrow"><span data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
+      <canvas id="cvMeteo" height="200"></canvas>
+      <div class="timebar">
+        <button id="playBtn" class="icon" aria-label="Lecture">▶</button>
+        <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
+        <span id="timeLabel" class="time-label"></span><span data-hint="utcNote" data-hint-pos="up right"></span>
+      </div>
+    </section>
+
+    <nav class="viewtabs" id="viewTabs" role="tablist">
+      <button role="tab" data-view="snow" aria-selected="true" data-i18n="viewSnow"></button>
+      <button role="tab" data-view="slope" aria-selected="false" data-i18n="viewSlope"></button>
+      <button role="tab" data-view="bra" aria-selected="false" data-i18n="viewBra"></button>
+      <button role="tab" data-view="details" aria-selected="false" data-i18n="viewDetails"></button>
+    </nav>
+
+    <div class="view view-snow" data-view="snow" role="tabpanel">
+      <section class="card stratPanel">
         <h2><span data-i18n="panelStrat"></span><span data-hint="hintStrat"></span>
           <span class="tools">
             <label><span data-i18n="colorBy"></span>
@@ -144,49 +175,40 @@
         <canvas id="cvStrat" height="300"></canvas>
         <div id="stratLegend" class="legend"></div>
       </section>
-
-      <section class="panel profilePanel">
+      <section class="card profilePanel">
         <h2><span data-i18n="panelProfile"></span><span data-hint="hintProfile" data-hint-pos="down right"></span><span class="sub" id="profileTime"></span></h2>
         <canvas id="cvProfile" height="300"></canvas>
       </section>
+    </div>
 
-      <section class="panel timebar span2">
-        <button id="playBtn" class="ghost" aria-label="Lecture">▶</button>
-        <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
-        <span id="timeLabel" class="mono"></span><span data-hint="utcNote" data-hint-pos="up"></span>
-        <span class="help" data-i18n="tip"></span>
-      </section>
-
-      <section class="panel slopePanel">
+    <div class="view hidden" data-view="slope" role="tabpanel">
+      <section class="card slopePanel">
         <h2><span data-i18n="panelSlope"></span><span data-hint="hintSlope"></span>
           <span class="tools"><button id="skierBtn" class="ghost" data-i18n="skierTest"></button><button id="replayBtn" class="ghost" data-i18n="replay"></button></span>
         </h2>
-        <canvas id="cvSlope" height="250"></canvas>
+        <canvas id="cvSlope" height="280"></canvas>
         <div id="slopeInfo" class="slopeinfo"></div>
       </section>
+    </div>
 
-      <section class="panel rosePanel">
-        <h2><span data-i18n="panelRose"></span><span data-hint="hintRose" data-hint-pos="down right"></span></h2>
-        <canvas id="cvRose" height="250"></canvas>
-        <div class="legend" id="roseLegend"></div>
-      </section>
-
-      <section class="panel eventsPanel">
-        <h2><span data-i18n="panelEvents"></span><span data-hint="hintEvents"></span><span class="sub" id="evCount"></span></h2>
-        <div id="events" class="events"></div>
-      </section>
-
-      <section class="panel braPanel span2 hidden" id="braPanel">
+    <div class="view hidden" data-view="bra" role="tabpanel">
+      <section class="card braPanel" id="braPanel">
         <h2><span data-i18n="panelBra"></span><span data-hint="hintBra"></span><span class="sub" id="braSummary"></span></h2>
-        <div id="braTable" class="events"></div>
+        <div id="braTable" class="events tall"></div>
       </section>
+    </div>
 
-      <section class="panel idxPanel">
+    <div class="view view-details hidden" data-view="details" role="tabpanel">
+      <section class="card idxPanel">
         <h2><span data-i18n="panelIdx"></span><span data-hint="hintIdx" data-hint-pos="down right"></span></h2>
         <div id="indices" class="indices"></div>
       </section>
-    </main>
-  </div>
+      <section class="card eventsPanel">
+        <h2><span data-i18n="panelEvents"></span><span data-hint="hintEvents"></span><span class="sub" id="evCount"></span></h2>
+        <div id="events" class="events tall"></div>
+      </section>
+    </div>
+  </main>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

@@ -3,10 +3,33 @@ import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
 import { clamp, lerp, fmtDay, displayOffset, rad } from '../core/util.js';
 import { decodeSnapshot, NF } from '../terrain/simulation.js';
 
-const C = { grid: '#263343', axis: '#8597aa', text: '#dbe5ef', accent: '#89c2ff', danger: '#ff5d5d', warn: '#ffb347', ok: '#57d39b', bg: '#151d27' };
-const FONT = '11px "Segoe UI", system-ui, sans-serif';
+// Palette des graphiques : lue dans les variables CSS --c-* du thème actif (css/app.css).
+// Les couleurs suivies d'un suffixe d'opacité (C.hs + '22') doivent être au format #rrggbb.
+const C = {
+  grid: '#1f2d3c', axis: '#8ea1b6', text: '#e4ebf2', accent: '#7cc4ff', hs: '#7cc4ff', danger: '#e86b6b', warn: '#ffb347', ok: '#57d39b',
+  bg: '#111c27', panel2: '#223040', temp: '#ff8a65', snow: '#9ecbff', rain: '#57d39b', wind: '#c792ea', obs: '#ffd166', bra: '#f2b880',
+  cursor: '#ffffff', empty: '#3a4656', nosnow: '#2a3542', ground: '#3a3f46', snowfill: '#e8f1fb', sky0: '#16283a', sky1: '#111c27',
+  guide: '#ffffff44', rosetext: '#0b1118', outline: '#00000066',
+};
+const VARS = { grid: 'c-grid', axis: 'c-axis', text: 'c-text', accent: 'c-hs', hs: 'c-hs', danger: 'c-danger', bg: 'c-panel', panel2: 'c-panel2',
+  temp: 'c-temp', snow: 'c-snow', rain: 'c-rain', wind: 'c-wind', obs: 'c-obs', bra: 'c-bra', cursor: 'c-cursor', empty: 'c-empty',
+  nosnow: 'c-nosnow', ground: 'c-ground', snowfill: 'c-snowfill', sky0: 'c-sky0', sky1: 'c-sky1', guide: 'c-guide', rosetext: 'c-rosetext', outline: 'c-outline' };
+let FONT = '12px Inter, "Segoe UI", system-ui, sans-serif';
+let paletteKey = '';
+function syncPalette() {
+  if (typeof document === 'undefined') return;
+  const theme = document.documentElement.dataset.theme || 'dark';
+  if (theme === paletteKey) return;
+  const cs = getComputedStyle(document.documentElement);
+  for (const [k, v] of Object.entries(VARS)) { const x = cs.getPropertyValue('--' + v).trim(); if (x) C[k] = x; }
+  const body = cs.getPropertyValue('--font-body').trim();
+  if (body) FONT = `12px ${body}`;
+  paletteKey = theme;
+}
+export const chartColors = C;
 
 export function setup(cv) {
+  syncPalette();
   const dpr = window.devicePixelRatio || 1;
   const w = cv.clientWidth || 300;
   const h = Number(cv.getAttribute('height')) || 200;
@@ -37,9 +60,9 @@ export function layerColor(mode, a, o, t0Days = 0) {
     case 'grain': return GRAIN[GRAIN_BY_CODE[a[o + 5]]]?.color ?? '#999';
     case 'rho': return seqBlue((a[o + 1] - 50) / 500);
     case 'T': return a[o + 3] > 0.001 ? '#ff9f43' : cold((a[o + 2] + 20) / 20);
-    case 'lwc': return a[o + 3] <= 0.0005 ? '#3a4656' : seqBlue(0.15 + a[o + 3] / 0.08);
-    case 'SK': return a[o + 8] >= 9 ? '#3a4656' : stab(a[o + 8] / 1.5);
-    case 'rc': return a[o + 9] >= 9 ? '#3a4656' : stab(a[o + 9] / 1.0);
+    case 'lwc': return a[o + 3] <= 0.0005 ? C.empty : seqBlue(0.15 + a[o + 3] / 0.08);
+    case 'SK': return a[o + 8] >= 9 ? C.empty : stab(a[o + 8] / 1.5);
+    case 'rc': return a[o + 9] >= 9 ? C.empty : stab(a[o + 9] / 1.0);
     case 'born': { const d = a[o + 7] - t0Days; return `hsl(${(d * 37) % 360},55%,${50 + (d % 3) * 6}%)`; }
     default: return '#999';
   }
@@ -86,8 +109,8 @@ function timeAxis(ctx, x0, x1, y, t0, t1) {
 }
 
 // ---------- météo ----------
-const OBS_COLOR = '#ffd166';
-const BRA_COLOR = '#f78c6c';
+const OBS = () => C.obs;
+const BRA = () => C.bra;
 // bra (optionnel) : [{ t, HS (m) }] hauteurs de neige du BERA pour l'orientation affichée
 export function drawMeteo(cv, sim, ci, idx, labels, bra = []) {
   const { ctx, w, h } = setup(cv);
@@ -108,40 +131,40 @@ export function drawMeteo(cv, sim, ci, idx, labels, bra = []) {
   ctx.strokeStyle = C.grid; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(L, YT(0)); ctx.lineTo(L + pw, YT(0)); ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
   // HS aire
-  ctx.fillStyle = '#89c2ff22'; ctx.strokeStyle = C.accent; ctx.lineWidth = 1.5;
+  ctx.fillStyle = C.hs + '22'; ctx.strokeStyle = C.hs; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(X(0), YH(0));
   S.forEach((s, i) => ctx.lineTo(X(i), YH(s.HS)));
   ctx.lineTo(X(S.length - 1), YH(0)); ctx.closePath(); ctx.fill();
   ctx.beginPath(); S.forEach((s, i) => (i ? ctx.lineTo(X(i), YH(s.HS)) : ctx.moveTo(X(i), YH(s.HS)))); ctx.stroke();
   if (ci !== 0) { // référence à plat
-    ctx.strokeStyle = '#ffffff66'; ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
+    ctx.strokeStyle = C.guide; ctx.setLineDash([4, 3]); ctx.lineWidth = 1;
     ctx.beginPath(); F.forEach((s, i) => (i ? ctx.lineTo(X(i), YH(s.HS)) : ctx.moveTo(X(i), YH(s.HS)))); ctx.stroke(); ctx.setLineDash([]);
   }
   // hauteur de neige du BERA (losanges, une valeur par jour)
-  ctx.strokeStyle = BRA_COLOR; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = BRA(); ctx.lineWidth = 1.5;
   braPts.forEach((o) => {
     const x = X((o.t - sim.t0) / 3600e3), y = YH(o.HS);
     ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 4, y); ctx.lineTo(x, y + 4); ctx.lineTo(x - 4, y); ctx.closePath(); ctx.stroke();
   });
   // hauteur de neige mesurée par la station (un point toutes les 6 h)
-  ctx.fillStyle = OBS_COLOR;
+  ctx.fillStyle = OBS();
   obs.forEach((o) => {
     if (new Date(o.t).getUTCHours() % 6) return;
     ctx.beginPath(); ctx.arc(X((o.t - sim.t0) / 3600e3), YH(o.HS), 2, 0, 2 * Math.PI); ctx.fill();
   });
   // température
-  ctx.strokeStyle = '#ff8a65'; ctx.lineWidth = 1;
+  ctx.strokeStyle = C.temp; ctx.lineWidth = 1;
   ctx.beginPath(); m.forEach((r, i) => (i ? ctx.lineTo(X(i), YT(r.TA)) : ctx.moveTo(X(i), YT(r.TA)))); ctx.stroke();
   // précipitations (barres) + vent
   const pMax = Math.max(2, ...m.map((r) => r.PSUM));
   m.forEach((r, i) => {
     if (r.PSUM <= 0.01) return;
     const hh = (r.PSUM / pMax) * hBot;
-    ctx.fillStyle = r.snow / r.PSUM > 0.5 ? '#9ecbff' : '#57d39b';
+    ctx.fillStyle = r.snow / r.PSUM > 0.5 ? C.snow : C.rain;
     ctx.fillRect(X(i), yBot0 + hBot - hh, Math.max(1, pw / nTot), hh);
   });
   const vMax = Math.max(10, ...m.map((r) => r.VW));
-  ctx.strokeStyle = '#c792ea'; ctx.lineWidth = 1;
+  ctx.strokeStyle = C.wind; ctx.lineWidth = 1;
   ctx.beginPath(); m.forEach((r, i) => { const y = yBot0 + hBot - (r.VW / vMax) * hBot; i ? ctx.lineTo(X(i), y) : ctx.moveTo(X(i), y); }); ctx.stroke();
   // axes
   ctx.fillStyle = C.axis; ctx.textAlign = 'right';
@@ -154,9 +177,9 @@ export function drawMeteo(cv, sim, ci, idx, labels, bra = []) {
   // légende
   ctx.textAlign = 'left';
   const names = labels || ['HS', 'TA', 'PSUM', 'VW'];
-  const leg = [[names[0], C.accent], [names[1], '#ff8a65'], [names[2], '#9ecbff'], [names[3], '#c792ea']];
-  if (obs.length && names[4]) leg.push([names[4], OBS_COLOR]);
-  if (braPts.length && names[5]) leg.push([names[5], BRA_COLOR]);
+  const leg = [[names[0], C.hs], [names[1], C.temp], [names[2], C.snow], [names[3], C.wind]];
+  if (obs.length && names[4]) leg.push([names[4], OBS()]);
+  if (braPts.length && names[5]) leg.push([names[5], BRA()]);
   let lx = L + 6;
   leg.forEach(([k, c]) => {
     ctx.fillStyle = c; ctx.fillRect(lx, T + 2, 10, 3); ctx.fillStyle = C.axis; ctx.fillText(k, lx + 14, T + 7);
@@ -165,14 +188,14 @@ export function drawMeteo(cv, sim, ci, idx, labels, bra = []) {
   // événements
   sim.events.forEach((e) => {
     const i = Math.round((e.t - sim.t0) / 3600e3);
-    ctx.fillStyle = e.aspect === sim.cols[ci].id ? C.danger : '#ff5d5d55';
+    ctx.fillStyle = e.aspect === sim.cols[ci].id ? C.danger : C.danger + '55';
     ctx.beginPath(); ctx.moveTo(X(i) - 4, T); ctx.lineTo(X(i) + 4, T); ctx.lineTo(X(i), T + 7); ctx.fill();
   });
   cursor(ctx, X(idx), T, h - B);
 }
 
 function cursor(ctx, x, y0, y1) {
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
+  ctx.strokeStyle = C.cursor; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
   ctx.beginPath(); ctx.moveTo(x + 0.5, y0); ctx.lineTo(x + 0.5, y1); ctx.stroke(); ctx.setLineDash([]);
 }
 
@@ -224,7 +247,7 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   }
   timeAxis(ctx, g.L, g.L + g.pw, h - g.B, sim.recs[0].t, sim.recs[sim.recs.length - 1].t);
   // couche critique (pointillés rouges)
-  ctx.fillStyle = '#ff5d5dcc';
+  ctx.fillStyle = C.danger + 'cc';
   const stp = Math.max(1, Math.floor(3 / dx));
   for (let i = 0; i < S.length; i += stp) {
     const s = S[i];
@@ -237,7 +260,7 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
     const i = Math.round((e.t - sim.t0) / 3600e3), x = g.L + i * dx;
     ctx.fillStyle = C.danger;
     ctx.beginPath(); ctx.moveTo(x - 5, g.T - 8); ctx.lineTo(x + 5, g.T - 8); ctx.lineTo(x, g.T); ctx.fill();
-    ctx.strokeStyle = '#ff5d5d88'; ctx.setLineDash([1, 2]);
+    ctx.strokeStyle = C.danger + '88'; ctx.setLineDash([1, 2]);
     ctx.beginPath(); ctx.moveTo(x, g.T); ctx.lineTo(x, Y(0)); ctx.stroke(); ctx.setLineDash([]);
   });
   cursor(ctx, g.L + idx * dx, g.T, h - g.B);
@@ -266,7 +289,7 @@ export function drawProfile(cv, snap, t, critLabel) {
     const y1 = Y(l.z1), y0 = Y(l.z0);
     ctx.fillStyle = GRAIN[GRAIN_BY_CODE[l.type]]?.color ?? '#999';
     ctx.globalAlpha = 0.85; ctx.fillRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1)); ctx.globalAlpha = 1;
-    ctx.strokeStyle = '#0006'; ctx.strokeRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1));
+    ctx.strokeStyle = C.outline; ctx.strokeRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1));
   });
   // symboles de grains (couches > 6 px)
   ctx.textAlign = 'center'; ctx.font = '10px "Segoe UI", system-ui';
@@ -286,16 +309,16 @@ export function drawProfile(cv, snap, t, critLabel) {
   const tMin = Math.min(-20, ...lay.map((l) => l.T)), XT = (v) => gx0 + ((v - tMin) / -tMin) * gw;
   const XR = (v) => gx0 + (v / 600) * gw;
   ctx.strokeStyle = C.grid; ctx.strokeRect(gx0, T, gw, ph);
-  ctx.fillStyle = '#ff8a65'; ctx.textAlign = 'left'; ctx.fillText(`T ${tMin.toFixed(0)}…0 °C`, gx0, T - 10);
-  ctx.fillStyle = '#9ecbff'; ctx.textAlign = 'right'; ctx.fillText('ρ 0…600', gx1, T - 10);
+  ctx.fillStyle = C.temp; ctx.textAlign = 'left'; ctx.fillText(`T ${tMin.toFixed(0)}…0 °C`, gx0, T - 10);
+  ctx.fillStyle = C.snow; ctx.textAlign = 'right'; ctx.fillText('ρ 0…600', gx1, T - 10);
   const line = (fx, color) => {
     ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
     lay.forEach((l, i) => { const y = Y((l.z0 + l.z1) / 2); i ? ctx.lineTo(fx(l), y) : ctx.moveTo(fx(l), y); });
     ctx.stroke(); ctx.lineWidth = 1;
   };
   if (lay.length) {
-    line((l) => XT(l.T), '#ff8a65');
-    line((l) => XR(l.rho), '#9ecbff');
+    line((l) => XT(l.T), C.temp);
+    line((l) => XR(l.rho), C.snow);
     // eau liquide : points
     lay.forEach((l) => { if (l.lwc > 0.002) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(gx1 - 6, Y((l.z0 + l.z1) / 2), 2 + Math.min(4, l.lwc * 60), 0, 7); ctx.fill(); } });
   }
@@ -325,11 +348,11 @@ export function drawRose(cv, sim, idx, selCi, metric = 'SK') {
     if (!snap) continue;
     const a0 = rad(k * 45 - 22.5 - 90), a1 = rad(k * 45 + 22.5 - 90);
     const v = valOf(snap);
-    ctx.fillStyle = snap.HS < 0.05 ? '#2a3542' : v >= 9 ? '#3a4656' : stab(v / 1.5);
+    ctx.fillStyle = snap.HS < 0.05 ? C.nosnow : v >= 9 ? C.empty : stab(v / 1.5);
     ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.arc(cx, cy, r0, a1, a0, true); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = ci === selCi ? '#fff' : C.bg; ctx.lineWidth = ci === selCi ? 2.5 : 1.5; ctx.stroke();
+    ctx.strokeStyle = ci === selCi ? C.cursor : C.bg; ctx.lineWidth = ci === selCi ? 2.5 : 1.5; ctx.stroke();
     const am = rad(k * 45 - 90), rm = (R + r0) / 2;
-    ctx.fillStyle = '#0b1118'; ctx.textAlign = 'center'; ctx.font = '600 11px "Segoe UI", system-ui';
+    ctx.fillStyle = C.rosetext; ctx.textAlign = 'center'; ctx.font = '600 11px "Segoe UI", system-ui';
     ctx.fillText(sim.cols[ci].id, cx + Math.cos(am) * rm, cy + Math.sin(am) * rm - 2);
     ctx.font = '10px "Segoe UI", system-ui';
     ctx.fillText(v >= 9 ? '—' : v.toFixed(2), cx + Math.cos(am) * rm, cy + Math.sin(am) * rm + 10);
@@ -345,7 +368,7 @@ export function drawRose(cv, sim, idx, selCi, metric = 'SK') {
   ctx.font = FONT;
   const fs = sim.snaps[0][idx];
   if (fs) {
-    ctx.fillStyle = selCi === 0 ? '#2563eb' : '#223040';
+    ctx.fillStyle = selCi === 0 ? C.hs : C.panel2;
     ctx.beginPath(); ctx.arc(cx, cy, r0 - 3, 0, 7); ctx.fill();
     ctx.fillStyle = C.text; ctx.textAlign = 'center';
     ctx.fillText(`${(fs.HS * 100).toFixed(0)} cm`, cx, cy + 4);
@@ -375,9 +398,9 @@ export function drawSlope(cv, path, snap, ev, animT, labels) {
   const sc = scz;
   const X = (x) => pad + x * scx, Z = (z) => pad + 10 - z * scz;
   // ciel/terrain
-  const grd = ctx.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, '#16283a'); grd.addColorStop(1, '#151d27');
+  const grd = ctx.createLinearGradient(0, 0, 0, h); grd.addColorStop(0, C.sky0); grd.addColorStop(1, C.sky1);
   ctx.fillStyle = grd; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#3a3f46';
+  ctx.fillStyle = C.ground;
   ctx.beginPath(); ctx.moveTo(X(0), Z(pts[0].z)); pts.forEach((p) => ctx.lineTo(X(p.x), Z(p.z)));
   ctx.lineTo(X(xMax), h); ctx.lineTo(X(0), h); ctx.closePath(); ctx.fill();
   // manteau : épaisseur exagérée pour rester lisible (~22 px pour la hauteur de neige)
@@ -389,7 +412,7 @@ export function drawSlope(cv, path, snap, ev, animT, labels) {
   const snowTop = (p, d) => { const [nx, nz] = normal(p); return [X(p.x) + nx * d * ex * sc, Z(p.z) + nz * d * ex * sc]; };
   const thickAt = (p) => (p.s < path.Lr ? HS : HS * (p.s < path.Lr * 3 ? 0.8 : 0.6));
   const removed = ev && animT > 0.2 ? ev.depth / Math.cos(rad(ev.slope)) : 0;
-  ctx.fillStyle = '#e8f1fb';
+  ctx.fillStyle = C.snowfill;
   ctx.beginPath();
   pts.forEach((p, i) => {
     let d = thickAt(p);
@@ -401,7 +424,7 @@ export function drawSlope(cv, path, snap, ev, animT, labels) {
   ctx.closePath(); ctx.fill();
   // zone de départ
   const pR = pts[Math.min(pts.length - 1, Math.round(path.Lr / path.ds))];
-  ctx.strokeStyle = '#ffffff44'; ctx.setLineDash([3, 3]);
+  ctx.strokeStyle = C.guide; ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.moveTo(X(pR.x), Z(pR.z) + 6); ctx.lineTo(X(pR.x), Z(pR.z) - 22); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = C.axis; ctx.textAlign = 'left'; ctx.fillText(`${labels.zone}`, X(pR.x) + 6, Z(pR.z) - 14);
 
@@ -424,7 +447,7 @@ export function drawSlope(cv, path, snap, ev, animT, labels) {
       // couronne
       if (frac > 0.5) {
         const p = pts[0]; const [x, y] = snowTop(p, thickAt(p));
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X(p.x), Z(p.z)); ctx.stroke(); ctx.lineWidth = 1;
+        ctx.strokeStyle = C.cursor; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(X(p.x), Z(p.z)); ctx.stroke(); ctx.lineWidth = 1;
       }
     } else {
       // écoulement : position du front et de la queue

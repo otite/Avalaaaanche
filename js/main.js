@@ -20,6 +20,7 @@ const state = {
   bra: null, // { massif, bulletins, snow } : BERA chargés pour la période simulée
   sim: null, idx: 0, ci: 1, colorBy: 'grain',
   anim: null, shownEvent: null, skier: null, playing: false,
+  view: 'snow', placeLabel: '',
 };
 
 // ---------- formulaires de paramètres ----------
@@ -171,6 +172,8 @@ function onSitePick({ lat, lon, altitude, label, pending }) {
   state.p.latitude = +lat.toFixed(4);
   state.p.longitude = +lon.toFixed(4);
   if (altitude != null) state.p.altitude = Math.round(altitude);
+  if (label) state.placeLabel = label.split(',')[0];
+  else if (!pending) state.placeLabel = '';
   siteChanged();
   buildParams();
   const where = `${label ? label + ' · ' : ''}${state.p.latitude.toFixed(4)}°, ${state.p.longitude.toFixed(4)}°`;
@@ -291,6 +294,7 @@ function status(msg, err = false) { const s = $('#status'); s.textContent = msg;
 // ---------- rendu ----------
 let roseGeo = null;
 function render() {
+  updateSiteSummary();
   const sim = state.sim;
   const idx = sim ? clamp(state.idx, 0, sim.snaps[0].length - 1) : 0;
   const ci = state.ci;
@@ -315,7 +319,7 @@ function render() {
   const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
   drawProfile($('#cvProfile'), snap, snap?.t, crit);
   roseGeo = drawRose($('#cvRose'), sim, idx, ci);
-  $('#roseLegend').innerHTML = `<span class="legtitle">${t('roseLegend')}</span>${legendHTML('stabWords', t)}<span><i style="background:#3a4656"></i>${t('roseNA')}</span>`;
+  $('#roseLegend').innerHTML = `<span class="legtitle">${t('roseLegend')}</span>${legendHTML('stabWords', t)}<span><i style="background:var(--c-empty)"></i>${t('roseNA')}</span>`;
   renderVerdict(snap);
   renderIndices(snap);
   renderEvents();
@@ -326,10 +330,13 @@ function render() {
 // Confrontation jour par jour : BERA du jour (risque à l'altitude du site, pentes sensibles, hauteur de neige)
 // et simulation (verdict à midi heure de Paris pour l'orientation affichée, hauteur de neige du matin).
 function renderBraTable() {
-  const panel = $('#braPanel'), el = $('#braTable');
+  const el = $('#braTable');
   const sim = state.sim, bra = state.bra;
-  if (!sim || !bra) { panel.classList.add('hidden'); return; }
-  panel.classList.remove('hidden');
+  if (!sim || !bra) {
+    $('#braSummary').textContent = '';
+    el.innerHTML = `<p class="help">${t(sim ? 'braEmpty' : 'noData')}</p>`;
+    return;
+  }
   const ci = state.ci, col = sim.cols[ci], alt = state.p.altitude;
   const snapAt = (t) => { const i = Math.round((t - sim.t0) / 3600e3); return sim.snaps[ci][i] ? { i, s: sim.snaps[ci][i] } : null; };
   const snowByDate = new Map(bra.snow.map((h) => [h.date, h]));
@@ -637,8 +644,49 @@ ${temps}
 }
 
 // ---------- câblage ----------
+// ---------- coque : tiroir des réglages, onglets des vues, thème, résumé du site ----------
+function openDrawer(open) {
+  const d = $('#drawer');
+  d.classList.toggle('open', open);
+  d.setAttribute('aria-hidden', String(!open));
+  $('#scrim').classList.toggle('hidden', !open);
+  $('#settingsBtn').setAttribute('aria-expanded', String(open));
+  if (open) { picker?.refresh(); $('#drawerClose').focus(); } else $('#settingsBtn').focus();
+}
+function showView(view) {
+  state.view = view;
+  document.querySelectorAll('#viewTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
+  render(); // les canevas d'une vue masquée n'ont pas de largeur : on redessine à l'affichage
+}
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('ava.theme', theme);
+  updateThemeBtn();
+  render();
+}
+function updateThemeBtn() {
+  const dark = (document.documentElement.dataset.theme || 'dark') === 'dark';
+  $('#themeBtn').textContent = t(dark ? 'themeToLight' : 'themeToDark');
+}
+function updateSiteSummary() {
+  const p = state.p, sim = state.sim;
+  const place = state.placeLabel || `${p.latitude.toFixed(3)}°, ${p.longitude.toFixed(3)}°`;
+  const parts = [`${place} · ${p.altitude} m · ${t('slopeShort')} ${p.slope}°`];
+  if (sim?.recs.length) parts.push(`${fmtDay(sim.recs[0].t)} → ${fmtDay(sim.recs[sim.recs.length - 1].t)}`);
+  $('#siteSummary').innerHTML = parts.map((s) => `<span>${s.replace(/</g, '&lt;')}</span>`).join('');
+}
+
 function bind() {
-  $('#runBtn').onclick = () => run();
+  $('#settingsBtn').onclick = () => openDrawer(!$('#drawer').classList.contains('open'));
+  $('#drawerClose').onclick = () => openDrawer(false);
+  $('#scrim').onclick = () => openDrawer(false);
+  $('#drawer').addEventListener('keydown', (e) => { if (e.key === 'Escape') openDrawer(false); });
+  $('#drawer').addEventListener('change', () => updateSiteSummary());
+  document.querySelectorAll('#viewTabs button').forEach((b) => { b.onclick = () => showView(b.dataset.view); });
+  $('#themeBtn').onclick = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  document.querySelectorAll('.menu-body button, .menu-body a').forEach((b) => b.addEventListener('click', () => { $('.menu').open = false; }));
+  $('#runBtn').onclick = () => { openDrawer(false); run(); };
   $('#helpBtn').onclick = () => { showWelcome(true); $('#welcome').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('#welcomeClose').onclick = () => showWelcome(false);
   $('#exampleBtn').onclick = runExample;
@@ -753,6 +801,7 @@ function refreshLang() {
   refreshDayFields();
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === getLang()));
   apply(); buildPresetSelect(); buildParams(); renderSegments();
+  updateThemeBtn();
   $('#runBtn').textContent = t('run');
   if (state.sim?.done) status(`${t('done')} · ${state.sim.events.length} ${t('events')}`);
   render();
