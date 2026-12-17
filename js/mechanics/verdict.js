@@ -4,7 +4,7 @@ import { decodeSnapshot } from '../terrain/simulation.js';
 // Utilisé par l'interface (main.js), la confrontation au BERA et les tests.
 // Niveaux : none, low, mid, high, release.
 export function verdictLevel(sim, ci, snap, p) {
-  const base = baseVerdict(sim, ci, snap, p);
+  const base = wetSurfaceFloor(baseVerdict(sim, ci, snap, p), sim, ci, snap, p);
   // Règle de neige fraîche (Munter) : plancher du verdict sur les pentes, indépendant de l'indice skieur,
   // qui ne voit pas une neige fraîche plus mince que la pénétration du ski.
   if (!p.newSnowRule || ci === 0 || !snap.ns || base.level === 'release' || snap.HS < 0.1) return base;
@@ -14,6 +14,20 @@ export function verdictLevel(sim, ci, snap, p) {
   return { level: nsLevel, key: 'vNewSnow', vars: { hn: Math.round(hn * 100), crit: Math.round(crit * 100), cls: snap.ns.cls } };
 }
 const RANK = { none: 0, low: 1, mid: 2, high: 3, release: 4 };
+
+// Humidification de la neige de surface : l'indice de Mitterer moyenne l'eau sur 50 cm et dilue une
+// neige récente mouillée posée sur une neige encore sèche (Aravis, 16/12/2026 : 17 cm à 3.6 % d'eau,
+// 8.9 % à leur base, indice 0.47). Plancher sur les pentes ≥ 30° : « fragile » si les 20 cm supérieurs
+// contiennent en moyenne au moins 2 % d'eau, « instable » si de l'eau s'accumule en plus à une interface
+// dans les 30 cm supérieurs (≥ 6 % et au moins le double de la couche du dessous).
+function wetSurfaceFloor(base, sim, ci, snap, p) {
+  const s = snap.sum;
+  if (!p.wetSurfaceRule || ci === 0 || sim.cols[ci].slope < 30 || snap.HS < 0.1 || base.level === 'release') return base;
+  if (!(s.lwcSurf >= 2 / 3)) return base; // 2 % d'eau sur 20 cm (calé sur le banc BERA des Aravis)
+  const level = s.wetPond > 0 ? 'high' : 'mid';
+  if (RANK[level] <= RANK[base.level]) return base;
+  return { level, key: s.wetPond > 0 ? 'vWetPond' : 'vWetSurf', vars: { lwc: (s.lwcSurf * 3).toFixed(1), pond: Math.round(s.wetPond * 100) } };
+}
 
 function baseVerdict(sim, ci, snap, p) {
   const col = sim.cols[ci];

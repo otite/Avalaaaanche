@@ -353,6 +353,24 @@ test('Vent de crête : interpolation entre 850 et 700 hPa', async () => {
   assert(transportSurface(L) === L[0], 'le seuil de transport ignore le givre de surface');
 });
 
+test('Règle d’humidité de surface : neige récente mouillée sur neige sèche', async () => {
+  const { surfacePond, lwcIndex } = await import('../js/physics/water.js');
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
+  const L = (h, lwc) => ({ h, lwc }); // seules l'épaisseur et la teneur en eau comptent ici
+  // 60 cm secs, puis 3 cm à 9 % (base de la neige récente), puis 14 cm à 3.6 %
+  const prof = [L(0.6, 0), L(0.03, 0.09), L(0.14, 0.036)];
+  assert(lwcIndex(prof) < 0.6 && lwcIndex(prof, 0.2) >= 2 / 3, 'indice 50 cm dilué, indice 20 cm au-dessus du seuil');
+  assert(Math.abs(surfacePond(prof) - 0.09) < 1e-9, 'eau accumulée à la base de la neige récente');
+  const sim = { cols: [{ id: 'FLAT', slope: 0 }, { id: 'S', slope: 38 }], events: [] };
+  const snap = (lwcSurf, wetPond) => ({ t: 0, HS: 1, n: 0, lay: new Float32Array(0), hn72: 0, ns: null,
+    sum: { weak: -1, snWeak: -1, SK: 9, SK38: 9, Sn: 9, rc: 9, lwcIdx: 0.4, lwcSurf, wetPond } });
+  const p = { ...DEFAULT_PARAMS };
+  assert(verdictLevel(sim, 1, snap(0.5, 0), p).level === 'low', 'surface peu humide : stable');
+  assert(verdictLevel(sim, 1, snap(0.8, 0), p).level === 'mid', 'surface mouillée : fragile');
+  assert(verdictLevel(sim, 1, snap(1.2, 0.09), p).level === 'high', 'eau accumulée : instable');
+  assert(verdictLevel(sim, 1, snap(1.2, 0.09), { ...p, wetSurfaceRule: false }).level === 'low', 'règle désactivable');
+});
+
 test('Règle de neige fraîche (Munter) : plancher du verdict', async () => {
   const { criticalNewSnow } = await import('../js/mechanics/stability.js');
   const { verdictLevel } = await import('../js/mechanics/verdict.js');

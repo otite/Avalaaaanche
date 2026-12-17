@@ -47,6 +47,19 @@ export function percolate(layers, rainKg, dt) {
 }
 
 // Indice LWC (Mitterer et al. 2011) : teneur moyenne en eau des 50 cm supérieurs / 3 %.
+// Eau accumulée à une interface proche de la surface : couche des `depth` m supérieurs dont la teneur
+// en eau dépasse `min` et le double de celle de la couche du dessous (barrière capillaire : la neige
+// récente mouillée repose sur une neige plus sèche ou à plus gros grains). Renvoie la teneur (0 si aucune).
+export function surfacePond(layers, depth = 0.3, min = 0.06) {
+  let z = 0, best = 0;
+  for (let j = layers.length - 1; j > 0 && z < depth; j--) {
+    const l = layers[j], b = layers[j - 1];
+    z += l.h;
+    if (l.lwc >= min && l.lwc >= 2 * b.lwc) best = Math.max(best, l.lwc);
+  }
+  return best;
+}
+
 export function lwcIndex(layers, depth = 0.5) {
   let acc = 0, z = 0;
   for (let j = layers.length - 1; j >= 0 && z < depth; j--) {

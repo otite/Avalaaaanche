@@ -65,6 +65,7 @@ export const DEFAULT_PARAMS = {
 
   // --- Stabilité / déclenchement ---
   skierLoad: 1500,         // N m-1 (Föhn 1987, charge linéique skieur)
+  wetSurfaceRule: true,    // plancher du verdict quand la neige de surface se mouille (20 cm supérieurs)
   newSnowRule: true,       // plancher du verdict selon la quantité critique de neige fraîche (Munter)
   sn38Threshold: 1.0,
   sk38Threshold: 1.0,

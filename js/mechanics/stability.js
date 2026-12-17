@@ -1,7 +1,7 @@
 import { PHYS, PERSISTENT } from '../core/constants.js';
 import { rad, clamp } from '../core/util.js';
 import { strengthLaw, shearStrengthFrom, youngModulus, POISSON, handHardness } from './strength.js';
-import { lwcIndex } from '../physics/water.js';
+import { lwcIndex, surfacePond } from '../physics/water.js';
 
 // Facteur géométrique maximal de la surcharge skieur (Föhn 1987) :
 // Δτ = 2R cosα sin²α sin(α+ψ) / (π D) ; on cherche le α qui maximise.
@@ -136,6 +136,8 @@ function summarize(layers, out, p) {
     if (r.Sn < s.Sn) { s.Sn = r.Sn; s.snWeak = j; } // couche la plus proche de céder naturellement
   });
   s.lwcIdx = lwcIndex(layers);
+  s.lwcSurf = lwcIndex(layers, 0.2); // humidité des 20 cm supérieurs (neige récente qui se mouille)
+  s.wetPond = surfacePond(layers);
   if (best >= 0) {
     const r = out[best];
     Object.assign(s, { weak: best, SK38: r.SK38, SK: r.SK, rc: r.rc, lemons: r.lemons, rta: r.rta, wSn: r.Sn });
