@@ -19,6 +19,7 @@ Puis ouvrir http://localhost:8080.
   - test skieur à n'importe quel instant ;
   - animation de la rupture et de l'écoulement (Voellmy-Salm) ;
   - taille, distance d'arrêt et angle α.
+- **Choix du site sur une carte** (Leaflet, fond OpenTopoMap ou OpenStreetMap) : clic ou marqueur déplaçable, recherche de lieu par nom. L'altitude du point est récupérée automatiquement (API Elevation d'Open-Meteo, modèle numérique de terrain Copernicus 90 m). Une connexion internet est nécessaire pour la carte.
 - **Météo** : scénarios éditables (9 types de séquences, 5 préréglages), import CSV ou SMET, téléchargement depuis Open-Meteo (ERA5 et prévision).
 - **Exports** : CSV, PNG, CAAML v6, SMET, session JSON. Interface en français et en anglais.
 

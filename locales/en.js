@@ -32,5 +32,10 @@ export default {
   export: 'Export', exCSV: 'Series (CSV)', exPNG: 'Stratigraphy (PNG)', exCAAML: 'Profile (CAAML)', exSMET: 'Forcing (SMET)', exJSON: 'Session (JSON)', importSession: 'Open a session',
   docs: 'Parameters and sources', loadErr: 'Loading error', events: 'releases',
   legendHH: 'Hand hardness', critical: 'critical layer',
+  mapHelp: 'Click the map (or drag the marker) to pick the site: coordinates and altitude are updated automatically.',
+  searchPlace: 'Search a place (summit, resort, town)…',
+  siteSet: 'Site', elevFrom: 'terrain altitude', elevErr: 'altitude unavailable, enter it manually',
+  reDownload: 'Site changed: download the Open-Meteo data again.',
+  noPlace: 'No result',
   tip: 'Click the stratigraphy or drag the slider to pick a time; click an aspect on the rose to select it.',
 };

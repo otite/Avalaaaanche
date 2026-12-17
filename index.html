@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Avalaaaanche — simulateur du manteau neigeux</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <link rel="stylesheet" href="css/app.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 28 L14 6 L20 16 L24 10 L30 28Z' fill='%2389c2ff'/></svg>">
 </head>
@@ -37,6 +39,17 @@
 
   <div class="layout">
     <aside class="sidebar">
+      <details open id="siteDetails"><summary data-i18n="secSite"></summary>
+        <div class="mapbox">
+          <div class="mapsearch">
+            <input type="search" id="placeSearch" data-i18n-placeholder="searchPlace" autocomplete="off">
+            <ul id="placeResults" class="placeresults hidden"></ul>
+          </div>
+          <div id="map"></div>
+          <p class="help" id="mapInfo" data-i18n="mapHelp"></p>
+        </div>
+        <div id="pSite" class="params"></div>
+      </details>
       <details open>
         <summary data-i18n="secForcing"></summary>
         <div class="tabs" id="srcTabs">
@@ -69,7 +82,6 @@
           <p id="apiInfo" class="help"></p>
         </div>
       </details>
-      <details open><summary data-i18n="secSite"></summary><div id="pSite" class="params"></div></details>
       <details><summary data-i18n="secModel"></summary><div id="pModel" class="params"></div></details>
       <details open><summary data-i18n="secStab"></summary><div id="pStab" class="params"></div></details>
       <details><summary data-i18n="secFlow"></summary><div id="pFlow" class="params"></div></details>

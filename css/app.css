@@ -96,3 +96,19 @@ canvas { width: 100%; display: block; }
   .main { grid-template-columns: 1fr; }
   .span2 { grid-column: span 1; }
 }
+
+/* Carte du site */
+.mapbox { margin: 4px 0 8px; }
+.mapsearch { position: relative; z-index: 2000; margin-bottom: 6px; }
+.mapsearch input { width: 100%; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; color: var(--text); }
+.placeresults { position: absolute; z-index: 2000; left: 0; right: 0; top: 32px; margin: 0; padding: 4px; list-style: none;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px #0009; max-height: 240px; overflow-y: auto; }
+.placeresults li { padding: 5px 7px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.placeresults li span { color: var(--muted); }
+.placeresults li:hover { background: var(--panel2); }
+.placeresults li.empty { cursor: default; color: var(--muted); }
+#map { height: 240px; border-radius: 8px; border: 1px solid var(--line); background: #1b2531; }
+#map .leaflet-control-attribution { font-size: 9px; background: #0e141bcc; color: var(--muted); }
+#map .leaflet-control-attribution a { color: var(--accent); }
+#map .leaflet-control-layers, #map .leaflet-bar a { background: var(--panel); color: var(--text); border-color: var(--line); }
+#map .leaflet-control-layers-expanded { color: var(--text); }

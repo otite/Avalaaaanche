@@ -15,8 +15,8 @@ Le modèle est **pédagogique et d'aide à la compréhension**. Il n'est pas val
 
 | Paramètre | Défaut | Rôle | Source |
 |---|---|---|---|
-| `altitude` | 2000 m | réduction de la température (gradient), pression standard | ⚙️ |
-| `latitude`, `longitude` | 45.9 / 6.9 | position du soleil (NOAA), appel Open-Meteo | 📚 NOAA Solar Calculator |
+| `altitude` | 2000 m | réduction de la température (gradient), pression standard. Remplie automatiquement à partir du point choisi sur la carte (API Elevation d'Open-Meteo, MNT Copernicus 90 m), modifiable | ⚙️ |
+| `latitude`, `longitude` | 45.9 / 6.9 | position du soleil (NOAA), appel Open-Meteo. Choisis sur la carte (clic, marqueur ou recherche de lieu via l'API Geocoding d'Open-Meteo) | 📚 NOAA Solar Calculator |
 | `slope` | 38° | pente des 8 colonnes orientées ; Sn, SK, rc | 📚 Föhn 1987 (38° de référence) |
 | `skyView` | 0.9 | diffus et LW ; pour une pente : svf·(1+cos ψ)/2 | 📚 |
 | `z0` | 0.002 m | rugosité, flux turbulents | 📚 valeurs typiques de la neige (1–5 mm) |

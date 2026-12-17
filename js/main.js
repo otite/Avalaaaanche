@@ -6,6 +6,7 @@ import { parseCSV, parseSMET, fetchOpenMeteo, toSMET } from './forcing/importers
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
 import { buildPath, runVoellmy } from './terrain/flow.js';
+import { createMapPicker, bindPlaceSearch } from './ui/mapPicker.js';
 import { drawMeteo, drawStrat, drawProfile, drawRose, roseHit, drawSlope, legendHTML, stratGeometry } from './ui/charts.js';
 
 const $ = (s) => document.querySelector(s);
@@ -42,12 +43,40 @@ function buildParams() {
         s.onchange = (e) => { state.p[key] = e.target.value; };
       } else {
         lab.innerHTML = `<span data-i18n="${key}"></span><input type="number" step="${opt}" value="${state.p[key]}">`;
-        lab.querySelector('input').onchange = (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) state.p[key] = v; };
+        lab.querySelector('input').onchange = (e) => {
+          const v = parseFloat(e.target.value);
+          if (!Number.isFinite(v)) return;
+          state.p[key] = v;
+          if (key === 'latitude' || key === 'longitude') { picker?.setView(state.p.latitude, state.p.longitude); siteChanged(); }
+        };
       }
       el.appendChild(lab);
     }
   }
   apply();
+}
+
+// ---------- carte du site ----------
+let picker = null;
+function siteChanged() {
+  // les données Open-Meteo déjà téléchargées concernent l'ancien site
+  if (state.apiForcing) { state.apiForcing = null; $('#apiInfo').textContent = t('reDownload'); }
+}
+function onSitePick({ lat, lon, altitude, label, pending }) {
+  state.p.latitude = +lat.toFixed(4);
+  state.p.longitude = +lon.toFixed(4);
+  if (altitude != null) state.p.altitude = Math.round(altitude);
+  siteChanged();
+  buildParams();
+  const where = `${label ? label + ' · ' : ''}${state.p.latitude.toFixed(4)}°, ${state.p.longitude.toFixed(4)}°`;
+  $('#mapInfo').textContent = pending ? `${where} · …`
+    : altitude != null ? `${where} · ${state.p.altitude} m (${t('elevFrom')})` : `${where} · ${t('elevErr')}`;
+}
+function initMap() {
+  picker = createMapPicker({ el: $('#map'), lat: state.p.latitude, lon: state.p.longitude, onPick: onSitePick, getLang });
+  if (!picker) return;
+  bindPlaceSearch({ input: $('#placeSearch'), list: $('#placeResults'), picker, getLang });
+  $('#siteDetails').addEventListener('toggle', () => picker.refresh());
 }
 
 // ---------- éditeur de séquences ----------
@@ -419,7 +448,7 @@ function bind() {
       Object.assign(state.p, s.params || {});
       state.segments = s.segments || state.segments; state.start = s.start || state.start; state.seed = s.seed ?? 42; state.preset = s.preset || 'custom';
       $('#scSeed').value = state.seed; $('#preset').value = state.preset; $('#scStart').value = state.start;
-      buildParams(); renderSegments(); status('Session OK');
+      buildParams(); renderSegments(); picker?.setView(state.p.latitude, state.p.longitude); status('Session OK');
     } catch (err) { status(`${t('loadErr')} : ${err.message}`, true); }
   };
   window.addEventListener('resize', () => render());
@@ -451,6 +480,7 @@ function init() {
   buildParams();
   bind();
   refreshLang();
+  initMap();
   run();
 }
 init();

@@ -32,5 +32,10 @@ export default {
   export: 'Exporter', exCSV: 'Séries (CSV)', exPNG: 'Stratigraphie (PNG)', exCAAML: 'Profil (CAAML)', exSMET: 'Forçage (SMET)', exJSON: 'Session (JSON)', importSession: 'Ouvrir une session',
   docs: 'Paramètres et sources', loadErr: 'Erreur de chargement', events: 'départs',
   legendHH: 'Dureté main', critical: 'couche critique',
+  mapHelp: 'Cliquez sur la carte (ou déplacez le marqueur) pour choisir le site : coordonnées et altitude sont mises à jour automatiquement.',
+  searchPlace: 'Rechercher un lieu (sommet, station, commune)…',
+  siteSet: 'Site', elevFrom: 'altitude du terrain', elevErr: 'altitude non disponible, à saisir',
+  reDownload: 'Site modifié : retéléchargez les données Open-Meteo.',
+  noPlace: 'Aucun résultat',
   tip: 'Cliquez sur la stratigraphie ou faites glisser le curseur pour choisir l’instant ; cliquez sur une exposition de la rose pour la sélectionner.',
 };
