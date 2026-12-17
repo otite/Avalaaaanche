@@ -124,4 +124,9 @@ test('Stabilité : SK38 plus faible que Sn38', () => {
   assert(st.layers[0].rc > 0 && st.layers[0].rc < 5, 'rc plausible : ' + st.layers[0].rc);
 });
 
+test('Le module de graphiques se charge (pas d’erreur de syntaxe)', async () => {
+  const m = await import('../js/ui/charts.js');
+  assert(typeof m.drawStrat === 'function', 'drawStrat exporté');
+});
+
 export { HOUR };

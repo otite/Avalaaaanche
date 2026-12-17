@@ -4,7 +4,7 @@ import { clamp, lerp, fmtDate, rad } from '../core/util.js';
 import { decodeSnapshot, NF } from '../terrain/simulation.js';
 
 const C = { grid: '#263343', axis: '#8597aa', text: '#dbe5ef', accent: '#89c2ff', danger: '#ff5d5d', warn: '#ffb347', ok: '#57d39b', bg: '#151d27' };
-const FONT = '11px 'Segoe UI', system-ui, sans-serif';
+const FONT = '11px "Segoe UI", system-ui, sans-serif';
 
 export function setup(cv) {
   const dpr = window.devicePixelRatio || 1;
@@ -231,7 +231,7 @@ export function drawProfile(cv, snap, t, critLabel) {
     ctx.strokeStyle = '#0006'; ctx.strokeRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1));
   });
   // symboles de grains (couches > 6 px)
-  ctx.textAlign = 'center'; ctx.font = '10px 'Segoe UI', system-ui';
+  ctx.textAlign = 'center'; ctx.font = '10px "Segoe UI", system-ui';
   lay.forEach((l) => {
     const y1 = Y(l.z1), y0 = Y(l.z0);
     if (y0 - y1 < 7) return;
@@ -289,9 +289,9 @@ export function drawRose(cv, sim, idx, selCi, metric = 'SK') {
     ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.arc(cx, cy, r0, a1, a0, true); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = ci === selCi ? '#fff' : C.bg; ctx.lineWidth = ci === selCi ? 2.5 : 1.5; ctx.stroke();
     const am = rad(k * 45 - 90), rm = (R + r0) / 2;
-    ctx.fillStyle = '#0b1118'; ctx.textAlign = 'center'; ctx.font = '600 11px 'Segoe UI', system-ui';
+    ctx.fillStyle = '#0b1118'; ctx.textAlign = 'center'; ctx.font = '600 11px "Segoe UI", system-ui';
     ctx.fillText(sim.cols[ci].id, cx + Math.cos(am) * rm, cy + Math.sin(am) * rm - 2);
-    ctx.font = '10px 'Segoe UI', system-ui';
+    ctx.font = '10px "Segoe UI", system-ui';
     ctx.fillText(v >= 9 ? '—' : v.toFixed(2), cx + Math.cos(am) * rm, cy + Math.sin(am) * rm + 10);
     // départ dans les dernières 24 h
     const t = snap.t;
