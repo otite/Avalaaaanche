@@ -18,4 +18,18 @@ export function apply(root = document) {
   root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   root.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   root.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  // bouton d'aide « ? » d'un panneau : <span data-hint="cle" data-hint-pos="down right">
+  root.querySelectorAll('[data-hint]').forEach((el) => {
+    el.innerHTML = hint(t(el.dataset.hint), el.dataset.hintPos || 'down'); // conteneur conservé : retraduit au changement de langue
+  });
+}
+
+const escHTML = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Petit bouton « ? » qui révèle une explication au survol ou au focus clavier.
+// pos : 'down' (sous le bouton), 'up', et éventuellement 'right' (aligné à droite).
+export function hint(text, pos = 'down', title = '') {
+  const cls = pos.split(' ').map((p) => `tip-${p}`).join(' ');
+  const head = title ? `<b>${escHTML(title)}</b>` : '';
+  return `<span class="tip qmark ${cls}" tabindex="0" role="button" aria-label="${escHTML(title || text)}">?<span class="tipbox" role="tooltip">${head}${escHTML(text)}</span></span>`;
 }

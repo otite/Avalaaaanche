@@ -1,6 +1,6 @@
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
 import { fmtDate, clamp } from './core/util.js';
-import { t, setLang, getLang, apply } from './ui/i18n.js';
+import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET } from './forcing/importers.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
@@ -31,18 +31,24 @@ function buildParams() {
   for (const [box, defs] of Object.entries(FIELDS)) {
     const el = document.getElementById(box);
     el.innerHTML = '';
+    let col = 0; // colonne de la grille (0 gauche, 1 droite) : place l'infobulle sans sortir de la barre latérale
     for (const [key, type, opt] of defs) {
       const lab = document.createElement('label');
+      const pos = type === 'c' || col === 0 ? 'down' : 'down right';
+      const name = `<span class="lab"><span data-i18n="${key}"></span>${hint(t('hParams.' + key), pos)}</span>`;
       if (type === 'c') {
         lab.className = 'check';
-        lab.innerHTML = `<input type="checkbox" ${state.p[key] ? 'checked' : ''}><span data-i18n="${key}"></span>`;
+        lab.innerHTML = `<input type="checkbox" ${state.p[key] ? 'checked' : ''}>${name}`;
         lab.querySelector('input').onchange = (e) => { state.p[key] = e.target.checked; };
+        col = 0;
       } else if (type === 's') {
-        lab.innerHTML = `<span data-i18n="${key}"></span><select>${opt.map((o) => `<option value="${o}" data-i18n="${o}"></option>`).join('')}</select>`;
+        lab.innerHTML = `${name}<select>${opt.map((o) => `<option value="${o}" data-i18n="${o}"></option>`).join('')}</select>`;
         const s = lab.querySelector('select'); s.value = state.p[key];
         s.onchange = (e) => { state.p[key] = e.target.value; };
+        col = 1 - col;
       } else {
-        lab.innerHTML = `<span data-i18n="${key}"></span><input type="number" step="${opt}" value="${state.p[key]}">`;
+        col = 1 - col;
+        lab.innerHTML = `${name}<input type="number" step="${opt}" value="${state.p[key]}">`;
         lab.querySelector('input').onchange = (e) => {
           const v = parseFloat(e.target.value);
           if (!Number.isFinite(v)) return;
@@ -100,16 +106,16 @@ function renderSegments() {
     d.innerHTML = `
       <div class="head">
         <select>${Object.keys(SEGMENT_TYPES).map((k) => `<option value="${k}" ${k === sg.type ? 'selected' : ''}>${t('segTypes.' + k)}</option>`).join('')}</select>
-        <button data-a="up" title="↑">↑</button><button data-a="down" title="↓">↓</button><button data-a="del" title="✕">✕</button>
+        <button data-a="up" title="${t('segUp')}" aria-label="${t('segUp')}">↑</button><button data-a="down" title="${t('segDown')}" aria-label="${t('segDown')}">↓</button><button data-a="del" title="${t('segDel')}" aria-label="${t('segDel')}">✕</button>
       </div>
-      <label>${t('days')}<input type="number" step="0.5" min="0.5" data-k="days" value="${sg.days}"></label>
-      <label>TA °C<input type="number" step="1" data-k="TA" value="${sg.TA}"></label>
-      <label>VW m/s<input type="number" step="1" min="0" data-k="VW" value="${sg.VW}"></label>
-      <label>DW °<input type="number" step="10" data-k="DW" value="${sg.DW}"></label>
+      <label>${t('segDays')}<input type="number" step="0.5" min="0.5" data-k="days" value="${sg.days}"></label>
       ${isP ? `<label>${t('HN')}<input type="number" step="5" min="0" data-k="HN" value="${sg.HN ?? 0}"></label>` : ''}
       ${isR ? `<label>${t('RR')}<input type="number" step="5" min="0" data-k="RR" value="${sg.RR ?? 0}"></label>` : ''}
-      <label>RH %<input type="number" step="5" data-k="RH" value="${sg.RH}"></label>
-      <label>CC<input type="number" step="0.1" min="0" max="1" data-k="CC" value="${sg.CC}"></label>`;
+      <label>${t('segTA')}<input type="number" step="1" data-k="TA" value="${sg.TA}"></label>
+      <label>${t('segVW')}<input type="number" step="1" min="0" data-k="VW" value="${sg.VW}"></label>
+      <label>${t('segDW')}<input type="number" step="10" data-k="DW" value="${sg.DW}"></label>
+      <label>${t('segRH')}<input type="number" step="5" data-k="RH" value="${sg.RH}"></label>
+      <label>${t('segCC')}<input type="number" step="0.1" min="0" max="1" data-k="CC" value="${sg.CC}"></label>`;
     d.querySelector('select').onchange = (e) => {
       state.segments[i] = { ...SEGMENT_TYPES[e.target.value], type: e.target.value, days: sg.days };
       markCustom(); renderSegments();
@@ -156,7 +162,7 @@ function currentForcing() {
 }
 
 // ---------- simulation ----------
-function run() {
+function run(onDone) {
   let forcing;
   try { forcing = currentForcing(); } catch (e) { status(e.message, true); return; }
   if (!forcing.records.length) { status(t('loadErr'), true); return; }
@@ -175,8 +181,8 @@ function run() {
     else {
       $('#runBtn').disabled = false; $('#runBtn').textContent = t('run');
       status(`${t('done')} · ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim.events.length} ${t('events')}`);
-      // se placer sur le premier départ s'il y en a un sur l'exposition choisie
       render();
+      if (typeof onDone === 'function') onDone();
     }
   };
   chunk();
@@ -191,7 +197,7 @@ function render() {
   const ci = state.ci;
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
-  drawMeteo($('#cvMeteo'), sim, ci, idx);
+  drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW')]);
   drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx, t('axisHeight'));
   // légende des repères dessinés par-dessus la stratigraphie
   const marks = `<span class="tip" tabindex="0"><i class="mk mk-rel"></i>${t('legRelease')}<span class="tipbox" role="tooltip"><b>${t('legRelease')}</b>${t('legReleaseD')}</span></span>`
@@ -203,7 +209,8 @@ function render() {
   const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
   drawProfile($('#cvProfile'), snap, snap?.t, crit);
   roseGeo = drawRose($('#cvRose'), sim, idx, ci);
-  $('#roseLegend').innerHTML = `<span>SK :</span>${legendHTML('SK', t)}`;
+  $('#roseLegend').innerHTML = `<span class="legtitle">${t('roseLegend')}</span>${legendHTML('stabWords', t)}<span><i style="background:#3a4656"></i>${t('roseNA')}</span>`;
+  renderVerdict(snap);
   renderIndices(snap);
   renderEvents();
   renderSlope(false);
@@ -214,52 +221,117 @@ function cls(v, bad, mid, invert = false) {
   const b = invert ? v > bad : v < bad, m = invert ? v > mid : v < mid;
   return b ? 'bad' : m ? 'mid' : 'good';
 }
+// Nom d'un indice avec son infobulle d'explication (aligné à gauche dans le panneau étroit).
+const kname = (label, help) => `<span class="k">${label}${help ? hint(help, 'up right', label) : ''}</span>`;
+const grainName = (code) => t(`grains.${code}.n`).toLowerCase();
+const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
+
 function renderIndices(snap) {
   const el = $('#indices');
-  if (!snap) { el.innerHTML = `<span class="k">${t('noData')}</span>`; return; }
+  if (!snap) { el.innerHTML = `<p class="help">${t('noData')}</p>`; return; }
   const s = snap.sum, e = snap.eb;
+  const slopeDeg = state.ci ? state.p.slope : 0;
   const rows = [
-    [t('HS'), `${(snap.HS * 100).toFixed(0)} cm`], [t('SWE'), `${snap.SWE.toFixed(0)} mm`],
-    [t('HN24'), `${(snap.hn24 * 100).toFixed(0)} cm`], [t('Ts'), `${snap.Ts.toFixed(1)} °C`],
-    ['Sn38', fmt(s.Sn38), cls(s.Sn38, 1, 1.5)], ['SK38', fmt(s.SK38), cls(s.SK38, 1, 1.3)],
-    [`SK (${state.ci ? state.p.slope : 0}°)`, fmt(s.SK), cls(s.SK, 1, 1.3)],
-    ['rc', s.rc >= 9 ? '—' : `${s.rc.toFixed(2)} m`, cls(s.rc, 0.3, 0.6)],
-    [t('lemons'), `${s.lemons}/6`, cls(s.lemons, 5, 4, true)], [t('rta'), s.rta.toFixed(2), cls(s.rta, 0.8, 0.7, true)],
-    [t('LWCi'), s.lwcIdx.toFixed(2), cls(s.lwcIdx, 1, 0.6, true)], [t('pUnst'), `${(s.pUnst * 100).toFixed(0)} %`, cls(s.pUnst, 0.77, 0.5, true)],
+    [t('iHS'), `${(snap.HS * 100).toFixed(0)} cm`, '', t('hHS')], [t('iSWE'), `${snap.SWE.toFixed(0)} mm`, '', t('hSWE')],
+    [t('iHN24'), `${(snap.hn24 * 100).toFixed(0)} cm`, cls(snap.hn24, 0.3, 0.15, true), t('hHN24')], [t('iTs'), `${snap.Ts.toFixed(1)} °C`, '', t('hTs')],
+    [t('iSK'), fmt(s.SK), cls(s.SK, 1, 1.3), `${t('hSK')} (${slopeDeg}°)`],
+    [t('iRc'), s.rc >= 9 ? '—' : `${(s.rc * 100).toFixed(0)} cm`, cls(s.rc, 0.3, 0.6), t('hRc')],
+    [t('iSn38'), fmt(s.Sn38), cls(s.Sn38, 1, 1.5), t('hSn38')], [t('iSK38'), fmt(s.SK38), cls(s.SK38, 1, 1.3), t('hSK38')],
+    [t('iLemons'), `${s.lemons} / 6`, cls(s.lemons, 5, 4, true), t('hLemons')], [t('iRta'), s.rta.toFixed(2), cls(s.rta, 0.8, 0.7, true), t('hRta')],
+    [t('iLwc'), s.lwcIdx.toFixed(2), cls(s.lwcIdx, 1, 0.6, true), t('hLwc')], [t('iPunst'), `${(s.pUnst * 100).toFixed(0)} %`, cls(s.pUnst, 0.77, 0.5, true), t('hPunst')],
   ];
   if (s.weak >= 0) {
     const lay = decodeSnapshot(snap)[s.weak];
-    rows.push([t('weak'), `${GRAIN_BY_CODE[lay.type]} · ${lay.gs.toFixed(1)} mm · ${HARDNESS_LABELS[Math.round(clamp(lay.hh, 1, 6))]} · ${(snap.HS - lay.z1).toFixed(2)} m`]);
+    const code = GRAIN_BY_CODE[lay.type];
+    // ligne pleine largeur : la description est trop longue pour la colonne des valeurs
+    rows.push([t('iWeak'), `${t(`grains.${code}.n`)} · ${lay.gs.toFixed(1)} mm · ${HARDNESS_LABELS[Math.round(clamp(lay.hh, 1, 6))]} · ${((snap.HS - lay.z1) * 100).toFixed(0)} cm`, 'wide', t('hWeak')]);
   }
-  let html = rows.map(([k, v, c = '']) => `<span class="k">${k}</span><span class="v ${c}">${v}</span>`).join('');
-  html += `<div class="full">${snap.problems.length ? snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('') : ''}</div>`;
-  html += `<span class="k full">${t('eb')} (W/m²)</span>`;
-  html += [['SW net', e.swNet], ['LW net', e.lwIn - e.lwOut], ['H', e.H], ['LE', e.LE], ['albedo', e.albedo]]
-    .map(([k, v]) => `<span class="k">${k}</span><span class="v">${k === 'albedo' ? v.toFixed(2) : v.toFixed(0)}</span>`).join('');
+  let html = rows.map(([k, v, c = '', h]) => (c === 'wide'
+    ? `<span class="k full sect">${k}${hint(h, 'up right', k)}</span><span class="v full wide">${v}</span>`
+    : `${kname(k, h)}<span class="v ${c}">${v}</span>`)).join('');
+  html += `<span class="k full sect">${t('iEb')}${hint(t('hEb'), 'up right', t('iEb'))}</span>`;
+  html += [[t('iSW'), e.swNet], [t('iLW'), e.lwIn - e.lwOut], [t('iH'), e.H], [t('iLE'), e.LE]]
+    .map(([k, v]) => `<span class="k">${k}</span><span class="v">${v > 0 ? '+' : ''}${v.toFixed(0)}</span>`).join('');
+  html += `${kname(t('iAlb'), t('hAlb'))}<span class="v">${e.albedo.toFixed(2)}</span>`;
   el.innerHTML = html;
+}
+
+// Verdict en langage clair pour l'instant et l'orientation choisis.
+function renderVerdict(snap) {
+  const sim = state.sim;
+  const badge = $('#verdictBadge'), text = $('#verdictText'), where = $('#verdictWhere'), chips = $('#verdictChips');
+  if (!snap) { badge.className = 'verdict-badge'; badge.textContent = '…'; where.textContent = ''; text.textContent = t('noData'); chips.innerHTML = ''; return; }
+  const col = sim.cols[state.ci];
+  const aspect = state.ci === 0 ? t('FLAT') : `${t('aspect')} ${col.id} · ${col.slope}°`;
+  where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect });
+  const s = snap.sum;
+  const lay = s.weak >= 0 ? decodeSnapshot(snap)[s.weak] : null;
+  const weak = lay ? grainName(GRAIN_BY_CODE[lay.type]) : '';
+  const depth = lay ? Math.round((snap.HS - lay.z1) * 100) : 0;
+  const ev = sim.events.find((e) => e.aspect === col.id && e.t >= snap.t - 3600e3 && e.t <= snap.t + 3600e3);
+  let level, msg;
+  if (ev) {
+    level = 'release';
+    msg = fill(t('vRelease'), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) });
+  } else if (snap.HS < 0.1) { level = 'none'; msg = t('vNone'); }
+  else if (state.ci === 0) { level = s.SK38 < 1 ? 'mid' : 'low'; msg = t('vFlat'); }
+  else if (s.lwcIdx >= state.p.lwcIndexThreshold) { level = 'high'; msg = t('vWet'); }
+  else if (lay && s.Sn < 1.2) { level = 'high'; msg = fill(t('vHighNat'), { weak, depth }); }
+  else if (lay && s.SK < 1 && s.rc < 0.6) { level = 'high'; msg = fill(t('vHigh'), { weak, depth }); }
+  else if (lay && (s.SK < 1.3 || s.lwcIdx >= 0.6)) { level = 'mid'; msg = s.SK < 1.3 ? fill(t('vMid'), { weak, depth }) : t('vWet'); }
+  else { level = 'low'; msg = t('vLow'); }
+  badge.className = `verdict-badge v-${level}`;
+  badge.textContent = t('vLevel.' + level);
+  text.textContent = msg;
+  chips.innerHTML = snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('');
 }
 function renderEvents() {
   const sim = state.sim, el = $('#events');
   if (!sim) { el.innerHTML = ''; $('#evCount').textContent = ''; return; }
   $('#evCount').textContent = `${sim.events.length}`;
-  if (!sim.events.length) { el.innerHTML = `<p class="help">${t('none')}</p>`; return; }
+  if (!sim.events.length) { el.innerHTML = `<p class="help">${t('noEvents')}</p>`; return; }
   const kc = { slab: '#ff5d5d', wet: '#ffb347', loose: '#9ecbff' };
   el.innerHTML = `<table><thead><tr><th>Date</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}</th></tr></thead><tbody>${
     sim.events.map((e, i) => `<tr data-i="${i}" class="${state.shownEvent === e ? 'sel' : ''}"><td class="mono">${fmtDate(e.t)}</td><td>${e.aspect}</td>
       <td><span class="sw" style="background:${kc[e.kind]}"></span>${t('kinds.' + e.kind)} · ${t('problems.' + e.problem)}</td><td>${e.size}</td>
-      <td>${(e.depth * 100).toFixed(0)} cm</td><td><span class="sw" style="background:${GRAIN[e.weakType]?.color}"></span>${e.weakType}</td><td>${e.flow.runout.toFixed(0)} m</td></tr>`).join('')
+      <td>${(e.depth * 100).toFixed(0)} cm</td><td title="${t(`grains.${e.weakType}.n`)}"><span class="sw" style="background:${GRAIN[e.weakType]?.color}"></span>${t(`grains.${e.weakType}.n`)}</td><td>${e.flow.runout.toFixed(0)} m</td></tr>`).join('')
   }</tbody></table>`;
   el.querySelectorAll('tbody tr').forEach((tr) => {
-    tr.onclick = () => {
-      const e = sim.events[+tr.dataset.i];
-      state.ci = sim.cols.findIndex((c) => c.id === e.aspect);
-      // l'instantané juste avant le départ montre le manteau intact
-      state.idx = Math.max(0, Math.round((e.t - sim.t0) / 3600e3) - 1);
-      $('#timeSlider').value = state.idx;
-      state.skier = null;
-      startAnim(e);
-      render();
-    };
+    tr.tabIndex = 0;
+    tr.onclick = () => selectEvent(+tr.dataset.i);
+    tr.onkeydown = (k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); selectEvent(+tr.dataset.i); } };
+  });
+}
+// Va à l'instant juste avant un départ (manteau encore intact) et lance l'animation.
+function selectEvent(i) {
+  const sim = state.sim, e = sim.events[i];
+  state.ci = sim.cols.findIndex((c) => c.id === e.aspect);
+  state.idx = Math.max(0, Math.round((e.t - sim.t0) / 3600e3) - 1);
+  $('#timeSlider').value = state.idx;
+  state.skier = null;
+  startAnim(e);
+  render();
+}
+
+// ---------- accueil ----------
+const WELCOME_KEY = 'ava.welcome.v1';
+function showWelcome(show) {
+  $('#welcome').classList.toggle('hidden', !show);
+  if (!show) localStorage.setItem(WELCOME_KEY, 'seen');
+}
+// Exemple guidé : scénario « givre enfoui », puis lecture du premier départ sur couche persistante.
+function runExample() {
+  showWelcome(false);
+  state.src = 'scenario';
+  document.querySelectorAll('#srcTabs button').forEach((x) => x.classList.toggle('on', x.dataset.src === 'scenario'));
+  document.querySelectorAll('.src').forEach((x) => x.classList.toggle('hidden', x.dataset.src !== 'scenario'));
+  buildPresetSelect(); $('#preset').value = 'buriedHoar'; loadPreset('buriedHoar');
+  run(() => {
+    const evs = state.sim.events;
+    if (!evs.length) return;
+    const i = Math.max(0, evs.findIndex((e) => e.problem === 'persistent'));
+    selectEvent(i);
+    $('#cvSlope').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 }
 
@@ -294,13 +366,13 @@ function renderSlope(animating) {
   if (state.skier) {
     html += state.skier.triggered ? `<span class="alert">${t('skierYes')}</span>` : `<span class="okmsg">${t('skierNo')}</span>`;
     const e = state.skier.event;
-    if (e) html += `<span>SK <b>${fmt(e.SK)}</b></span><span>rc <b>${fmt(e.rc)} m</b></span><span>${t('weak')} <b>${e.weakType}</b></span><span>${t('depth')} <b>${(e.depth * 100).toFixed(0)} cm</b></span>`;
+    if (e) html += `<span>SK <b>${fmt(e.SK)}</b></span><span>rc <b>${fmt(e.rc)} m</b></span><span>${t('weak')} <b>${t(`grains.${e.weakType}.n`)}</b></span><span>${t('depth')} <b>${(e.depth * 100).toFixed(0)} cm</b></span>`;
   }
   if (ev && ev.flow) {
     const f = ev.flow;
     html += `<span class="alert">${t('kinds.' + ev.kind)} (${ev.trigger === 'skier' ? t('evSkier') : t('evNatural')})</span>
       <span>${t('size')} <b>${ev.size}</b></span><span>${t('depth')} <b>${(ev.depth * 100).toFixed(0)} cm</b></span>
-      <span>${t('weak')} <b>${ev.weakType}</b></span><span>${t('vmax')} <b>${f.vmax.toFixed(0)} m/s</b></span>
+      <span>${t('weak')} <b>${t(`grains.${ev.weakType}.n`)}</b></span><span>${t('vmax')} <b>${f.vmax.toFixed(0)} m/s</b></span>
       <span>${t('runout')} <b>${f.runout.toFixed(0)} m</b></span><span>${t('alpha')} <b>${f.alpha.toFixed(1)}°</b></span>
       <span>${t('pressure')} <b>${f.pressure.toFixed(0)} kPa</b></span><span>μ <b>${f.mu.toFixed(2)}</b></span>`;
   } else if (!state.skier) html += `<span class="help">${t('noEvent')}</span>`;
@@ -382,7 +454,10 @@ ${temps}
 
 // ---------- câblage ----------
 function bind() {
-  $('#runBtn').onclick = run;
+  $('#runBtn').onclick = () => run();
+  $('#helpBtn').onclick = () => { showWelcome(true); $('#welcome').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('#welcomeClose').onclick = () => showWelcome(false);
+  $('#exampleBtn').onclick = runExample;
   document.querySelectorAll('.lang button').forEach((b) => {
     b.onclick = () => { setLang(b.dataset.lang); refreshLang(); };
   });
@@ -484,6 +559,7 @@ function init() {
   bind();
   refreshLang();
   initMap();
+  showWelcome(localStorage.getItem(WELCOME_KEY) !== 'seen');
   run();
 }
 init();

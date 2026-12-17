@@ -30,6 +30,7 @@
           <label class="filebtn"><span data-i18n="importSession"></span><input type="file" id="sessionFile" accept=".json"></label>
         </div>
       </details>
+      <button id="helpBtn" class="ghost" data-i18n="help"></button>
       <a class="link" href="docs/PARAMETRES.md" target="_blank" data-i18n="docs"></a>
       <div class="lang">
         <button data-lang="fr">FR</button><button data-lang="en">EN</button>
@@ -61,7 +62,7 @@
           <label><span data-i18n="preset"></span><select id="preset"></select></label>
           <div class="row2">
             <label><span data-i18n="start"></span><input type="date" id="scStart"></label>
-            <label><span data-i18n="seed"></span><input type="number" id="scSeed" value="42"></label>
+            <label><span class="lab"><span data-i18n="seed"></span><span data-hint="hSeed" data-hint-pos="down right"></span></span><input type="number" id="scSeed" value="42"></label>
           </div>
           <div id="segments" class="segments"></div>
           <button id="addSeg" class="ghost" data-i18n="addSeg"></button>
@@ -82,19 +83,45 @@
           <p id="apiInfo" class="help"></p>
         </div>
       </details>
-      <details><summary data-i18n="secModel"></summary><div id="pModel" class="params"></div></details>
-      <details open><summary data-i18n="secStab"></summary><div id="pStab" class="params"></div></details>
-      <details><summary data-i18n="secFlow"></summary><div id="pFlow" class="params"></div></details>
+      <details><summary><span data-i18n="secModel"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pModel" class="params"></div></details>
+      <details><summary><span data-i18n="secStab"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pStab" class="params"></div></details>
+      <details><summary><span data-i18n="secFlow"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pFlow" class="params"></div></details>
     </aside>
 
     <main class="main">
+      <section class="panel welcome span2 hidden" id="welcome" aria-labelledby="welcomeTitle">
+        <div class="welcome-text">
+          <h2 id="welcomeTitle" data-i18n="welcomeTitle"></h2>
+          <p class="lead" data-i18n="welcomeLead"></p>
+          <ol class="steps">
+            <li><span class="n">1</span><span data-i18n="welcomeS1"></span></li>
+            <li><span class="n">2</span><span data-i18n="welcomeS2"></span></li>
+            <li><span class="n">3</span><span data-i18n="welcomeS3"></span></li>
+          </ol>
+          <p class="disclaimer" data-i18n="disclaimer"></p>
+        </div>
+        <div class="welcome-actions">
+          <button id="exampleBtn" class="primary" data-i18n="welcomeExample"></button>
+          <button id="welcomeClose" class="ghost" data-i18n="welcomeClose"></button>
+        </div>
+      </section>
+
+      <section class="panel verdict span2" id="verdictPanel" aria-live="polite">
+        <div class="verdict-badge" id="verdictBadge"></div>
+        <div class="verdict-body">
+          <div class="verdict-head"><span id="verdictWhere"></span><span data-hint="hintVerdict" data-hint-pos="down"></span></div>
+          <p id="verdictText"></p>
+          <div id="verdictChips"></div>
+        </div>
+      </section>
+
       <section class="panel span2" id="meteoPanel">
-        <h2><span data-i18n="panelMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
+        <h2><span data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
         <canvas id="cvMeteo" height="170"></canvas>
       </section>
 
       <section class="panel stratPanel">
-        <h2><span data-i18n="panelStrat"></span>
+        <h2><span data-i18n="panelStrat"></span><span data-hint="hintStrat"></span>
           <span class="tools">
             <label><span data-i18n="colorBy"></span>
               <select id="colorBy">
@@ -110,19 +137,19 @@
       </section>
 
       <section class="panel profilePanel">
-        <h2><span data-i18n="panelProfile"></span><span class="sub" id="profileTime"></span></h2>
+        <h2><span data-i18n="panelProfile"></span><span data-hint="hintProfile" data-hint-pos="down right"></span><span class="sub" id="profileTime"></span></h2>
         <canvas id="cvProfile" height="300"></canvas>
       </section>
 
       <section class="panel timebar span2">
-        <button id="playBtn" class="ghost">▶</button>
-        <input type="range" id="timeSlider" min="0" max="0" value="0">
+        <button id="playBtn" class="ghost" aria-label="Lecture">▶</button>
+        <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
         <span id="timeLabel" class="mono"></span>
         <span class="help" data-i18n="tip"></span>
       </section>
 
       <section class="panel slopePanel">
-        <h2><span data-i18n="panelSlope"></span>
+        <h2><span data-i18n="panelSlope"></span><span data-hint="hintSlope"></span>
           <span class="tools"><button id="skierBtn" class="ghost" data-i18n="skierTest"></button><button id="replayBtn" class="ghost" data-i18n="replay"></button></span>
         </h2>
         <canvas id="cvSlope" height="250"></canvas>
@@ -130,18 +157,18 @@
       </section>
 
       <section class="panel rosePanel">
-        <h2 data-i18n="panelRose"></h2>
+        <h2><span data-i18n="panelRose"></span><span data-hint="hintRose" data-hint-pos="down right"></span></h2>
         <canvas id="cvRose" height="250"></canvas>
         <div class="legend" id="roseLegend"></div>
       </section>
 
       <section class="panel eventsPanel">
-        <h2><span data-i18n="panelEvents"></span><span class="sub" id="evCount"></span></h2>
+        <h2><span data-i18n="panelEvents"></span><span data-hint="hintEvents"></span><span class="sub" id="evCount"></span></h2>
         <div id="events" class="events"></div>
       </section>
 
       <section class="panel idxPanel">
-        <h2 data-i18n="panelIdx"></h2>
+        <h2><span data-i18n="panelIdx"></span><span data-hint="hintIdx" data-hint-pos="down right"></span></h2>
         <div id="indices" class="indices"></div>
       </section>
     </main>

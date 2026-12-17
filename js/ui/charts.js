@@ -56,13 +56,14 @@ export function legendHTML(mode, t) {
   }
   const grad = (f, a, b, unit) => {
     const stops = Array.from({ length: 6 }, (_, i) => f(i / 5)).join(',');
-    return `<span>${a}</span><span style="flex:0 0 160px;height:10px;border-radius:3px;background:linear-gradient(90deg,${stops})"></span><span>${b} ${unit}</span>`;
+    return `<span>${a}</span><span class="grad" style="background:linear-gradient(90deg,${stops})"></span><span>${b} ${unit}</span>`;
   };
   switch (mode) {
     case 'rho': return grad(seqBlue, 50, 550, 'kg/m³');
     case 'T': return grad(cold, -20, 0, '°C') + '<span><i style="background:#ff9f43"></i>0 °C + eau</span>';
     case 'lwc': return grad((x) => seqBlue(0.15 + x * 0.85), 0, 8, '%');
     case 'SK': return grad(stab, '0', '≥1.5', '');
+    case 'stabWords': return grad(stab, t('fragile'), t('stable'), '');
     case 'rc': return grad(stab, '0', '≥1.0', 'm');
     default: return '';
   }
@@ -82,7 +83,7 @@ function timeAxis(ctx, x0, x1, y, t0, t1) {
 }
 
 // ---------- météo ----------
-export function drawMeteo(cv, sim, ci, idx) {
+export function drawMeteo(cv, sim, ci, idx, labels) {
   const { ctx, w, h } = setup(cv);
   if (!sim || !sim.metLog.length) return;
   const m = sim.metLog, S = sim.snaps[ci], F = sim.snaps[0];
@@ -131,8 +132,13 @@ export function drawMeteo(cv, sim, ci, idx) {
   timeAxis(ctx, L, L + pw, h - B, sim.recs[0].t, sim.recs[nTot - 1].t);
   // légende
   ctx.textAlign = 'left';
-  const leg = [['HS', C.accent], ['TA', '#ff8a65'], ['PSUM', '#9ecbff'], ['VW', '#c792ea']];
-  leg.forEach(([k, c], i) => { ctx.fillStyle = c; ctx.fillRect(L + 6 + i * 62, T + 2, 10, 3); ctx.fillStyle = C.axis; ctx.fillText(k, L + 20 + i * 62, T + 7); });
+  const names = labels || ['HS', 'TA', 'PSUM', 'VW'];
+  const leg = [[names[0], C.accent], [names[1], '#ff8a65'], [names[2], '#9ecbff'], [names[3], '#c792ea']];
+  let lx = L + 6;
+  leg.forEach(([k, c]) => {
+    ctx.fillStyle = c; ctx.fillRect(lx, T + 2, 10, 3); ctx.fillStyle = C.axis; ctx.fillText(k, lx + 14, T + 7);
+    lx += 14 + ctx.measureText(k).width + 16;
+  });
   // événements
   sim.events.forEach((e) => {
     const i = Math.round((e.t - sim.t0) / 3600e3);
@@ -316,7 +322,7 @@ export function drawRose(cv, sim, idx, selCi, metric = 'SK') {
   ctx.font = FONT;
   const fs = sim.snaps[0][idx];
   if (fs) {
-    ctx.fillStyle = selCi === 0 ? '#3d8bfd' : '#223040';
+    ctx.fillStyle = selCi === 0 ? '#2563eb' : '#223040';
     ctx.beginPath(); ctx.arc(cx, cy, r0 - 3, 0, 7); ctx.fill();
     ctx.fillStyle = C.text; ctx.textAlign = 'center';
     ctx.fillText(`${(fs.HS * 100).toFixed(0)} cm`, cx, cy + 4);
