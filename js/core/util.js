@@ -60,11 +60,24 @@ let dateLang = 'fr';
 export const setDateLang = (l) => { dateLang = l; };
 const p2 = (n) => String(n).padStart(2, '0');
 
+// Composantes de date : heure de Paris (heure d'été comprise) en français, UTC sinon.
+// Les calculs restent en UTC ; seul l'affichage change.
+let parisFmt = null;
+function parts(t) {
+  if (dateLang !== 'fr') {
+    const d = new Date(t);
+    return { Y: d.getUTCFullYear(), M: d.getUTCMonth() + 1, D: d.getUTCDate(), h: d.getUTCHours() };
+  }
+  parisFmt ??= new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' });
+  const o = {};
+  for (const p of parisFmt.formatToParts(new Date(t))) o[p.type] = Number(p.value);
+  return { Y: o.year, M: o.month, D: o.day, h: o.hour };
+}
+
 export function fmtDate(t, withTime = true) {
-  const d = new Date(t);
-  const D = p2(d.getUTCDate()), M = p2(d.getUTCMonth() + 1), Y = d.getUTCFullYear();
-  const s = dateLang === 'fr' ? `${D}/${M}/${String(Y).slice(2)}` : `${Y}-${M}-${D}`;
-  return withTime ? `${s} ${p2(d.getUTCHours())}:00` : s;
+  const { Y, M, D, h } = parts(t);
+  const s = dateLang === 'fr' ? `${p2(D)}/${p2(M)}/${String(Y).slice(2)}` : `${Y}-${p2(M)}-${p2(D)}`;
+  return withTime ? `${s} ${p2(h)}:00` : s;
 }
 
 // Date seule (sans heure) d'une chaîne ISO « aaaa-mm-jj » pour les champs de saisie.
@@ -106,9 +119,16 @@ export function parseStamp(str) {
 
 // Étiquette courte pour les axes : jour et mois (fr : jj/mm ; en : mm-jj).
 export function fmtDay(t) {
+  const { M, D } = parts(t);
+  return dateLang === 'fr' ? `${p2(D)}/${p2(M)}` : `${p2(M)}-${p2(D)}`;
+}
+
+// Décalage (ms) entre l'heure affichée et l'UTC à l'instant t : sert à placer les graduations à minuit local.
+export function displayOffset(t) {
+  if (dateLang !== 'fr') return 0;
+  const { Y, M, D, h } = parts(t);
   const d = new Date(t);
-  const D = p2(d.getUTCDate()), M = p2(d.getUTCMonth() + 1);
-  return dateLang === 'fr' ? `${D}/${M}` : `${M}-${D}`;
+  return Date.UTC(Y, M - 1, D, h, d.getUTCMinutes()) - Math.floor(t / 60000) * 60000;
 }
 
 export function angDiff(a, b) {

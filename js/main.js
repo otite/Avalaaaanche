@@ -221,8 +221,8 @@ function render() {
     + `<span class="tip" tabindex="0"><i class="mk mk-crit"></i>${t('legCritical')}<span class="tipbox" role="tooltip"><b>${t('legCritical')}</b>${t('legCriticalD')}</span></span>`;
   $('#stratLegend').innerHTML = legendHTML(state.colorBy, t) + `<span class="legsep"></span>` + marks;
   const snap = sim?.snaps[ci][idx];
-  $('#profileTime').textContent = snap ? fmtDate(snap.t) + ' UTC' : '';
-  $('#timeLabel').textContent = snap ? `${fmtDate(snap.t)} UTC` : '—';
+  $('#profileTime').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '';
+  $('#timeLabel').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '—';
   const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
   drawProfile($('#cvProfile'), snap, snap?.t, crit);
   roseGeo = drawRose($('#cvRose'), sim, idx, ci);
@@ -495,7 +495,7 @@ function bind() {
       const txt = await f.text();
       state.fileForcing = /\[HEADER\]/i.test(txt) ? parseSMET(txt) : parseCSV(txt);
       const r = state.fileForcing.records;
-      $('#fileInfo').textContent = `${f.name} · ${r.length} h · ${fmtDate(r[0].t)} → ${fmtDate(r[r.length - 1].t)} UTC`;
+      $('#fileInfo').textContent = `${f.name} · ${r.length} h · ${fmtDate(r[0].t)} → ${fmtDate(r[r.length - 1].t)}${t('tzSuffix')}`;
       if (state.fileForcing.meta.altitude != null) $('#fileAlt').value = state.fileForcing.meta.altitude;
     } catch (err) { $('#fileInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };

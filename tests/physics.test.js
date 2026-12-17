@@ -131,7 +131,13 @@ test('Dates : saisie jj/mm/aa, affichage selon la langue, horodatages français'
   assert(u.parseDay('2026-01-05') === '2026-01-05', 'ISO');
   assert(u.parseDay('31/02/26') === null, 'date impossible refusée');
   u.setDateLang('fr');
-  assert(u.fmtDate(Date.UTC(2026, 0, 14, 7)) === '14/01/26 07:00', 'affichage fr : ' + u.fmtDate(Date.UTC(2026, 0, 14, 7)));
+  // affichage en heure de Paris : UTC+1 en hiver, UTC+2 en été
+  assert(u.fmtDate(Date.UTC(2026, 0, 14, 7)) === '14/01/26 08:00', 'hiver : ' + u.fmtDate(Date.UTC(2026, 0, 14, 7)));
+  assert(u.fmtDate(Date.UTC(2026, 6, 14, 7)) === '14/07/26 09:00', 'été : ' + u.fmtDate(Date.UTC(2026, 6, 14, 7)));
+  assert(u.fmtDate(Date.UTC(2026, 0, 14, 23)) === '15/01/26 00:00', 'passage de minuit');
+  u.setDateLang('en');
+  assert(u.fmtDate(Date.UTC(2026, 0, 14, 7)) === '2026-01-14 07:00', 'anglais en UTC');
+  u.setDateLang('fr');
   assert(u.fmtDayISO('2026-01-05') === '05/01/26', 'champ fr');
   assert(u.parseStamp('14/01/2026 07:00') === Date.UTC(2026, 0, 14, 7), 'horodatage fr');
   const f = parseCSV('date;TA\n14/01/2026 07:00;-5\n14/01/2026 08:00;-6\n');
