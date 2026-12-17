@@ -124,6 +124,20 @@ test('Stabilité : SK38 plus faible que Sn38', () => {
   assert(st.layers[0].rc > 0 && st.layers[0].rc < 5, 'rc plausible : ' + st.layers[0].rc);
 });
 
+test('Dates : saisie jj/mm/aa, affichage selon la langue, horodatages français', async () => {
+  const u = await import('../js/core/util.js');
+  assert(u.parseDay('05/01/26') === '2026-01-05', 'jj/mm/aa');
+  assert(u.parseDay('5/1/2026') === '2026-01-05', 'j/m/aaaa');
+  assert(u.parseDay('2026-01-05') === '2026-01-05', 'ISO');
+  assert(u.parseDay('31/02/26') === null, 'date impossible refusée');
+  u.setDateLang('fr');
+  assert(u.fmtDate(Date.UTC(2026, 0, 14, 7)) === '14/01/26 07:00', 'affichage fr : ' + u.fmtDate(Date.UTC(2026, 0, 14, 7)));
+  assert(u.fmtDayISO('2026-01-05') === '05/01/26', 'champ fr');
+  assert(u.parseStamp('14/01/2026 07:00') === Date.UTC(2026, 0, 14, 7), 'horodatage fr');
+  const f = parseCSV('date;TA\n14/01/2026 07:00;-5\n14/01/2026 08:00;-6\n');
+  assert(f.records.length === 2 && f.records[0].t === Date.UTC(2026, 0, 14, 7), 'CSV au format français');
+});
+
 test('Le module de graphiques se charge (pas d’erreur de syntaxe)', async () => {
   const m = await import('../js/ui/charts.js');
   assert(typeof m.drawStrat === 'function', 'drawStrat exporté');

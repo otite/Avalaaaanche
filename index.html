@@ -61,7 +61,7 @@
         <div class="src" data-src="scenario">
           <label><span data-i18n="preset"></span><select id="preset"></select></label>
           <div class="row2">
-            <label><span data-i18n="start"></span><input type="date" id="scStart"></label>
+            <label><span data-i18n="start"></span><input type="text" id="scStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
             <label><span class="lab"><span data-i18n="seed"></span><span data-hint="hSeed" data-hint-pos="down right"></span></span><input type="number" id="scSeed" value="42"></label>
           </div>
           <div id="segments" class="segments"></div>
@@ -76,8 +76,8 @@
         <div class="src hidden" data-src="api">
           <p class="help" data-i18n="apiHelp"></p>
           <div class="row2">
-            <label><span data-i18n="start"></span><input type="date" id="apiStart"></label>
-            <label><span data-i18n="end"></span><input type="date" id="apiEnd"></label>
+            <label><span data-i18n="start"></span><input type="text" id="apiStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
+            <label><span data-i18n="end"></span><input type="text" id="apiEnd" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
           </div>
           <button id="apiFetch" class="ghost" data-i18n="fetch"></button>
           <p id="apiInfo" class="help"></p>
@@ -144,7 +144,7 @@
       <section class="panel timebar span2">
         <button id="playBtn" class="ghost" aria-label="Lecture">▶</button>
         <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
-        <span id="timeLabel" class="mono"></span>
+        <span id="timeLabel" class="mono"></span><span data-hint="utcNote" data-hint-pos="up"></span>
         <span class="help" data-i18n="tip"></span>
       </section>
 

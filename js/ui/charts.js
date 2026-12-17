@@ -65,6 +65,7 @@ export function legendHTML(mode, t) {
     case 'SK': return grad(stab, '0', '≥1.5', '');
     case 'stabWords': return grad(stab, t('fragile'), t('stable'), '');
     case 'rc': return grad(stab, '0', '≥1.0', 'm');
+    case 'born': return `<span>${t('bornLegend')}</span>`;
     default: return '';
   }
 }

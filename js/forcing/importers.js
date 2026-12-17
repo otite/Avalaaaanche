@@ -1,5 +1,5 @@
 // Import de forçages : CSV générique, SMET (MeteoIO / SNOWPACK), Open-Meteo.
-import { HOUR } from '../core/util.js';
+import { HOUR, parseStamp } from '../core/util.js';
 
 const ALIASES = {
   t: ['timestamp', 'time', 'date', 'datetime', 'date_time'],
@@ -87,9 +87,8 @@ export function parseCSV(text) {
   const recs = [];
   for (let i = 1; i < lines.length; i++) {
     const c = lines[i].split(sep);
-    let ts = c[idx.t].trim();
-    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(ts)) ts = ts.replace(' ', 'T') + 'Z';
-    const t = Date.parse(ts);
+    // ISO (aaaa-mm-jj hh:mm) ou français (jj/mm/aaaa hh:mm), interprétés en UTC
+    const t = parseStamp(c[idx.t]);
     if (Number.isNaN(t)) continue;
     const r = { t };
     for (const k of Object.keys(ALIASES)) if (k !== 't' && idx[k] != null) {

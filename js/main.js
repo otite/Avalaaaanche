@@ -1,5 +1,5 @@
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
-import { fmtDate, clamp } from './core/util.js';
+import { fmtDate, fmtDayISO, parseDay, clamp } from './core/util.js';
 import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET } from './forcing/importers.js';
@@ -62,6 +62,23 @@ function buildParams() {
   apply();
 }
 
+// ---------- champs de date (jj/mm/aa en français, aaaa-mm-jj en anglais) ----------
+// La valeur de référence est stockée en ISO dans data-iso ; l'affichage suit la langue.
+function setDay(el, iso) {
+  el.dataset.iso = iso || '';
+  el.value = fmtDayISO(iso);
+  el.removeAttribute('aria-invalid'); el.classList.remove('invalid'); el.title = '';
+}
+const getDay = (el) => el.dataset.iso || null;
+function bindDayField(el) {
+  el.addEventListener('change', () => {
+    const iso = parseDay(el.value);
+    if (iso) setDay(el, iso);
+    else { el.dataset.iso = ''; el.setAttribute('aria-invalid', 'true'); el.classList.add('invalid'); el.title = t('dateErr'); }
+  });
+}
+const refreshDayFields = () => ['#scStart', '#apiStart', '#apiEnd'].forEach((id) => { const el = $(id); if (el.dataset.iso) setDay(el, el.dataset.iso); });
+
 // ---------- carte du site ----------
 let picker = null;
 function siteChanged() {
@@ -92,7 +109,7 @@ function loadPreset(name) {
     const ps = presetSegments(name);
     state.start = ps.start; state.segments = ps.segments;
   }
-  $('#scStart').value = state.start;
+  setDay($('#scStart'), state.start);
   renderSegments();
 }
 function renderSegments() {
@@ -145,7 +162,7 @@ function buildPresetSelect() {
 // ---------- forçage ----------
 function currentForcing() {
   if (state.src === 'scenario') {
-    state.start = $('#scStart').value || state.start;
+    state.start = getDay($('#scStart')) || state.start;
     state.seed = parseInt($('#scSeed').value, 10) || 42;
     const f = generateScenario(state.start, state.segments, state.seed, state.p);
     f.meta.altitude = state.p.altitude;
@@ -205,7 +222,7 @@ function render() {
   $('#stratLegend').innerHTML = legendHTML(state.colorBy, t) + `<span class="legsep"></span>` + marks;
   const snap = sim?.snaps[ci][idx];
   $('#profileTime').textContent = snap ? fmtDate(snap.t) + ' UTC' : '';
-  $('#timeLabel').textContent = snap ? fmtDate(snap.t) : '—';
+  $('#timeLabel').textContent = snap ? `${fmtDate(snap.t)} UTC` : '—';
   const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
   drawProfile($('#cvProfile'), snap, snap?.t, crit);
   roseGeo = drawRose($('#cvRose'), sim, idx, ci);
@@ -291,7 +308,7 @@ function renderEvents() {
   $('#evCount').textContent = `${sim.events.length}`;
   if (!sim.events.length) { el.innerHTML = `<p class="help">${t('noEvents')}</p>`; return; }
   const kc = { slab: '#ff5d5d', wet: '#ffb347', loose: '#9ecbff' };
-  el.innerHTML = `<table><thead><tr><th>Date</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}</th></tr></thead><tbody>${
+  el.innerHTML = `<table><thead><tr><th>${t('dateUTC')}</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}</th></tr></thead><tbody>${
     sim.events.map((e, i) => `<tr data-i="${i}" class="${state.shownEvent === e ? 'sel' : ''}"><td class="mono">${fmtDate(e.t)}</td><td>${e.aspect}</td>
       <td><span class="sw" style="background:${kc[e.kind]}"></span>${t('kinds.' + e.kind)} · ${t('problems.' + e.problem)}</td><td>${e.size}</td>
       <td>${(e.depth * 100).toFixed(0)} cm</td><td title="${t(`grains.${e.weakType}.n`)}"><span class="sw" style="background:${GRAIN[e.weakType]?.color}"></span>${t(`grains.${e.weakType}.n`)}</td><td>${e.flow.runout.toFixed(0)} m</td></tr>`).join('')
@@ -469,7 +486,8 @@ function bind() {
     };
   });
   $('#preset').onchange = (e) => loadPreset(e.target.value);
-  $('#scStart').onchange = (e) => { state.start = e.target.value; };
+  ['#scStart', '#apiStart', '#apiEnd'].forEach((id) => bindDayField($(id)));
+  $('#scStart').addEventListener('change', () => { const d = getDay($('#scStart')); if (d) state.start = d; });
   $('#addSeg').onclick = () => { state.segments.push({ type: 'clear', ...SEGMENT_TYPES.clear }); markCustom(); renderSegments(); };
   $('#forcingFile').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -477,14 +495,16 @@ function bind() {
       const txt = await f.text();
       state.fileForcing = /\[HEADER\]/i.test(txt) ? parseSMET(txt) : parseCSV(txt);
       const r = state.fileForcing.records;
-      $('#fileInfo').textContent = `${f.name} · ${r.length} h · ${fmtDate(r[0].t)} → ${fmtDate(r[r.length - 1].t)}`;
+      $('#fileInfo').textContent = `${f.name} · ${r.length} h · ${fmtDate(r[0].t)} → ${fmtDate(r[r.length - 1].t)} UTC`;
       if (state.fileForcing.meta.altitude != null) $('#fileAlt').value = state.fileForcing.meta.altitude;
     } catch (err) { $('#fileInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };
   $('#apiFetch').onclick = async () => {
     $('#apiInfo').textContent = '…';
     try {
-      const f = await fetchOpenMeteo({ lat: state.p.latitude, lon: state.p.longitude, start: $('#apiStart').value, end: $('#apiEnd').value, altitude: state.p.altitude });
+      const start = getDay($('#apiStart')), end = getDay($('#apiEnd'));
+      if (!start || !end || start > end) { $('#apiInfo').textContent = t('dateRangeErr'); return; }
+      const f = await fetchOpenMeteo({ lat: state.p.latitude, lon: state.p.longitude, start, end, altitude: state.p.altitude });
       state.apiForcing = f;
       $('#apiInfo').textContent = `${f.records.length} h · ${f.meta.source} · ${f.meta.altitude} m`;
     } catch (err) { $('#apiInfo').textContent = `${t('loadErr')} : ${err.message}`; }
@@ -525,7 +545,7 @@ function bind() {
       const s = JSON.parse(await f.text());
       Object.assign(state.p, s.params || {});
       state.segments = s.segments || state.segments; state.start = s.start || state.start; state.seed = s.seed ?? 42; state.preset = s.preset || 'custom';
-      $('#scSeed').value = state.seed; $('#preset').value = state.preset; $('#scStart').value = state.start;
+      $('#scSeed').value = state.seed; $('#preset').value = state.preset; setDay($('#scStart'), state.start);
       buildParams(); renderSegments(); picker?.setView(state.p.latitude, state.p.longitude); status('Session OK');
     } catch (err) { status(`${t('loadErr')} : ${err.message}`, true); }
   };
@@ -540,6 +560,7 @@ function bind() {
   });
 }
 function refreshLang() {
+  refreshDayFields();
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === getLang()));
   apply(); buildPresetSelect(); buildParams(); renderSegments();
   $('#runBtn').textContent = t('run');
@@ -550,8 +571,8 @@ function refreshLang() {
 function init() {
   const today = new Date();
   const iso = (d) => d.toISOString().slice(0, 10);
-  $('#apiEnd').value = iso(new Date(today.getTime() - 7 * 86400e3));
-  $('#apiStart').value = iso(new Date(today.getTime() - 67 * 86400e3));
+  setDay($('#apiEnd'), iso(new Date(today.getTime() - 7 * 86400e3)));
+  setDay($('#apiStart'), iso(new Date(today.getTime() - 67 * 86400e3)));
   setLang(getLang());
   buildPresetSelect();
   loadPreset(state.preset);

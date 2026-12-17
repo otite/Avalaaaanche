@@ -67,6 +67,43 @@ export function fmtDate(t, withTime = true) {
   return withTime ? `${s} ${p2(d.getUTCHours())}:00` : s;
 }
 
+// Date seule (sans heure) d'une chaîne ISO « aaaa-mm-jj » pour les champs de saisie.
+export function fmtDayISO(iso) {
+  if (!iso) return '';
+  const [Y, M, D] = iso.split('-');
+  return dateLang === 'fr' ? `${D}/${M}/${Y.slice(2)}` : iso;
+}
+
+// Analyse une date saisie : jj/mm/aa, jj/mm/aaaa (séparateurs / . -) ou aaaa-mm-jj.
+// Renvoie « aaaa-mm-jj » ou null si la date est invalide. Année sur 2 chiffres → 20aa.
+export function parseDay(str) {
+  const s = String(str || '').trim();
+  let Y, M, D, m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) [, Y, M, D] = m.map(Number);
+  else if ((m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})$/))) {
+    [, D, M, Y] = m.map(Number);
+    if (Y < 100) Y += 2000;
+  } else return null;
+  const d = new Date(Date.UTC(Y, M - 1, D));
+  if (d.getUTCFullYear() !== Y || d.getUTCMonth() !== M - 1 || d.getUTCDate() !== D) return null;
+  return `${Y}-${p2(M)}-${p2(D)}`;
+}
+
+// Analyse un horodatage de fichier : ISO (aaaa-mm-jj[ T]hh:mm[:ss]) ou français (jj/mm/aa[aa] hh:mm[:ss]), en UTC.
+export function parseStamp(str) {
+  const s = String(str || '').trim();
+  let m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (m) {
+    let [, D, M, Y, h = 0, mi = 0, se = 0] = m.map((x) => (x === undefined ? undefined : Number(x)));
+    if (Y < 100) Y += 2000;
+    return Date.UTC(Y, M - 1, D, h || 0, mi || 0, se || 0);
+  }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/);
+  if (m) return Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4] || '00'}:${m[5] || '00'}:${m[6] || '00'}${m[7] || 'Z'}`);
+  const t = Date.parse(s);
+  return Number.isNaN(t) ? NaN : t;
+}
+
 // Étiquette courte pour les axes : jour et mois (fr : jj/mm ; en : mm-jj).
 export function fmtDay(t) {
   const d = new Date(t);
