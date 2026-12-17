@@ -47,7 +47,12 @@ export function layerColor(mode, a, o, t0Days = 0) {
 
 export function legendHTML(mode, t) {
   if (mode === 'grain') {
-    return Object.entries(GRAIN).map(([k, v]) => `<span><i style="background:${v.color}"></i>${k}</span>`).join('');
+    // infobulle : nom IACS complet + description (Fierz et al. 2009), au survol ou au focus clavier
+    return Object.entries(GRAIN).map(([k, v]) => {
+      const name = t(`grains.${k}.n`), desc = t(`grains.${k}.d`);
+      return `<span class="tip" tabindex="0" aria-label="${k} : ${name}. ${desc}"><i style="background:${v.color}"></i>${k}`
+        + `<span class="tipbox" role="tooltip"><b>${k} · ${name}</b>${desc}</span></span>`;
+    }).join('');
   }
   const grad = (f, a, b, unit) => {
     const stops = Array.from({ length: 6 }, (_, i) => f(i / 5)).join(',');
