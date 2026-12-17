@@ -2,7 +2,6 @@ import { PHYS } from '../core/constants.js';
 import { makeSoil } from './layer.js';
 import { makeNewSnow } from './newsnow.js';
 import { heatStep } from './heat.js';
-import { percolate } from './water.js';
 import { compact } from './compaction.js';
 import { temperatureGradients, metamorphose, classify, surfaceHoar } from './metamorphism.js';
 import { relayer } from './layering.js';
@@ -32,32 +31,35 @@ export class Column {
   step(met, t, dt, inputs, p) {
     const L = this.layers;
     // 1. Précipitations
-    if (inputs.snow > 0.01) {
+    this.fresh = 0;
+    if (inputs.snow > 0) {
       const top = L[L.length - 1];
       const nl = makeNewSnow(inputs.snow, met.TA, met.VW, t, p);
+      this.fresh = nl.h;
       if (top && top.type === 'PP' && t - top.born < 3 * 3600e3 && !top.sh) {
         top.M += nl.M; top.h += nl.h;
       } else L.push(nl);
     }
     // 2. Énergie (conduction + surface)
-    const m = { ...met, rain: inputs.rain / dt };
+    const m = { ...met, rainMass: inputs.rain, rain: inputs.rain * Math.cos(this.slope * Math.PI / 180) / dt };
     this.diag = heatStep(this, m, inputs.sw, inputs.lw, p, dt);
     this.sublTot += this.diag.subl; this.depoTot += this.diag.depo;
     // 3. Givre de surface
     surfaceHoar(this, this.diag.depo, met, t);
-    // 4. Eau liquide
-    let rainIn = inputs.rain;
-    if (!L.length) { this.runoff += rainIn; rainIn = 0; }
-    else this.runoff += percolate(L, rainIn, dt);
+    // 4. Percolation et regel traités à chaque sous-pas thermique.
+    if (!L.length) this.diag.drainage = inputs.rain;
     // 5. Tassement
-    compact(L, dt, p, windPackFactor(met.VW));
+    const before = this.HS;
+    compact(L, dt, p, windPackFactor(met.VW), this.slope);
+    this.settled = before - this.HS;
     // 6. Métamorphose
     const Tsoil = this.soil[this.soil.length - 1].T;
-    this.G = temperatureGradients(L, this.Ts, Math.min(Tsoil, 0));
+    this.G = temperatureGradients(L, this.Ts, Math.min(Tsoil, 0), this.slope);
     metamorphose(L, this.G, dt);
     // 7. Couches
-    relayer(L, p);
-    this.G = temperatureGradients(L, this.Ts, Math.min(Tsoil, 0));
+    this.diag.drainage += relayer(L, p);
+    this.runoff += this.diag.drainage;
+    this.G = temperatureGradients(L, this.Ts, Math.min(Tsoil, 0), this.slope);
     for (let j = 0; j < L.length; j++) L[j].type = classify(L[j], this.G[j]);
     // pas de neige : la surface suit le sol
     if (!L.length) this.Ts = this.soil[this.soil.length - 1].T;

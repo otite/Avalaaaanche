@@ -34,6 +34,16 @@ export function stabilityProfile(layers, slopeDeg, p) {
   let HS = 0; for (const l of layers) HS += l.h;
   const Pk = Math.min(0.8 * HS, 34.6 / Math.max(rhoTop, 50));
 
+  // Épaisseur normale du dépôt continu, indépendante des subdivisions thermiques.
+  const thickness = new Float64Array(n);
+  for (let j = 0; j < n;) {
+    let end = j + 1, h = layers[j].h;
+    while (end < n && layers[end].id === layers[j].id && layers[end].type === layers[j].type &&
+           layers[end].frozenCrust === layers[j].frozenCrust && Math.abs(hh[end] - hh[end - 1]) < 1.7)
+      h += layers[end++].h;
+    thickness.fill(h, j, end);
+    j = end;
+  }
   let W = 0, Dv = 0; // masse et épaisseur au-dessus de la couche j
   let ageW = 0; // somme masse × âge (h) des couches au-dessus : âge moyen de la plaque = ageW / W
   let cAbove = Infinity; // cohésion de la couche du dessus : l'interface ne peut pas être plus solide (SNOWPACK)
@@ -49,7 +59,8 @@ export function stabilityProfile(layers, slopeDeg, p) {
       const sigN = W * PHYS.g * Math.cos(psi) ** 2, sigN38 = W * PHYS.g * Math.cos(psi38) ** 2;
       const law = strengthLaw(l, { sigN: sigN38, W, D: Dv, HS });
       law.c = Math.min(law.c, cAbove);
-      const tauP = shearStrengthFrom(law, l, sigN), tauP38 = shearStrengthFrom(law, l, sigN38);
+      const scale = p.strengthFactor ?? 1;
+      const tauP = shearStrengthFrom(law, l, sigN) * scale, tauP38 = shearStrengthFrom(law, l, sigN38) * scale;
       const tg = (ps) => W * PHYS.g * Math.sin(ps) * Math.cos(ps);
       res.Sn38 = tauP38 / tg(psi38);
       res.Sn = slopeDeg > 1 ? tauP / tg(psi) : 9;
@@ -71,7 +82,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
       const Ep = youngModulus(rhoSlab) / (1 - POISSON ** 2);
       const Ewl = youngModulus(l.rhoDry);
       const Gwl = Ewl / (2 * (1 + POISSON));
-      const Dwl = Math.max(l.h * Math.cos(psi), 0.005);
+      const Dwl = Math.max(thickness[j] * Math.cos(psi), 0.005);
       const Lam = Math.sqrt((Ep * Dn * Dwl) / Gwl);
       const tgS = tg(psi);
       const sN = Math.max(W * PHYS.g * Math.cos(psi) ** 2, 1);
@@ -124,13 +135,17 @@ function emptySummary() {
 // (Les départs naturels restent évalués couche par couche avec Sn, voir release.js.)
 function summarize(layers, out, p) {
   const s = emptySummary();
+  s.candidates = [];
   let best = -1, bestSK = Infinity;
   const isCand = (r) => r.rta >= 0.75 || r.lemons >= 4 || r.recentSlab;
   for (let j = 0; j < layers.length; j++) {
     const r = out[j];
     if (r.depth < p.minSlabThickness || r.SK >= 9 || !isCand(r)) continue;
+    s.candidates.push(j);
     if (r.SK < bestSK) { bestSK = r.SK; best = j; }
   }
+  s.candidates.sort((a, b) => out[a].SK - out[b].SK || out[a].rc - out[b].rc);
+  s.interfaces = s.candidates.slice(0, 3).map(j => ({ j, id: layers[j].id, mass: out[j].rhoSlab * out[j].depth }));
   out.forEach((r, j) => {
     s.Sn38 = Math.min(s.Sn38, r.Sn38);
     if (r.Sn < s.Sn) { s.Sn = r.Sn; s.snWeak = j; } // couche la plus proche de céder naturellement

@@ -308,3 +308,12 @@ td.cmp-agree { color: var(--ok); } td.cmp-more { color: var(--warn); } td.cmp-le
   .welcome .steps { grid-template-columns: 1fr; }
   .progress:not(.bra-progress) { display: none; }
 }
+.analysis .card { overflow-x: auto; }
+.analysis table { width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.analysis td, .analysis th { text-align: right; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.analysis th { color: var(--muted); font-weight: 500; }
+.analysis :is(td,th):first-child { text-align: left; padding-left: 0; }
+.analysis button { margin: 12px 0; }
+.analysis .help { overflow-wrap: anywhere; line-height: 1.5; }
+#demInfo, #stationResult { overflow-wrap: anywhere; }
+#siteDetails a { color: var(--accent); }

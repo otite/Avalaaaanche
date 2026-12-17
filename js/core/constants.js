@@ -36,6 +36,8 @@ export const DEFAULT_PARAMS = {
   surroundAlbedo: 0.6,     // albédo du terrain environnant (réflexion vers la pente)
 
   // --- Précipitations / neige fraîche ---
+  phaseLaw: 'air', // air, wetBulb, humidity (expérimental)
+  densityFactor: 1, settlingFactor: 1, strengthFactor: 1,
   rainSnowThreshold: 0.8,  // °C, milieu de la zone mixte (calé au Grand-Bornand ; SNOWPACK : 1.2 °C)
   rainSnowWidth: 2.0,      // °C, largeur de la zone mixte : neige sous −0.2 °C, pluie au-dessus de 1.8 °C
   wetSnowBonus: 100,       // kg m-3, supplément de densité de la neige humide (rampe −2 → +1 °C)

@@ -40,7 +40,7 @@ function makeEvent(col, j, kind, trigger, stab, t, p) {
 }
 
 // Évalue les critères de départ naturel pour une colonne. Renvoie un événement ou null.
-export function checkNaturalRelease(col, stab, t, p, newSnow24) {
+export function checkNaturalRelease(col, stab, t, p, newSnow24, load24 = newSnow24 * 100) {
   if (!p.naturalRelease || col.slope < 28) return null;
   if (t - col.lastRelease < p.releaseCooldownH * 3600e3) return null;
   const L = col.layers;
@@ -50,7 +50,7 @@ export function checkNaturalRelease(col, stab, t, p, newSnow24) {
   //    et propagation possible (rc court, Gaume et al. 2017).
   //    Pendant un chargement rapide (chute de neige, dépôt éolien), la neige n'a pas le temps de se
   //    renforcer : le seuil de Sn est relevé jusqu'à +30 % (approximation de l'effet de vitesse de chargement).
-  const snThr = p.sn38Threshold * (1 + 0.3 * Math.min(1, newSnow24 / 0.3));
+  const snThr = p.sn38Threshold * (1 + 0.3 * Math.min(1, load24 / 30));
   let best = -1, bestSn = Infinity;
   for (let j = 0; j < L.length - 1; j++) {
     const r = stab.layers[j];
@@ -96,9 +96,19 @@ export function checkNaturalRelease(col, stab, t, p, newSnow24) {
 export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
   const s = snap.sum;
   if (s.weak < 0 || slope < 1) return { triggered: false, reason: 'noWeak' };
-  const wl = lay[s.weak];
+  let primary;
+  for (const j of s.candidates ?? [s.weak]) {
+    const result = evaluateSkier(snap, lay, slope, aspectId, p, j);
+    primary ??= result;
+    if (result.triggered) return result;
+  }
+  return primary ?? { triggered: false, reason: 'criteria' };
+}
+
+function evaluateSkier(snap, lay, slope, aspectId, p, j) {
+  const wl = lay[j];
   let D = 0, W = 0;
-  for (let k = s.weak + 1; k < lay.length; k++) { D += lay[k].h; W += lay[k].h * lay[k].rho; }
+  for (let k = j + 1; k < lay.length; k++) { D += lay[k].h; W += lay[k].h * lay[k].rho + (lay[k].water ?? 0); }
   const rhoSlab = D > 0 ? W / D : 0;
   const Dn = D * Math.cos((slope * Math.PI) / 180);
   const triggered = slope >= 28 && wl.SK < p.sk38Threshold && wl.rc < p.rcThreshold * 1.6 && D <= 1.5
@@ -107,7 +117,7 @@ export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
   const event = {
     t: snap.t, aspect: aspectId, slope, kind: 'slab', trigger: 'skier',
     problem: PERSISTENT.has(GRAIN_BY_CODE[wl.type]) ? 'persistent' : 'new',
-    depth: Dn, slabRho: rhoSlab, weakType: GRAIN_BY_CODE[wl.type], weakIndex: s.weak,
+    depth: Dn, slabRho: rhoSlab, weakType: GRAIN_BY_CODE[wl.type], weakIndex: j,
     SK: wl.SK, rc: wl.rc, Sn: wl.Sn, massT, size: avalancheSize(massT),
   };
   return { triggered, event };

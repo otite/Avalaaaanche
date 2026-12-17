@@ -1,5 +1,6 @@
 import { PHYS } from '../core/constants.js';
 import { solveTridiag } from '../core/util.js';
+import { percolate, refreeze } from './water.js';
 import { surfaceBalance } from './energybalance.js';
 import { snowAlbedo, extinction } from './radiation.js';
 
@@ -60,7 +61,7 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
   }
 
   const dts = dt / nSub;
-  const diag = { Ts: 0, swNet: swIn * (1 - albedo), albedo, lwIn, lwOut: 0, H: 0, LE: 0, Qr: 0, melt: 0, subl: 0, depo: 0, G: 0 };
+  const diag = { drainage: 0, Ts: 0, swNet: swIn * (1 - albedo), albedo, lwIn, lwOut: 0, H: 0, LE: 0, Qr: 0, melt: 0, subl: 0, depo: 0, G: 0 };
   const top = n - 1;
 
   for (let s = 0; s < nSub; s++) {
@@ -123,12 +124,13 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
         l.T = l.M > 0 ? (E - dm * PHYS.Lf) / Math.max(l.heatCap, 1) : 0;
         if (l.M > 0) l.T = Math.min(l.T, 0);
       } else if (l.T < 0 && l.W > 0) {
-        const E = l.heatCap * -l.T;
-        const dm = Math.min(l.W, E / PHYS.Lf);
-        l.W -= dm; l.M += dm;
-        l.T = l.W > 0 ? 0 : Math.min(0, l.T + (dm * PHYS.Lf) / Math.max(l.heatCap, 1));
-        if (dm > 0.05) l.frozenCrust = true;
+        refreeze(l, -l.T * l.heatCap);
       }
+    }
+    if (hasSnow) diag.drainage += percolate(L, (met.rainMass ?? 0) / nSub, dts);
+    for (let j = 0; j < L.length; j++) {
+      const l = L[j];
+      k[nS + j] = snowConductivity(l.rho);
       T[nS + j] = l.T;
       C[nS + j] = Math.max(l.heatCap, 50) * cp;
       h[nS + j] = Math.max(l.h, 1e-4) * cp;
@@ -139,7 +141,7 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
         const dm = Math.min(-mflux, tl.M);
         diag.subl += dm;
         const f = tl.M > 0 ? (tl.M - dm) / tl.M : 0;
-        tl.M -= dm; tl.h *= f;
+        tl.M -= dm; tl.h *= f; tl.refrozen *= f;
       }
       // le dépôt (givre) est traité par le module de métamorphose (givre de surface)
     }
@@ -155,6 +157,7 @@ export function heatStep(col, met, swIn, lwIn, p, dt, nSub = 4) {
 function meltMass(l, dm) {
   if (dm <= 0) return;
   const f = l.M > 0 ? (l.M - dm) / l.M : 0;
+  l.refrozen *= f;
   l.M -= dm; l.W += dm;
   // le squelette de glace fond : l'épaisseur diminue, l'eau reste dans la couche
   l.h = Math.max(l.h * f, l.W / PHYS.rhoWater);

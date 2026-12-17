@@ -41,14 +41,14 @@ export function erode(layers, mass) {
   while (rem > 1e-6 && layers.length) {
     const l = layers[layers.length - 1];
     if (l.M <= rem + 1e-9) { rem -= l.M; layers.pop(); }
-    else { const f = (l.M - rem) / l.M; l.M -= rem; l.h *= f; rem = 0; }
+    else { const f = (l.M - rem) / l.M; l.M -= rem; l.h *= f; l.refrozen *= f; rem = 0; }
   }
   return mass - rem;
 }
 
 // Dépôt d'une plaque à vent (grains fragmentés, densité élevée).
 export function deposit(layers, mass, TA, t, rho) {
-  if (mass <= 0.01) return;
+  if (mass <= 0) return;
   const top = layers[layers.length - 1];
   if (top && top.windSlab && t - top.born < 6 * 3600 * 1000) {
     top.M += mass; top.h += mass / rho; return;

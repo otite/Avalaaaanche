@@ -14,6 +14,10 @@ export class Layer {
     this.s = o.s ?? 0.5;
     this.gs = o.gs ?? 0.3;
     this.born = o.born ?? 0;    // date de dépôt (ms)
+    this.id = o.id ?? (o.origin ?? 'snow') + '@' + (o.born ?? 0);
+    this.refrozen = o.refrozen ?? 0;
+    this.cycles = o.cycles ?? 0;
+    this.wasWet = o.wasWet ?? false;
     this.age = o.age ?? 0;      // h
     this.type = o.type ?? 'PP';
     this.wetHist = o.wetHist ?? false; // a été humide

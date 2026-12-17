@@ -60,6 +60,9 @@
         <p class="help" id="mapInfo" data-i18n="mapHelp"></p>
       </div>
       <div id="pSite" class="params"></div>
+      <button id="dem" class="ghost" data-i18n="dem"></button>
+      <p class="help" id="demInfo"></p>
+      <p class="help">Copernicus GLO-90 · <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener">Open-Meteo</a></p>
     </details>
     <details open>
       <summary data-i18n="secForcing"></summary>
@@ -96,6 +99,7 @@
           <p class="mf-title"><span data-i18n="mfTitle"></span><span data-hint="mfHelp" data-hint-pos="down"></span></p>
           <button id="mfSearch" class="ghost" data-i18n="mfSearch" disabled></button>
           <select id="mfStation" class="hidden" aria-label="Station"></select>
+          <label class="check"><input type="checkbox" id="multi"><span data-i18n="network"></span></label>
           <p id="mfInfo" class="help"></p>
         </div>
       </div>
@@ -158,6 +162,7 @@
       <button role="tab" data-view="snow" aria-selected="true" data-i18n="viewSnow"></button>
       <button role="tab" data-view="slope" aria-selected="false" data-i18n="viewSlope"></button>
       <button role="tab" data-view="bra" aria-selected="false" data-i18n="viewBra"></button>
+      <button role="tab" data-view="analysis" aria-selected="false" data-i18n="analysis"></button>
       <button role="tab" data-view="details" aria-selected="false" data-i18n="viewDetails"></button>
     </nav>
 
@@ -197,6 +202,22 @@
       <section class="card braPanel" id="braPanel">
         <h2><span data-i18n="panelBra"></span><span data-hint="hintBra"></span><span class="sub" id="braSummary"></span></h2>
         <div id="braTable" class="events tall"></div>
+      </section>
+    </div>
+
+    <div class="view view-details analysis hidden" data-view="analysis" role="tabpanel">
+      <section class="card"><h2 data-i18n="loads"></h2><div id="loads"></div></section>
+      <section class="card"><h2 data-i18n="interfaces"></h2><div id="interfaces"></div></section>
+      <section class="card">
+        <h2 data-i18n="sensitivity"></h2><p class="help" data-i18n="sensitivityHelp"></p>
+        <button id="ensembleBtn"></button><div id="ensembleResult" aria-live="polite"></div>
+      </section>
+      <section class="card">
+        <h2 data-i18n="validation"></h2><p class="help" data-i18n="validationHelp"></p>
+        <button id="stationBtn"></button><div id="stationResult" aria-live="polite"></div>
+        <label><span data-i18n="refFile"></span><input id="referenceFile" type="file" accept=".csv,.txt"></label>
+        <p class="help" data-i18n="refHelp"></p>
+        <div id="refResult" aria-live="polite"></div>
       </section>
     </div>
 

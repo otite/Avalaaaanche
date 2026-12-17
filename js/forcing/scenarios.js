@@ -70,7 +70,7 @@ export function generateScenario(start, segments, seed = 42, p = {}) {
     const s = { ...SEGMENT_TYPES[seg.type], ...seg };
     const nh = Math.max(1, Math.round(s.days * 24));
     // précipitation : masse totale et répartition en cloche
-    const rhoN = newSnowDensity(s.TA, s.VW, { newSnowLaw: p.newSnowLaw || 'pahaut', newSnowFixedRho: 100 });
+    const rhoN = newSnowDensity(s.TA, s.VW, { newSnowFixedRho: 100, ...p });
     const totSnow = s.HN ? (s.HN / 100) * rhoN : 0; // kg m-2 = mm
     const totRain = s.RR || 0;
     const shape = [];

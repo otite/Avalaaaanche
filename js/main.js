@@ -1,10 +1,14 @@
+import { simulationCSV } from './analysis/export.js';
+import { mergeNetwork } from './forcing/network.js';
+import { fetchHorizon } from './terrain/horizon.js';
+import { bindAnalysis, renderAnalysis } from './ui/analysis.js';
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
 import { fmtDate, fmtDay, fmtDayISO, parseDay, clamp } from './core/util.js';
 import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
 import { departementsAround, loadDeptsHourly, stationsNear, stationRecords } from './forcing/meteofrance.js';
-import { listMassifs, fetchBulletins, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
+import { listMassifs, fetchBulletins, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, parisNoon, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
 import { braDialogHTML } from './ui/braDialog.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { skierTestSnapshot } from './terrain/release.js';
@@ -29,7 +33,7 @@ const state = {
 const FIELDS = {
   pOM: [['omPrecipCorrection', 'c'], ['omPrecipFactor', 'n', 0.05], ['ridgeWind', 'c'], ['ridgeWindFactor', 'n', 0.05]],
   pSite: [['altitude', 'n', 10], ['slope', 'n', 1], ['latitude', 'n', 0.1], ['longitude', 'n', 0.1], ['skyView', 'n', 0.05], ['z0', 'n', 0.001], ['soilT0', 'n', 0.5]],
-  pModel: [['rainSnowThreshold', 'n', 0.1], ['rainSnowWidth', 'n', 0.1], ['wetSnowBonus', 'n', 10], ['newSnowLaw', 's', ['pahaut', 'fixed']], ['newSnowFixedRho', 'n', 5], ['windTransport', 'c'],
+  pModel: [['phaseLaw', 's', ['air', 'wetBulb', 'humidity']], ['maxLayers', 'n', 10], ['rainSnowThreshold', 'n', 0.1], ['rainSnowWidth', 'n', 0.1], ['wetSnowBonus', 'n', 10], ['newSnowLaw', 's', ['pahaut', 'fixed']], ['newSnowFixedRho', 'n', 5], ['windTransport', 'c'],
     ['windDriftLength', 'n', 5], ['ridgeHeight', 'n', 50], ['windSlabRho', 'n', 10], ['swExtinction', 'c'], ['stabilityCorrection', 'c']],
   pStab: [['naturalRelease', 'c'], ['newSnowRule', 'c'], ['wetSurfaceRule', 'c'], ['releaseRemovesSnow', 'c'], ['sn38Threshold', 'n', 0.05], ['sk38Threshold', 'n', 0.05], ['rcThreshold', 'n', 0.05], ['lwcIndexThreshold', 'n', 0.1],
     ['naturalMinSlab', 'n', 0.05], ['minSlabRho', 'n', 10], ['skierLoad', 'n', 100]],
@@ -60,7 +64,9 @@ function buildParams() {
         lab.querySelector('input').onchange = (e) => {
           const v = parseFloat(e.target.value);
           if (!Number.isFinite(v)) return;
-          state.p[key] = v;
+          state.p[key] = key === 'maxLayers' ? clamp(Math.round(v), 10, 250) : v;
+          if (key === 'maxLayers') e.target.value = state.p[key];
+          if (key === 'altitude') siteChanged();
           if (key === 'latitude' || key === 'longitude') { picker?.setView(state.p.latitude, state.p.longitude); siteChanged(); }
         };
       }
@@ -119,6 +125,9 @@ const refreshDayFields = () => ['#scStart', '#apiStart', '#apiEnd'].forEach((id)
 // ---------- carte du site ----------
 let picker = null;
 function siteChanged() {
+  delete state.p.horizon;
+  $('#demInfo').textContent = '';
+  $('#dem').dataset.i18n = 'dem'; $('#dem').textContent = t('dem');
   // les données Open-Meteo déjà téléchargées concernent l'ancien site
   if (state.apiForcing) { state.apiForcing = state.apiBase = null; $('#apiInfo').textContent = t('reDownload'); }
   resetStation();
@@ -145,7 +154,7 @@ async function searchStations() {
     const sel = $('#mfStation');
     if (!state.mfStations.length) { $('#mfInfo').textContent = t('mfNoStation'); sel.classList.add('hidden'); return; }
     sel.innerHTML = `<option value="" data-i18n="mfNone">${t('mfNone')}</option>` + state.mfStations.map((s) => {
-      const vars = ['T', 'FF', 'RR1', 'GLO', 'NEIGETOT'].filter((f) => s.cover[f] > 0.5).map((f) => (f === 'NEIGETOT' ? 'HS' : f)).join(' ');
+      const vars = ['T', 'FF', 'RR1', 'GLO', 'NEIGETOT', 'HNEIGEF', 'TSNEIGE', 'ESNEIGE', 'TW'].filter((f) => s.cover[f] > 0.5).map((f) => (f === 'NEIGETOT' ? 'HS' : f)).join(' ');
       return `<option value="${s.id}">${s.nom} · ${Math.round(s.alt)} m · ${s.dist.toFixed(0)} km · ${vars}</option>`;
     }).join('');
     sel.classList.remove('hidden');
@@ -160,14 +169,18 @@ function useStation(id) {
   if (!id) { state.apiForcing = state.apiBase; $('#mfInfo').textContent = ''; return; }
   const s = state.mfStations.find((x) => x.id === id);
   const station = { ...s, records: stationRecords(state.mfRows, id) };
-  state.apiForcing = mergeStation(state.apiBase, station, state.p.lapseRate);
+  const others = state.mfStations.filter(x => x.id !== id && x.cover.T > 0).slice(0, 4);
+  state.apiForcing = $('#multi').checked && others.length
+    ? mergeNetwork(state.apiBase, [station, ...others.map(x => ({ ...x, records: stationRecords(state.mfRows, x.id) }))], state.p.lapseRate)
+    : mergeStation(state.apiBase, station, state.p.lapseRate);
   const used = state.apiForcing.meta.station.used;
   const vars = Object.entries(used).filter(([k, v]) => v > 0 && t(`mfVars.${k}`) !== `mfVars.${k}`)
     .map(([k, v]) => `${t(`mfVars.${k}`)} ${Math.round(v * 100)} %`).join(', ');
   const hs = state.apiForcing.obsHS.length ? `${state.apiForcing.obsHS.length} h` : '—';
   const lines = [fill(t('mfUsed'), { nom: s.nom, alt: Math.round(s.alt), dist: s.dist.toFixed(0), vars: vars || '—', hs })];
   const dz = Math.round(s.alt - state.p.altitude);
-  if (Math.abs(dz) > 300) lines.push(fill(t('mfWarnAlt'), { dz: Math.abs(dz), dir: t(dz > 0 ? 'mfHigher' : 'mfLower') }));
+  if (state.apiForcing.meta.network) lines.push(state.apiForcing.meta.network.map(x => x.nom).join(' · '));
+  else if (Math.abs(dz) > 300) lines.push(fill(t('mfWarnAlt'), { dz: Math.abs(dz), dir: t(dz > 0 ? 'mfHigher' : 'mfLower') }));
   if (s.cover.FF > 0.5 && s.alt < state.p.altitude - 200) lines.push(t('mfWarnWind'));
   $('#mfInfo').textContent = lines.join(' ');
 }
@@ -259,8 +272,8 @@ function currentForcing() {
   if (state.src === 'file') {
     if (!state.fileForcing) throw new Error(t('fileHelp'));
     const alt = parseFloat($('#fileAlt').value);
-    state.fileForcing.meta.altitude = Number.isFinite(alt) ? alt : (state.fileForcing.meta.altitude ?? state.p.altitude);
-    return state.fileForcing;
+    const f = state.fileForcing;
+    return { ...f, meta: { ...f.meta, altitude: Number.isFinite(alt) ? alt : (f.meta.altitude ?? state.p.altitude) } }; // copie pour figer la session
   }
   if (!state.apiForcing) throw new Error(t('apiHelp'));
   return state.apiForcing;
@@ -270,12 +283,19 @@ function currentForcing() {
 function run(onDone) {
   let forcing;
   try { forcing = currentForcing(); } catch (e) { status(e.message, true); return; }
+  if (!(state.p.slope >= 0 && state.p.slope < 90 && state.p.windSlabRho > 0 && state.p.windDriftLength > 0 &&
+    state.p.skyView >= 0 && state.p.skyView <= 1 && state.p.z0 > 0 && state.p.z0 < 10)) {
+    status(t('invalidPhysics'), true); return;
+  }
   if (!forcing.records.length) { status(t('loadErr'), true); return; }
   const sim = new Simulation(forcing, state.p);
+  sim.session = { src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: structuredClone(state.segments) };
+  state.playing = false;
   state.sim = sim; state.idx = 0; state.anim = null; state.skier = null; state.shownEvent = null;
   $('#runBtn').disabled = true; $('#runBtn').textContent = t('running');
   const t0 = performance.now();
   const chunk = () => {
+    if (sim !== state.sim) return;
     const done = sim.run(96);
     $('#progressBar').style.transform = `scaleX(${sim.progress.toFixed(3)})`;
     state.idx = sim.snaps[0].length - 1;
@@ -302,11 +322,11 @@ function render() {
   const idx = sim ? clamp(state.idx, 0, sim.snaps[0].length - 1) : 0;
   const ci = state.ci;
   const colId = sim ? sim.cols[ci].id : '';
-  $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
+  $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + sim.p.slope + '°' : ''}` : '';
   const st = sim?.forcing?.meta?.station;
   // hauteurs de neige du BERA à l'altitude du site, pour l'orientation affichée (relevé du matin)
   const braPts = state.bra && sim ? state.bra.snow
-    .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, state.p.altitude, ci === 0 ? 'FLAT' : colId) }))
+    .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, sim.p.altitude, ci === 0 ? 'FLAT' : colId) }))
     .filter((p) => p.v != null).map((p) => ({ t: p.t, HS: p.v / 100 })) : [];
   drawMeteo($('#cvMeteo'), sim, ci, idx, [t('legHS'), t('legTA'), t('legP'), t('legVW'),
     st ? `${t('mfObsHS')} (${st.nom}, ${Math.round(st.alt)} m)` : '',
@@ -325,6 +345,7 @@ function render() {
   $('#roseLegend').innerHTML = `<span class="legtitle">${t('roseLegend')}</span>${legendHTML('stabWords', t)}<span><i style="background:var(--c-empty)"></i>${t('roseNA')}</span>`;
   renderVerdict(snap);
   renderIndices(snap);
+  renderAnalysis(sim, ci, idx);
   renderEvents();
   renderBraTable();
   renderSlope(false);
@@ -340,12 +361,12 @@ function renderBraTable() {
     el.innerHTML = `<p class="help">${t(sim ? 'braEmpty' : 'noData')}</p>`;
     return;
   }
-  const ci = state.ci, col = sim.cols[ci], alt = state.p.altitude;
+  const ci = state.ci, col = sim.cols[ci], alt = sim.p.altitude;
   const snapAt = (t) => { const i = Math.round((t - sim.t0) / 3600e3); return sim.snaps[ci][i] ? { i, s: sim.snaps[ci][i] } : null; };
   const snowByDate = new Map(bra.snow.map((h) => [h.date, h]));
   const counts = { agree: 0, more: 0, less: 0 };
   const rows = bra.bulletins.map((b) => {
-    const noon = snapAt(Date.parse(b.valid + 'T11:00:00Z'));
+    const noon = snapAt(parisNoon(b.valid));
     const morning = snapAt(Date.parse(b.valid + 'T06:00:00Z'));
     if (!noon) return '';
     const risk = riskAt(b, alt);
@@ -389,7 +410,7 @@ function renderIndices(snap) {
   const el = $('#indices');
   if (!snap) { el.innerHTML = `<p class="help">${t('noData')}</p>`; return; }
   const s = snap.sum, e = snap.eb;
-  const slopeDeg = state.ci ? state.p.slope : 0;
+  const slopeDeg = state.ci ? state.sim.p.slope : 0;
   const rows = [
     [t('iHS'), `${(snap.HS * 100).toFixed(0)} cm`, '', t('hHS')], [t('iSWE'), `${snap.SWE.toFixed(0)} mm`, '', t('hSWE')],
     [t('iHN24'), `${(snap.hn24 * 100).toFixed(0)} cm`, cls(snap.hn24, 0.3, 0.15, true), t('hHN24')], [t('iTs'), `${snap.Ts.toFixed(1)} °C`, '', t('hTs')],
@@ -434,7 +455,7 @@ function renderVerdict(snap) {
 // Niveau et message du verdict pour une orientation et un instant (aussi utilisé par la confrontation au BERA).
 // La logique est dans js/mechanics/verdict.js ; ici, seulement la mise en mots.
 function verdictFor(sim, ci, snap) {
-  const v = verdictLevel(sim, ci, snap, state.p);
+  const v = verdictLevel(sim, ci, snap, sim.p);
   const vars = v.vars || {};
   if (v.key === 'vRelease') {
     const ev = v.ev;
@@ -478,7 +499,7 @@ function renderBraLine(snap, level) {
   const b = state.bra && braFor(snap.t);
   if (!state.bra) { el.textContent = ''; el.className = 'verdict-bra hidden'; return; }
   if (!b) { el.textContent = fill(t('braNoDay'), { massif: state.bra.massif }); el.className = 'verdict-bra'; return; }
-  const alt = state.p.altitude, col = state.sim.cols[state.ci];
+  const alt = state.sim.p.altitude, col = state.sim.cols[state.ci];
   const risk = riskAt(b, alt);
   const parts = [fill(t('braLine'), { massif: b.massif, risk, alt, max: b.risk.max })];
   const asp = aspectsList(b);
@@ -559,7 +580,7 @@ function renderSlope(animating) {
   const sim = state.sim;
   const cv = $('#cvSlope'), info = $('#slopeInfo');
   const slope = state.ci === 0 ? state.p.slope : sim?.cols[state.ci].slope ?? state.p.slope;
-  const path = buildPath(state.p, slope);
+  const path = buildPath(sim?.p ?? state.p, slope);
   const snap = sim?.snaps[state.ci][state.idx];
   let ev = null, animT = 99;
   if (animating && state.anim) { ev = state.anim.ev; animT = (performance.now() - state.anim.start) / 1000; }
@@ -590,8 +611,8 @@ function skierTest() {
   if (state.ci === 0) { state.ci = 1; }
   const snap = sim.snaps[state.ci][state.idx];
   const lay = decodeSnapshot(snap);
-  const res = skierTestSnapshot(snap, lay, sim.cols[state.ci].slope, sim.cols[state.ci].id, state.p);
-  if (res.event) res.event.flow = runVoellmy(buildPath(state.p, sim.cols[state.ci].slope), res.event.depth, state.p, res.event.size);
+  const res = skierTestSnapshot(snap, lay, sim.cols[state.ci].slope, sim.cols[state.ci].id, sim.p);
+  if (res.event) res.event.flow = runVoellmy(buildPath(sim.p, sim.cols[state.ci].slope), res.event.depth, sim.p, res.event.size);
   state.skier = res;
   if (res.triggered) startAnim(res.event); else { state.anim = null; renderSlope(false); }
 }
@@ -607,26 +628,15 @@ function exportAs(kind) {
   const sim = state.sim;
   const id = sim ? sim.cols[state.ci].id : 'x';
   if (kind === 'json') {
-    download('avalaaaanche-session.json', JSON.stringify({ version: 1, params: state.p, src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: state.segments }, null, 2), 'application/json');
+    download('avalaaaanche-session.json', JSON.stringify({ version: 2, forcing: sim?.forcing, params: sim?.p ?? state.p, ...(sim?.session ?? {src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: state.segments}) }, null, 2), 'application/json');
     return;
   }
   if (!sim) { status(t('noData'), true); return; }
   if (kind === 'csv') {
-    const head = 'time,HS_m,SWE_mm,TA_C,PSUM_mm,VW_ms,TSS_C,Sn38,SK38,SK,rc_m,lemons,RTA,LWCindex,Punstable,problems';
-    const rows = sim.snaps[state.ci].map((s, i) => {
-      const m = sim.metLog[i];
-      return [new Date(s.t).toISOString(), s.HS.toFixed(3), s.SWE.toFixed(1), m.TA.toFixed(2), m.PSUM.toFixed(2), m.VW.toFixed(1), s.Ts.toFixed(2),
-        s.sum.Sn38.toFixed(2), s.sum.SK38.toFixed(2), s.sum.SK.toFixed(2), s.sum.rc.toFixed(2), s.sum.lemons, s.sum.rta.toFixed(2), s.sum.lwcIdx.toFixed(2), s.sum.pUnst.toFixed(2), s.problems.join('|')].join(',');
-    });
-    const note = [
-      '# Avalaaaanche - simulation pedagogique d\'une pente ideale (inclinaison fixee, pas de relief reel) / educational simulation of an idealised slope',
-      '# Punstable : score indicatif 0-1 propre a l\'outil, non calibre / tool-specific indicative score, not a calibrated probability',
-      '# Ne remplace ni le bulletin avalanche ni l\'observation de terrain / does not replace the avalanche bulletin or field observation',
-    ];
-    download(`avalaaaanche-${id}.csv`, [...note, head, ...rows].join('\n'), 'text/csv');
+    download(`avalaaaanche-${id}.csv`, simulationCSV(sim, state.ci), 'text/csv');
   }
   if (kind === 'png') $('#cvStrat').toBlob((b) => download(`stratigraphie-${id}.png`, b));
-  if (kind === 'smet') download('forcage.smet', toSMET(sim.metLog, { altitude: state.p.altitude, latitude: state.p.latitude, longitude: state.p.longitude }));
+  if (kind === 'smet') download('forcage.smet', toSMET(sim.metLog, { altitude: sim.p.altitude, latitude: sim.p.latitude, longitude: sim.p.longitude }));
   if (kind === 'caaml') download(`profil-${id}.caaml`, toCAAML(sim.snaps[state.ci][state.idx], id), 'application/xml');
 }
 function toCAAML(snap, id) {
@@ -650,8 +660,8 @@ function toCAAML(snap, id) {
   <caaml:timeRef><caaml:recordTime><caaml:TimeInstant><caaml:timePosition>${new Date(snap.t).toISOString()}</caaml:timePosition></caaml:TimeInstant></caaml:recordTime></caaml:timeRef>
   <caaml:srcRef><caaml:Operation gml:id="model"><caaml:name>Avalaaaanche (simulation)</caaml:name></caaml:Operation></caaml:srcRef>
   <caaml:locRef gml:id="site"><caaml:name>${id}</caaml:name>
-    <caaml:validElevation><caaml:ElevationPosition uom="m"><caaml:position>${state.p.altitude}</caaml:position></caaml:ElevationPosition></caaml:validElevation>
-    <caaml:validSlopeAngle><caaml:SlopeAnglePosition uom="deg"><caaml:position>${id === 'FLAT' ? 0 : state.p.slope}</caaml:position></caaml:SlopeAnglePosition></caaml:validSlopeAngle>
+    <caaml:validElevation><caaml:ElevationPosition uom="m"><caaml:position>${state.sim.p.altitude}</caaml:position></caaml:ElevationPosition></caaml:validElevation>
+    <caaml:validSlopeAngle><caaml:SlopeAnglePosition uom="deg"><caaml:position>${id === 'FLAT' ? 0 : state.sim.p.slope}</caaml:position></caaml:SlopeAnglePosition></caaml:validSlopeAngle>
   </caaml:locRef>
   <caaml:snowProfileResultsOf><caaml:SnowProfileMeasurements dir="top down">
     <caaml:hS><caaml:Components><caaml:height uom="cm">${(HS * 100).toFixed(1)}</caaml:height></caaml:Components></caaml:hS>
@@ -692,7 +702,7 @@ function updateThemeBtn() {
   $('#themeBtn').textContent = t(dark ? 'themeToLight' : 'themeToDark');
 }
 function updateSiteSummary() {
-  const p = state.p, sim = state.sim;
+  const sim = state.sim, p = sim?.p ?? state.p;
   const place = state.placeLabel || `${p.latitude.toFixed(3)}°, ${p.longitude.toFixed(3)}°`;
   const parts = [`${place} · ${p.altitude} m · ${t('slopeShort')} ${p.slope}°`];
   if (sim?.recs.length) parts.push(`${fmtDay(sim.recs[0].t)} → ${fmtDay(sim.recs[sim.recs.length - 1].t)}`);
@@ -700,6 +710,24 @@ function updateSiteSummary() {
 }
 
 function bind() {
+  bindAnalysis(state);
+  $('#multi').onchange = () => useStation(state.mfStationId);
+  $('#dem').onclick = async () => {
+    const btn = $('#dem'), out = $('#demInfo');
+    if (state.p.horizon) {
+      delete state.p.horizon; out.textContent = ''; btn.dataset.i18n = 'dem'; btn.textContent = t('dem'); return;
+    }
+    const { latitude, longitude } = state.p;
+    btn.disabled = true; out.textContent = '…';
+    try {
+      const profile = await fetchHorizon(latitude, longitude);
+      if (latitude !== state.p.latitude || longitude !== state.p.longitude) return;
+      state.p.horizon = profile;
+      out.textContent = t('skyView') + ' ' + profile.sky.toFixed(2) + ' · ' + profile.angles.map(a => Math.round(a) + '°').join(' ');
+      btn.dataset.i18n = 'removeDem'; btn.textContent = t('removeDem');
+    } catch (e) { out.textContent = t('loadErr') + ' · ' + e.message; }
+    finally { btn.disabled = false; }
+  };
   $('#settingsBtn').onclick = () => openDrawer(!$('#drawer').classList.contains('open'));
   $('#drawerClose').onclick = () => openDrawer(false);
   $('#scrim').onclick = () => openDrawer(false);
@@ -731,10 +759,11 @@ function bind() {
     try {
       const txt = await f.text();
       state.fileForcing = /\[HEADER\]/i.test(txt) ? parseSMET(txt) : parseCSV(txt);
+      if (!state.fileForcing.records.length) throw Error(t('noData'));
       const r = state.fileForcing.records;
       $('#fileInfo').textContent = `${f.name} · ${r.length} h · ${fmtDate(r[0].t)} → ${fmtDate(r[r.length - 1].t)}${t('tzSuffix')}`;
       if (state.fileForcing.meta.altitude != null) $('#fileAlt').value = state.fileForcing.meta.altitude;
-    } catch (err) { $('#fileInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+    } catch (err) { state.fileForcing = null; $('#fileInfo').textContent = `${t('loadErr')} : ${err.message}`; }
   };
   $('#apiFetch').onclick = async () => {
     $('#apiInfo').textContent = '…';
@@ -756,7 +785,7 @@ function bind() {
   }).catch(() => {});
   $('#braLoad').onclick = async () => {
     const sim = state.sim;
-    if (!sim) { $('#braInfo').textContent = t('braNeedSim'); return; }
+    if (!sim?.done) { $('#braInfo').textContent = t('braNeedSim'); return; }
     const massif = $('#braMassif').value;
     localStorage.setItem('ava.braMassif', massif);
     const start = parisDay(sim.t0), end = parisDay(sim.recs[sim.recs.length - 1].t);
@@ -812,7 +841,25 @@ function bind() {
     const f = e.target.files[0]; if (!f) return;
     try {
       const s = JSON.parse(await f.text());
-      Object.assign(state.p, s.params || {});
+      if (!s.params || Object.keys(DEFAULT_PARAMS).some(k => k in s.params && typeof s.params[k] !== typeof DEFAULT_PARAMS[k]) ||
+          (s.segments && (!Array.isArray(s.segments) || s.segments.some(seg =>
+            Object.entries(seg).some(([k,v]) => k !== 'type' && !Number.isFinite(v)))))) throw Error('JSON');
+      if (s.params.horizon && (!Array.isArray(s.params.horizon.angles) || !s.params.horizon.angles.every(Number.isFinite) ||
+          !Number.isFinite(s.params.horizon.sky))) throw Error('JSON · DEM');
+      siteChanged();
+      state.p = { ...DEFAULT_PARAMS, ...s.params };
+      if (s.forcing?.records?.length && s.forcing.meta) {
+        if (s.forcing.records.some((r,i) => !Number.isFinite(r.TA) || !Number.isFinite(r.t) ||
+          (i && r.t - s.forcing.records[i-1].t !== 3600000))) throw Error('UTC / TA');
+        state.fileForcing = s.forcing;
+        $('#fileAlt').value = s.forcing.meta.altitude ?? state.p.altitude;
+        $('#fileInfo').textContent = f.name + ' · ' + s.forcing.records.length + ' h';
+        $('#srcTabs [data-src="file"]').click();
+      } else $('#srcTabs [data-src="scenario"]').click();
+      if (state.p.horizon) {
+        $('#dem').dataset.i18n = 'removeDem';
+        $('#demInfo').textContent = t('skyView') + ' ' + state.p.horizon.sky.toFixed(2);
+      }
       state.segments = s.segments || state.segments; state.start = s.start || state.start; state.seed = s.seed ?? 42; state.preset = s.preset || 'custom';
       $('#scSeed').value = state.seed; $('#preset').value = state.preset; setDay($('#scStart'), state.start);
       buildParams(); renderSegments(); picker?.setView(state.p.latitude, state.p.longitude); status('Session OK');

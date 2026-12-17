@@ -36,15 +36,17 @@ function baseVerdict(sim, ci, snap, p) {
   const describe = (l) => (l ? { weakType: l.type, depth: Math.round((snap.HS - l.z1) * 100) } : { weakType: null, depth: 0 });
   const lay = s.weak >= 0 ? layers[s.weak] : null;             // couche critique pour le skieur
   const nat = (s.snWeak ?? -1) >= 0 ? layers[s.snWeak] : null; // couche la plus proche de céder seule
-  const ev = sim.events.find((e) => e.aspect === col.id && e.t >= snap.t - 3600e3 && e.t <= snap.t + 3600e3);
+  const ev = sim.events.find((e) => e.aspect === col.id && e.t === snap.t);
   if (ev) return { level: 'release', key: 'vRelease', ev };
   if (snap.HS < 0.1) return { level: 'none', key: 'vNone' };
   if (ci === 0) return { level: s.SK38 < 1 ? 'mid' : 'low', key: 'vFlat' };
   if (s.lwcIdx >= p.lwcIndexThreshold) return { level: 'high', key: 'vWet' };
-  // départ spontané : seulement avec une surcharge récente (≥ 5 cm de neige ou de dépôt éolien en 72 h) ;
+  // départ spontané : seulement avec une surcharge récente (≥ 5 kg/m² de neige ou de dépôt éolien en 72 h) ;
   // sans charge nouvelle, le manteau s'adapte (givre enfoui à 1.5 m resté à Sn ≈ 1 pendant 3 semaines)
-  if (nat && s.Sn < 1.2 && (snap.hn72 ?? 1) >= 0.05) return { level: 'high', key: 'vHighNat', vars: describe(nat) };
-  if (lay && s.SK < 1 && s.rc < 0.6) return { level: 'high', key: 'vHigh', vars: describe(lay) };
+  if (nat && s.Sn < 1.2 && (snap.load72 ?? (snap.hn72 ?? 1) * 100) >= 5) return { level: 'high', key: 'vHighNat', vars: describe(nat) };
+  const propagating = s.candidates?.map(j => layers[j]).find(l => l.SK < 1 && l.rc < 0.6);
+  if (propagating || (lay && s.SK < 1 && s.rc < 0.6))
+    return { level: 'high', key: 'vHigh', vars: describe(propagating ?? lay) };
   if (lay && s.SK < 1.3) return { level: 'mid', key: 'vMid', vars: describe(lay) };
   if (s.lwcIdx >= 0.6) return { level: 'mid', key: 'vWet' };
   return { level: 'low', key: 'vLow' };

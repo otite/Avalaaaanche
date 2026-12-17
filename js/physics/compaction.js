@@ -12,12 +12,12 @@ export function viscosity(l) {
   return f1 * f2 * eta0 * (rho / c) * Math.exp(a * -Math.min(l.T, 0) + b * rho);
 }
 
-export function compact(layers, dt, p, windPack = 0) {
+export function compact(layers, dt, p, windPack = 0, slope = 0) {
   let load = 0; // kg m-2 au-dessus
   for (let j = layers.length - 1; j >= 0; j--) {
     const l = layers[j];
     if (l.h <= 0) continue;
-    const sigma = PHYS.g * (load + 0.5 * l.swe);
+    const sigma = PHYS.g * (load + 0.5 * l.swe) * Math.cos(slope * Math.PI / 180) ** 2;
     let rate = sigma / viscosity(l); // s-1
 
     // métamorphose destructive (neige récente, Anderson 1976)
@@ -32,7 +32,7 @@ export function compact(layers, dt, p, windPack = 0) {
     if (windPack > 0 && load < 15 && rhoD < p.windSlabRho) {
       rate += windPack * 2e-6 * Math.exp(-load / 5);
     }
-    const strain = Math.min(rate * dt, 0.5);
+    const strain = Math.min(rate * dt * (p.settlingFactor ?? 1), 0.5);
     let hn = l.h * (1 - strain);
     // densité plafonnée à la glace
     const hmin = l.M / PHYS.rhoIce + l.W / PHYS.rhoWater;

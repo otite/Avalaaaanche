@@ -182,3 +182,9 @@ export function snowSeries(bulletins) {
   for (const b of bulletins) for (const h of b.hs) if (h.date && h.levels.length) m.set(h.date, h);
   return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
+const parisHour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' });
+export function parisNoon(date) {
+  const utc = Date.parse(date + 'T12:00:00Z');
+  const hour = parisHour.formatToParts(utc).find(x => x.type === 'hour').value;
+  return utc + (12 - Number(hour)) * 3600000;
+}

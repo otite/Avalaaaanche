@@ -9,8 +9,16 @@ function maxThick(depth) {
   return 0.4;
 }
 
+// Une limite de résolution ne doit pas supprimer une discontinuité mécanique.
+function protectedEdge(a, b) {
+  if (a.sh || b.sh || a.frozenCrust !== b.frozenCrust || a.windSlab !== b.windSlab) return true;
+  if (['FC', 'DH', 'MFcr', 'IF'].some(type => a.type === type || b.type === type))
+    return a.type !== b.type || a.id !== b.id;
+  return Math.abs(a.rhoDry - b.rhoDry) > 100 || Math.abs(a.gs - b.gs) >= 0.75;
+}
+
 function similar(a, b) {
-  if (a.sh || b.sh) return false;
+  if (protectedEdge(a, b)) return false;
   if (a.type !== b.type) return false;
   if (a.frozenCrust !== b.frozenCrust || a.windSlab !== b.windSlab) return false;
   return Math.abs(a.rhoDry - b.rhoDry) < 25 && Math.abs(a.gs - b.gs) < 0.25
@@ -22,6 +30,8 @@ export function mergeLayers(a, b) {
   const wa = a.swe / m, wb = b.swe / m;
   const ca = a.heatCap, cb = b.heatCap;
   return new Layer({
+    id: a.id, cycles: Math.max(a.cycles, b.cycles), wasWet: a.wasWet || b.wasWet,
+    refrozen: a.refrozen + b.refrozen,
     M: a.M + b.M, W: a.W + b.W, h: a.h + b.h,
     T: ca + cb > 0 ? (a.T * ca + b.T * cb) / (ca + cb) : (a.T + b.T) / 2,
     d: a.d * wa + b.d * wb, s: a.s * wa + b.s * wb, gs: a.gs * wa + b.gs * wb,
@@ -33,11 +43,13 @@ export function mergeLayers(a, b) {
 }
 
 export function relayer(layers, p) {
+  let drained = 0;
   // 1. suppression des couches vides (l'eau rejoint la couche inférieure)
   for (let j = layers.length - 1; j >= 0; j--) {
     const l = layers[j];
     if (l.M < 1e-4 || l.h < 1e-5) {
       if (j > 0) layers[j - 1].W += l.W;
+      else drained += l.W;
       layers.splice(j, 1);
     }
   }
@@ -51,7 +63,7 @@ export function relayer(layers, p) {
       const parts = [];
       for (let k = 0; k < nSplit; k++) {
         const c = l.clone();
-        c.M /= nSplit; c.W /= nSplit; c.h /= nSplit;
+        c.refrozen /= nSplit; c.M /= nSplit; c.W /= nSplit; c.h /= nSplit;
         parts.push(c);
       }
       layers.splice(j, 1, ...parts);
@@ -69,27 +81,32 @@ export function relayer(layers, p) {
     }
     depth += a.h;
   }
-  // 4. couches trop minces isolées : fusion avec la voisine inférieure.
-  //    Un givre enfoui trop mince (< 0.03 kg m-2, soit des cristaux de moins de ~2 mm) n'est pas conservé comme couche fragile.
+  // Le seuil de masse s'applique exclusivement au givre lui-même, jamais à son voisin.
   for (let j = layers.length - 2; j >= 0; j--) {
-    const a = layers[j];
-    const tinyHoar = a.sh && a.M < 0.03;
-    if ((a.h < p.minLayerH && !a.sh) || tinyHoar) {
-      if (tinyHoar) a.sh = false;
-      if (j > 0) layers.splice(j - 1, 2, mergeLayers(layers[j - 1], a));
-      else layers.splice(0, 2, mergeLayers(a, layers[1]));
-    }
+    const l = layers[j];
+    if (!l.sh || l.M >= 0.03) continue;
+    const target = j > 0 ? j - 1 : 1;
+    const neighbour = layers[target];
+    if (neighbour.sh) continue;
+    layers[target] = mergeLayers(neighbour, l);
+    layers.splice(j, 1);
+  }
+  // 4. Les couches isolées sont conservées si le contact est sensible.
+  for (let j = layers.length - 2; j > 0; j--) {
+    const a = layers[j], b = layers[j - 1];
+    if (a.h < p.minLayerH && !protectedEdge(a, b)) layers.splice(j - 1, 2, mergeLayers(b, a));
   }
   // 5. limite du nombre de couches : fusion des paires les plus fines en profondeur
   while (layers.length > p.maxLayers) {
     let best = -1, bestH = Infinity;
     for (let j = 1; j < layers.length - 5; j++) {
       const a = layers[j], b = layers[j - 1];
-      if (a.sh || b.sh) continue;
+      if (protectedEdge(a, b)) continue;
       const score = a.h + b.h + (a.type === b.type ? 0 : 0.2);
       if (score < bestH) { bestH = score; best = j; }
     }
     if (best < 0) break;
     layers.splice(best - 1, 2, mergeLayers(layers[best - 1], layers[best]));
   }
+  return drained;
 }

@@ -1,3 +1,4 @@
+import { horizonAt } from './horizon.js';
 import { ASPECTS, GRAIN } from '../core/constants.js';
 import { pressureAt, HOUR } from '../core/util.js';
 import { Column } from '../physics/model.js';
@@ -10,12 +11,12 @@ import { handHardness } from '../mechanics/strength.js';
 import { checkNaturalRelease } from './release.js';
 import { buildPath, runVoellmy } from './flow.js';
 
-export const LAYER_FIELDS = ['h', 'rho', 'T', 'lwc', 'gs', 'type', 'hh', 'born', 'SK', 'rc', 'Sn', 'd', 's', 'rta'];
+export const LAYER_FIELDS = ['h', 'rho', 'T', 'lwc', 'gs', 'type', 'hh', 'born', 'SK', 'rc', 'Sn', 'd', 's', 'rta', 'cycles', 'water', 'age', 'windSlab'];
 export const NF = LAYER_FIELDS.length;
 
 // Simulation d'ensemble : une colonne de référence à plat + 8 expositions sur la pente choisie.
 export class Simulation {
-  constructor(forcing, params) {
+  constructor(forcing, params, { flatOnly = false } = {}) {
     this.p = { ...params };
     this.forcing = forcing;
     this.recs = forcing.records;
@@ -23,13 +24,13 @@ export class Simulation {
     this.dataAlt = forcing.meta?.altitude ?? this.p.altitude;
     // correction optionnelle des précipitations Open-Meteo (jamais sur une précipitation mesurée)
     this.omFactor = this.p.omPrecipCorrection && /^open-meteo/.test(forcing.meta?.source || '') ? this.p.omPrecipFactor : 1;
-    this.cols = [new Column('FLAT', 0, 0, this.p), ...ASPECTS.map((a) => new Column(a.id, a.az, this.p.slope, this.p))];
+    this.cols = [new Column('FLAT', 0, 0, this.p), ...(flatOnly ? [] : ASPECTS).map((a) => new Column(a.id, a.az, this.p.slope, this.p))];
     this.snaps = this.cols.map(() => []);
     this.metLog = [];
     this.events = [];
     this.i = 0;
     this.lastCC = 0.5;
-    this.hist = this.cols.map(() => ({ hn: [], wind: [] }));
+    this.hist = this.cols.map(() => []);
     this.fallHist = []; // 72 h : vent de crête, température et chute de neige (règle de neige fraîche)
     this.done = false;
   }
@@ -51,7 +52,7 @@ export class Simulation {
   prepMet(r) {
     const p = this.p;
     const TA = r.TA + p.lapseRate * (p.altitude - this.dataAlt);
-    const sun = sunPosition(r.t + HOUR / 2, p.latitude, p.longitude);
+    const sun = sunPosition(r.t + (r.solarOffset ?? 0.5) * HOUR, p.latitude, p.longitude);
     const ghiCs = clearSkyGHI(sun.cosZ, p.altitude);
     let CC = r.CC;
     if (CC == null && r.ISWR != null) { const c = cloudFromGHI(r.ISWR, ghiCs); CC = c ?? this.lastCC; }
@@ -59,7 +60,7 @@ export class Simulation {
     this.lastCC = CC;
     const ISWR = r.ISWR != null ? r.ISWR : cloudyGHI(ghiCs, CC);
     return {
-      t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
+      TW: r.TW, DIF: r.DIF, t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
       CC, ISWR, ILWR: r.ILWR,
       // vent de crête pour le transport de la neige (0.6 × vent libre, calé sur les stations Nivôse)
       ...this.transportWind(r),
@@ -74,22 +75,21 @@ export class Simulation {
     for (let k = 0; k < n && this.i < this.recs.length; k++, this.i++) {
       const r = this.recs[this.i];
       const met = this.prepMet(r);
-      const fs = snowFraction(met.TA, p);
+      const fs = r.solidFraction ?? snowFraction(met.TA, p, r.RH, met.TW);
       const snowTot = met.PSUM * fs, rainTot = met.PSUM * (1 - fs);
 
       // --- Transport par le vent entre expositions ---
-      const flat = this.cols[0];
-      const Ut = thresholdWind(transportSurface(flat.layers), met.TA);
-      const Q = p.windTransport ? transportRate(met.VWt, Ut, p) : 0;
-      const exps = this.cols.map((c, ci) => (ci === 0 ? 0 : exposure(c.az, met.DWt)));
-      const windFactor = Q > 0 ? Math.min(1, (met.VWt - Ut) / 10) : 0;
-      let pool = 0;
+      const exps = this.cols.map((c, i) => i ? exposure(c.az, met.DWt) : 0);
+      // La chute en cours est transportable même sur une ancienne croûte.
+      const windFactor = p.windTransport && snowTot > 0 ? Math.max(0, Math.min(1, (met.VWt - 5) / 10)) : 0;
+      const initial = this.cols.map(c => c.HS);
       const eroded = this.cols.map((c, ci) => {
-        if (Q <= 0 || exps[ci] <= 0.3) return 0;
-        const m = Math.min(Q * exps[ci], erodibleMass(c.layers));
-        return erode(c.layers, m);
+        if (!p.windTransport || exps[ci] <= 0.3) return 0;
+        const Ut = thresholdWind(transportSurface(c.layers), met.TA);
+        const Q = transportRate(met.VWt, Ut, p);
+        return erode(c.layers, Math.min(Q * exps[ci], erodibleMass(c.layers)));
       });
-      pool = eroded.reduce((a, b) => a + b, 0) * 0.8; // ~20 % perdus par sublimation
+      const pool = eroded.reduce((a, b) => a + b, 0) * 0.8; // ~20 % perdus par sublimation
       const leeW = exps.map((e, ci) => (ci === 0 ? 0 : Math.max(0, -e - 0.3)));
       const leeSum = leeW.reduce((a, b) => a + b, 0);
 
@@ -98,33 +98,43 @@ export class Simulation {
       const falls = this.fallHist.filter((h) => h.snow > 0.1);
       const fw = falls.length ? falls : this.fallHist;
       const ns = criticalNewSnow(fw.reduce((a, h) => a + h.VWt, 0) / fw.length, fw.reduce((a, h) => a + h.TA, 0) / fw.length);
-      this.metLog.push({ t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWt: met.VWt, DWt: met.DWt, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
+      this.metLog.push({ fs, t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWt: met.VWt, DWt: met.DWt, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
 
       this.cols.forEach((c, ci) => {
-        const svf = p.skyView * (1 + Math.cos((c.slope * Math.PI) / 180)) / 2 + (c.slope === 0 ? 1 - p.skyView : 0);
-        const sw = slopeSW(met.ISWR, met.sun, c.slope, c.az, svf, p.surroundAlbedo).total;
+        const sky = p.horizon?.sky ?? (ci ? p.skyView : 1);
+        const svf = sky * (1 + Math.cos(c.slope * Math.PI / 180)) / 2;
+        const sw = slopeSW(met.ISWR, met.sun, c.slope, c.az, sky, p.surroundAlbedo,
+          horizonAt(p.horizon, met.sun.az), met.DIF).total;
         const lw = met.ILWR != null ? met.ILWR : incomingLW(met.TA, met.RH, met.CC, svf);
         // la neige qui tombe par vent fort est elle aussi redistribuée
         const fSnow = ci === 0 ? 1 : Math.max(0.2, 1 - 0.6 * windFactor * exps[ci]);
         const depo = leeSum > 0 ? (pool * leeW[ci]) / leeSum : 0;
         if (depo > 0) deposit(c.layers, depo, met.TA, met.t, p.windSlabRho);
         c.windIn = depo; c.windOut = eroded[ci];
-        const hs0 = c.HS;
+        const deposited = depo / p.windSlabRho;
         c.step(met, met.t, dt, { snow: snowTot * fSnow, rain: rainTot, sw, lw }, p);
         const H = this.hist[ci];
-        // hauteur de neige nouvelle de l'heure (chute + dépôt éolien), nette du tassement
-        H.hn.push(snowTot * fSnow > 0.05 || depo > 0 ? Math.max(0, c.HS - hs0) : 0);
-        H.wind.push(depo);
-        if (H.hn.length > 72) H.hn.shift();
-        if (H.wind.length > 24) H.wind.shift();
-
-        // --- Stabilité et départs naturels ---
+        H.push({ fall: c.fresh, hn: c.fresh + deposited, wind: depo, load: snowTot * fSnow + depo, net: snowTot * fSnow + depo - eroded[ci] });
+        if (H.length > 72) H.shift();
+        c.flux = { fresh: c.fresh, snowfall: snowTot * fSnow, deposited, settled: c.settled,
+          subl: c.diag.subl, rain: rainTot, drainage: c.diag.drainage };
+        // Une seule lecture de chaque fenêtre, y compris au début de la série.
+        let hn24 = 0, hn72 = 0, wl24 = 0;
+        for (const n of [1, 3, 6, 12, 24, 72]) {
+          let load = 0, net = 0, fall = 0;
+          for (let j = Math.max(0, H.length - n); j < H.length; j++) {
+            const h = H[j];
+            load += h.load; net += h.net; fall += h.fall;
+            if (n === 24) { hn24 += h.hn; wl24 += h.wind; }
+            if (n === 72) hn72 += h.hn;
+          }
+          c.flux['load' + n] = load;
+          c.flux['net' + n] = net;
+          c.flux['fall' + n] = fall;
+        }
         let stab = stabilityProfile(c.layers, c.slope, p);
-        const hn24 = H.hn.slice(-24).reduce((a, b) => a + b, 0);
-        const hn72 = H.hn.reduce((a, b) => a + b, 0);
-        const wl24 = H.wind.reduce((a, b) => a + b, 0);
         if (ci > 0) {
-          const ev = checkNaturalRelease(c, stab, met.t, p, hn24);
+          const ev = checkNaturalRelease(c, stab, met.t, p, c.flux.fall24, c.flux.load24);
           // Mode diagnostic (par défaut) : le départ est journalisé une fois, quand les conditions
           // apparaissent, et le manteau reste en place. Il n'est journalisé à nouveau que si les
           // conditions disparaissent puis reviennent (nouvelle surcharge, après-midi chaud suivant…).
@@ -145,7 +155,8 @@ export class Simulation {
             if (ev.removed) stab = stabilityProfile(c.layers, c.slope, p);
           }
         }
-        const problems = avalancheProblem(c.layers, stab.summary, hn72, wl24);
+        c.flux.deltaHS = c.HS - initial[ci];
+        const problems = avalancheProblem(c.layers, stab.summary, c.flux.fall72, wl24);
         this.snaps[ci].push(this.snapshot(c, met.t, stab, problems, hn24, hn72, ns));
       });
     }
@@ -162,11 +173,12 @@ export class Simulation {
       arr[o] = l.h; arr[o + 1] = l.rhoDry; arr[o + 2] = l.T; arr[o + 3] = l.lwc; arr[o + 4] = l.gs;
       arr[o + 5] = GRAIN[l.type]?.code ?? 2; arr[o + 6] = r.hh ?? handHardness(l);
       arr[o + 7] = (l.born - this.t0) / 86400e3; arr[o + 8] = r.SK ?? 9; arr[o + 9] = r.rc ?? 9;
+      arr[o + 14] = l.cycles; arr[o + 15] = l.W; arr[o + 16] = l.age; arr[o + 17] = +l.windSlab;
       arr[o + 10] = r.Sn ?? 9; arr[o + 11] = l.d; arr[o + 12] = l.s; arr[o + 13] = r.rta ?? 0;
     }
     const d = c.diag;
     return {
-      t, HS: c.HS, SWE: c.SWE, Ts: c.Ts, runoff: c.runoff, hn24, hn72, ns, problems,
+      ...c.flux, t, HS: c.HS, SWE: c.SWE, Ts: c.Ts, runoff: c.runoff, hn24, hn72, ns, problems,
       sum: stab.summary,
       eb: { swNet: d.swNet ?? 0, lwIn: d.lwIn ?? 0, lwOut: d.lwOut ?? 0, H: d.H ?? 0, LE: d.LE ?? 0, G: d.G ?? 0, albedo: d.albedo ?? 0, melt: d.melt ?? 0 },
       windIn: c.windIn, windOut: c.windOut,

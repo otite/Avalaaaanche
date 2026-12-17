@@ -6,6 +6,8 @@
   "description": "Simulateur interactif du manteau neigeux et du déclenchement des avalanches (HTML + JS, sans build).",
   "scripts": {
     "test": "node tests/run-node.js",
+    "validate:cdp": "node scripts/validate-cdp.js",
+    "validate:clb": "node scripts/validate-clb.js",
     "serve": "python -m http.server 8080"
   }
 }

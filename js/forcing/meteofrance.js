@@ -5,8 +5,10 @@
 // Le service est appelé directement depuis le navigateur (CORS ouvert).
 
 const DATASET = 'https://www.data.gouv.fr/api/1/datasets/donnees-climatologiques-de-base-horaires/';
-const FIELDS = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJHH', 'T', 'U', 'FF', 'DD', 'RR1', 'GLO', 'PSTAT', 'NEIGETOT'];
-const MEASURES = ['T', 'U', 'FF', 'DD', 'RR1', 'GLO', 'PSTAT', 'NEIGETOT'];
+const MEASURES = ['T', 'U', 'FF', 'DD', 'RR1', 'GLO', 'PSTAT', 'NEIGETOT', 'TW', 'TD',
+  'HNEIGEF', 'HNEIGEFI1', 'HNEIGEFI3', 'TSNEIGE', 'ESNEIGE', 'CHARGENEIGE', 'T10', 'T20', 'T50', 'T100',
+  'DIR', 'DIF', 'INFRAR', 'WW'];
+const FIELDS = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJHH', ...MEASURES, ...MEASURES.map(f => 'Q' + f)];
 
 const num = (s) => {
   if (s == null) return null;
@@ -35,7 +37,14 @@ export function makeMFParser(start, end) {
       if (!d || d < lo || d > hi) return;
       const r = { id: c[idx.NUM_POSTE], d, nom: c[idx.NOM_USUEL] };
       r.lat = num(c[idx.LAT]); r.lon = num(c[idx.LON]); r.alt = num(c[idx.ALTI]);
-      for (const f of MEASURES) r[f] = idx[f] >= 0 ? num(c[idx[f]]) : null;
+      r.quality = {};
+      for (const f of MEASURES) {
+        const value = num(c[idx[f]]);
+        if (value == null) continue;
+        const q = num(c[idx['Q' + f]]);
+        if (q != null) r.quality[f] = q;
+        if (q == null || [0, 1, 9].includes(q)) r[f] = value;
+      }
       rows.push(r);
     },
   };
@@ -163,7 +172,11 @@ export function stationsNear(rows, lat, lon, start, end, maxKm = 40, minCover = 
 export function stationRecords(rows, id) {
   return rows.filter((r) => r.id === id).map((r) => ({
     t: stampMF(r.d),
-    TA: r.T, RH: r.U, VW: r.FF, DW: r.DD, PSUM: r.RR1,
+    quality: r.quality, TA: r.T ?? null, RH: r.U ?? null, VW: r.FF ?? null, DW: r.DD ?? null, PSUM: r.RR1 ?? null,
+    TW: r.TW, TD: r.TD, TSS: r.TSNEIGE, ESNEIGE: r.ESNEIGE, WW: r.WW, loadObs: r.CHARGENEIGE,
+    HN1: r.HNEIGEFI1, HN3: r.HNEIGEFI3, HN6: r.HNEIGEF, T10: r.T10, T20: r.T20, T50: r.T50, T100: r.T100,
+    DIF: r.DIF == null ? null : r.DIF / 0.36, DIR: r.DIR == null ? null : r.DIR / 0.36,
+    ILWR: r.INFRAR == null ? null : r.INFRAR / 0.36,
     ISWR: r.GLO != null ? (r.GLO * 1e4) / 3600 : null, // J/cm² sur l'heure → W/m²
     P: r.PSTAT != null ? r.PSTAT * 100 : null,          // hPa → Pa
     HSobs: r.NEIGETOT != null ? r.NEIGETOT / 100 : null, // cm → m

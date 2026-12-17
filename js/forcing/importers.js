@@ -12,6 +12,8 @@ const ALIASES = {
   ILWR: ['ilwr', 'lw_in', 'longwave'],
   PSUM: ['psum', 'precip', 'precipitation', 'rr', 'prcp'],
   CC: ['cc', 'cloud', 'cloud_cover', 'cloudiness'],
+  SWE: ['swe_mm'], TSS: ['tsneige'], TW: ['tw'], HN1: [], HN3: [], HN6: [], HN24: [], HN72: [],
+  runoff: [], albedo: [], DIF: [], ESNEIGE: [], drift: [], windRef: ['wind_ref'], depthFC: ['fc_cm'],
   HS: ['hs', 'snow_depth', 'snow_height'],
   P: ['p', 'pressure', 'surface_pressure'],
 };
@@ -27,55 +29,62 @@ function mapHeader(names) {
 
 // Harmonise les unités : TA en °C (K détecté si moyenne > 100), RH en %, CC en fraction, P en Pa.
 function normalize(recs) {
+  recs.sort((a, b) => a.t - b.t);
   const mean = (k) => { const v = recs.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  const max = (k) => Math.max(...recs.map((r) => r[k] ?? -Infinity));
+  const max = k => recs.reduce((m,r) => Math.max(m,r[k] ?? -Infinity),-Infinity);
   if (mean('TA') > 100) recs.forEach((r) => { if (r.TA != null) r.TA -= 273.15; });
   if (max('RH') <= 1.0001) recs.forEach((r) => { if (r.RH != null) r.RH *= 100; });
   if (max('CC') > 1.0001) recs.forEach((r) => { if (r.CC != null) r.CC /= 100; });
   if (mean('P') != null && mean('P') < 2000) recs.forEach((r) => { if (r.P != null) r.P *= 100; });
-  // trous : interpolation simple (dernière valeur connue) pour les variables indispensables
-  const last = {};
-  for (const r of recs) for (const k of ['TA', 'RH', 'VW', 'DW']) { if (r[k] == null || Number.isNaN(r[k])) r[k] = last[k] ?? null; else last[k] = r[k]; }
-  return recs.filter((r) => r.TA != null);
+  for (const r of recs) if (r.TSS > 100) r.TSS -= 273.15;
+  return recs;
 }
 
 // Ré-échantillonne au pas horaire (moyennes ; cumul pour PSUM).
-function toHourly(recs) {
-  if (recs.length < 2) return recs;
-  const step = recs[1].t - recs[0].t;
-  if (Math.abs(step - HOUR) < 60e3) return recs;
-  const out = new Map();
+export function toHourly(recs) {
+  const groups = new Map(), seen = new Set();
   for (const r of recs) {
-    const h = Math.floor(r.t / HOUR) * HOUR;
-    if (!out.has(h)) out.set(h, { t: h, n: {}, s: {} });
-    const o = out.get(h);
-    for (const [k, v] of Object.entries(r)) {
-      if (k === 't' || v == null) continue;
-      o.s[k] = (o.s[k] || 0) + v; o.n[k] = (o.n[k] || 0) + 1;
+    if (seen.has(r.t)) throw Error('UTC × 2 · ' + new Date(r.t).toISOString());
+    seen.add(r.t);
+    const t = Math.floor(r.t / HOUR) * HOUR;
+    if (!groups.has(t)) groups.set(t, []);
+    groups.get(t).push(r);
+  }
+  const rows = [...groups].sort(([a], [b]) => a - b).map(([t, group]) => {
+    if (group.length === 1) return group[0];
+    const row = { t };
+    for (const k of Object.keys(group[0])) {
+      if (k === 't') continue;
+      const v = group.map(r => r[k]).filter(Number.isFinite);
+      if (!v.length) continue;
+      if (k === 'DW') {
+        const sum = f => v.reduce((a, d) => a + f(d * Math.PI / 180), 0);
+        row.DW = (Math.atan2(sum(Math.sin), sum(Math.cos)) * 180 / Math.PI + 360) % 360;
+      } else row[k] = v.reduce((a,b) => a + b, 0) / (k === 'PSUM' ? 1 : v.length);
     }
-  }
-  const res = [];
-  for (const o of out.values()) {
-    const r = { t: o.t };
-    for (const k of Object.keys(o.s)) r[k] = k === 'PSUM' ? o.s[k] : o.s[k] / o.n[k];
-    res.push(r);
-  }
-  // si le pas source est > 1 h : on répartit linéairement
-  if (step > HOUR) {
-    const fill = [];
-    for (let i = 0; i < res.length - 1; i++) {
-      const a = res[i], b = res[i + 1];
-      const n = Math.round((b.t - a.t) / HOUR);
-      for (let k = 0; k < n; k++) {
-        const w = k / n, r = { t: a.t + k * HOUR };
-        for (const key of Object.keys(a)) if (key !== 't' && typeof a[key] === 'number') r[key] = key === 'PSUM' ? a[key] / n : a[key] * (1 - w) + (b[key] ?? a[key]) * w;
-        fill.push(r);
+    return row;
+  });
+  const interval = rows.length > 1 ? rows[1].t - rows[0].t : HOUR;
+  const regular = rows.every((r,j) => !j || r.t - rows[j-1].t === interval);
+  const result = [];
+  for (let i = 0; i < rows.length; i++) {
+    const a = rows[i], b = rows[i + 1];
+    const n = b ? (b.t - a.t) / HOUR : 1;
+    if (!Number.isInteger(n) || n > 6 || !Number.isFinite(a.TA)) throw Error('UTC / TA · ' + new Date(a.t).toISOString());
+    if (n === 1) { result.push(a); continue; }
+    // Une série régulière pluri-horaire représente des cumuls. Une lacune isolée n'en est pas un.
+    for (let k = 0; k < n; k++) {
+      const row = k ? { t: a.t + k * HOUR, interpolated: true } : { ...a };
+      if (k) for (const key of ['TA', 'VW', 'DW', 'RH', 'P', 'CC', 'ISWR', 'ILWR']) {
+        if (a[key] == null || b[key] == null) continue;
+        const delta = b[key] - a[key];
+        row[key] = key === 'DW' ? (a[key] + ((delta + 540) % 360 - 180) * k / n + 360) % 360 : a[key] + delta * k / n;
       }
+      if (regular && a.PSUM != null) { row.PSUM = a.PSUM / n; row.distributed = true; }
+      result.push(row);
     }
-    fill.push(res[res.length - 1]);
-    return fill;
   }
-  return res.sort((a, b) => a.t - b.t);
+  return result;
 }
 
 export function parseCSV(text) {
@@ -127,7 +136,7 @@ export function parseSMET(text) {
       if (F === 'TIMESTAMP') r.t = Date.parse(c[i].replace(' ', 'T') + 'Z') - tz * HOUR;
       else {
         const v = parseFloat(c[i]);
-        const val = v === nodata ? null : v;
+        const val = v === nodata || !Number.isFinite(v) ? null : v;
         const map = { TA: 'TA', RH: 'RH', VW: 'VW', DW: 'DW', VW_MAX: 'VWmax', ISWR: 'ISWR', ILWR: 'ILWR', PSUM: 'PSUM', HS: 'HS', P: 'P', TSS: 'TSS', TSG: 'TSG' };
         if (map[F]) r[map[F]] = val;
       }
@@ -151,12 +160,14 @@ export async function fetchOpenMeteo({ lat, lon, start, end, altitude }) {
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j = await res.json();
   const h = j.hourly;
+  if (!h?.time?.length) throw Error('Open-Meteo · UTC');
   const recs = h.time.map((ts, i) => ({
-    t: Date.parse(ts + 'Z'), TA: h.temperature_2m[i], RH: h.relative_humidity_2m[i],
+    t: Date.parse(ts + 'Z'), solarOffset: -0.5, TA: h.temperature_2m[i], RH: h.relative_humidity_2m[i],
     VW: h.wind_speed_10m[i], DW: h.wind_direction_10m[i], VWmax: h.wind_gusts_10m?.[i],
     ISWR: h.shortwave_radiation[i], CC: h.cloud_cover[i] != null ? h.cloud_cover[i] / 100 : null,
     PSUM: h.precipitation[i], P: h.surface_pressure?.[i] != null ? h.surface_pressure[i] * 100 : null,
   })).filter((r) => r.TA != null);
+  if (recs.length !== h.time.length || recs.some((r,i) => i && r.t - recs[i-1].t !== HOUR)) throw Error('Open-Meteo · UTC / TA');
   // Vent libre à l'altitude du site (niveaux 850 et 700 hPa) pour le transport de la neige par le vent.
   // L'archive ERA5 n'a pas de niveaux de pression : on les prend aux prévisions (passées ou récentes).
   let freeWind = false;
@@ -212,16 +223,22 @@ export function toSMET(recs, meta) {
 export function mergeStation(forcing, station, lapseRate = -0.0065) {
   const byT = new Map(station.records.map((r) => [r.t, r]));
   const dz = (forcing.meta.altitude ?? station.alt) - station.alt;
-  const used = { TA: 0, RH: 0, VW: 0, DW: 0, PSUM: 0, ISWR: 0, P: 0 };
+  const used = { TA: 0, RH: 0, VW: 0, DW: 0, PSUM: 0, ISWR: 0, P: 0, TW: 0, ILWR: 0, DIF: 0 };
   const records = forcing.records.map((om) => {
     const s = byT.get(om.t);
     if (!s) return om;
-    const r = { ...om };
-    if (s.TA != null) { r.TA = s.TA + lapseRate * dz; used.TA++; }
-    for (const k of ['RH', 'VW', 'DW', 'PSUM', 'ISWR']) if (s[k] != null) { r[k] = s[k]; used[k]++; }
-    if (s.PSUM != null) r.PSUMobs = true; // mesure : pas de correction Open-Meteo
-    // la pression mesurée est à l'altitude de la station : on garde celle du modèle si les altitudes diffèrent
-    if (s.P != null && Math.abs(dz) < 50) { r.P = s.P; used.P++; }
+    const r = { ...om, quality: s.quality, provenance: {} };
+    const set = (key, value) => {
+      if (!Number.isFinite(value)) return;
+      r[key] = value;
+      used[key]++;
+      r.provenance[key] = station.id;
+    };
+    if (s.TA != null) set('TA',s.TA + lapseRate * dz);
+    for (const k of ['RH', 'VW', 'DW', 'PSUM', 'ISWR', 'ILWR']) set(k,s[k]);
+    if (s.PSUM != null) r.PSUMobs = true;
+    if (Math.abs(dz) < 50) { set('TW',s.TW); set('P',s.P); }
+    if (s.ISWR != null) { set('DIF',s.DIF); r.solarOffset = -0.5; }
     // la nébulosité reste celle du modèle (indispensable la nuit pour le rayonnement infrarouge)
     return r;
   });
@@ -229,11 +246,11 @@ export function mergeStation(forcing, station, lapseRate = -0.0065) {
   const obsHS = station.records.filter((r) => r.HSobs != null).map((r) => ({ t: r.t, HS: r.HSobs }));
   return {
     records,
-    obsHS,
+    obsHS, observations: station.records,
     meta: {
       ...forcing.meta,
       source: `${forcing.meta.source} + Météo-France`,
-      station: { id: station.id, nom: station.nom, alt: station.alt, dist: station.dist,
+      station: { lat: station.lat, lon: station.lon, id: station.id, nom: station.nom, alt: station.alt, dist: station.dist,
         used: Object.fromEntries(Object.entries(used).map(([k, v]) => [k, v / n])) },
     },
   };

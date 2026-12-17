@@ -49,15 +49,15 @@ export function diffuseFraction(ghi, cosZ, E0) {
 
 // Rayonnement solaire reçu par une pente (W m-2, par m² de pente).
 // slope, aspect en degrés.
-export function slopeSW(ghi, sun, slopeDeg, aspectDeg, skyView, albSurround) {
+export function slopeSW(ghi, sun, slopeDeg, aspectDeg, skyView, albSurround, horizon = 0, measuredDiffuse = null) {
   if (ghi <= 0) return { total: 0, direct: 0, diffuse: 0 };
   const kd = diffuseFraction(ghi, sun.cosZ, sun.E0);
-  const dir = ghi * (1 - kd);
-  const dif = ghi * kd;
+  const dif = clamp(measuredDiffuse ?? ghi * kd, 0, ghi);
+  const dir = ghi - dif;
   const psi = rad(slopeDeg);
   const sinZ = Math.sqrt(Math.max(0, 1 - sun.cosZ ** 2));
   const cosI = Math.cos(psi) * sun.cosZ + Math.sin(psi) * sinZ * Math.cos(rad(sun.az - aspectDeg));
-  const direct = sun.cosZ > 0.05 ? Math.max(0, dir * cosI / sun.cosZ) : 0;
+  const direct = sun.cosZ > Math.max(0.05, Math.sin(rad(horizon))) ? Math.max(0, dir * cosI / sun.cosZ) : 0;
   const diffuse = dif * ((1 + Math.cos(psi)) / 2) * skyView;
   const refl = ghi * albSurround * ((1 - Math.cos(psi)) / 2);
   // ombrage de pente : un soleil sous l'horizon local est bloqué (cosI <= 0)

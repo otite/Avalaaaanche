@@ -12,17 +12,30 @@ export function retentionCapacity(l) {
   return Math.min(byMass, phi * l.h * PHYS.rhoWater * 0.9);
 }
 
+// L'eau entrante est à 0 °C. Le froid disponible est calculé AVANT son ajout.
+export function refreeze(l, cold) {
+  if (l.W <= 0 || cold <= 0) return;
+  const dm = Math.min(l.W, cold / PHYS.Lf);
+  l.M += dm; l.W -= dm;
+  l.T = Math.min(0, (dm * PHYS.Lf - cold) / l.heatCap);
+  l.refrozen += dm;
+  if (l.refrozen >= 0.05 * l.M && l.rhoDry > 250) l.frozenCrust = true;
+  if (l.wasWet && l.W < 1e-6) { l.cycles++; l.wasWet = false; }
+}
+
 // Percolation de type "bucket" : l'excédent passe à la couche inférieure ;
 // ce qui sort par la base devient du ruissellement.
 // Le transit est limité par pas de temps (vitesse de front ~ 0.3 m/h) pour garder une dynamique.
 export function percolate(layers, rainKg, dt) {
   let input = rainKg; // eau entrant par le haut (pluie)
   let runoff = 0;
-  const maxFront = (0.3 * dt) / 3600; // m d'avancée de l'eau par pas
-  let traveled = 0;
+  const transit = 0.3 * dt / 3600;
   for (let j = layers.length - 1; j >= 0; j--) {
     const l = layers[j];
+    const cold = Math.max(0, -l.T * l.heatCap);
     l.W += input;
+    if (l.W > 1e-6) l.wasWet = true;
+    refreeze(l, cold);
     input = 0;
     if (l.W > 0) l.wetHist = true;
     const cap = retentionCapacity(l);
@@ -30,9 +43,10 @@ export function percolate(layers, rainKg, dt) {
       const excess = l.W - cap;
       // barrière capillaire : passage ralenti vers une couche à grains nettement plus gros
       const below = layers[j - 1];
-      let pass = excess;
+      // Réservoir linéaire implicite, temps de séjour proportionnel à l'épaisseur.
+      const distance = transit * (l.frozenCrust || l.type === 'IF' ? 0.1 : 1);
+      let pass = excess * distance / (distance + Math.max(1e-6, l.h));
       if (below && below.gs > l.gs * 2 && below.W < retentionCapacity(below) * 0.5) pass *= 0.3;
-      if (traveled > maxFront && below) pass *= 0.5;
       // l'eau retenue ne peut pas dépasser le volume poreux : le surplus est forcé vers le bas
       const vmax = Math.max(0, l.h - l.M / PHYS.rhoIce) * PHYS.rhoWater;
       if (l.W - pass > vmax) pass = l.W - vmax;
@@ -40,7 +54,6 @@ export function percolate(layers, rainKg, dt) {
       l.W -= pass;
       input = pass;
     }
-    traveled += l.h;
   }
   runoff += input;
   return runoff;

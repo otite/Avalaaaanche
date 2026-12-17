@@ -455,3 +455,140 @@ test('Le module de graphiques se charge (pas d’erreur de syntaxe)', async () =
 });
 
 export { HOUR };
+
+test('Bilan éolien sur 8 pentes, même si le plat est croûté', () => {
+  const sim = new Simulation({ records: [{ t: 0, TA: -6, RH: 80, VW: 12, DW: 0, ISWR: 0 }] }, DEFAULT_PARAMS);
+  sim.cols.forEach((c, i) => c.layers.push(new Layer({ M: 20, h: 0.2, T: -6, frozenCrust: i === 0 })));
+  sim.run(1);
+  const a = sim.snaps.slice(1).map(s => s[0]);
+  const total = field => a.reduce((s,x) => s + x[field], 0);
+  assert(total('windIn') > 0, 'dépôt sur le versant sous le vent');
+  near(total('windIn'), total('windOut') * 0.8, 1e-8, 'perte de transport');
+  near(total('load24'), total('windIn'), 1e-8, 'surcharge');
+  near(total('hn24'), total('windIn') / DEFAULT_PARAMS.windSlabRho, 1e-9, 'hauteur');
+  near(total('fall24'), 0, 0, 'aucune chute');
+});
+
+test('Soleil de l’heure écoulée, diffuse unique et ombrage', async () => {
+  const { slopeSW } = await import('../js/physics/radiation.js');
+  const { horizonAt } = await import('../js/terrain/horizon.js');
+  const r = { t: Date.UTC(2026, 2, 20, 12), TA: 1, ISWR: 300, solarOffset: -0.5 };
+  const sun = new Simulation({records:[r]}, DEFAULT_PARAMS).prepMet(r).sun;
+  near(sun.az, sunPosition(r.t - HOUR / 2, DEFAULT_PARAMS.latitude, DEFAULT_PARAMS.longitude).az, 1e-8, 'soleil');
+  const sw = slopeSW(300,sun,38,180,0.9,0,85,100);
+  near(sw.total, 90 * (1 + Math.cos(38 * Math.PI / 180)) / 2, 1e-8, 'diffus seul');
+  near(horizonAt({angles:[0,20,40,60]},315),30,1e-8,'passage au nord');
+});
+
+test('Protection des interfaces et identité physique après subdivision', async () => {
+  const { relayer } = await import('../js/physics/layering.js');
+  const sh = new Layer({ M: 0.2, h: 0.002, type:'SH', sh:true, born:1 });
+  const a = [sh, new Layer({M:0.6,h:0.003,type:'DF'}), new Layer({M:40,h:0.2,born:2})];
+  relayer(a, DEFAULT_PARAMS);
+  assert(a[0] === sh && sh.sh, 'givre conservé');
+  const wl = new Layer({M:5,h:0.02,type:'FC',born:3});
+  const slab = new Layer({M:45,h:0.3,type:'RG',born:4});
+  const half = wl.clone(); half.M /= 2; half.h /= 2;
+  const rc = layers => stabilityProfile(layers,38,DEFAULT_PARAMS).layers.at(-2).rc;
+  assert(rc([wl,slab]) > 0, 'fissure non nulle');
+  near(rc([wl,slab]),rc([half,half.clone(),slab]),1e-8,'rc inchangée');
+});
+
+test('Regel avant drainage, chaleur latente et mémoire des cycles', () => {
+  const layer = new Layer({ M: 30, h: 0.1, T: -10 });
+  const cold = -layer.T * layer.heatCap;
+  const drainage = percolate([layer], 1, 900);
+  near(drainage + layer.swe,31,1e-8,'masse');
+  near(layer.T * layer.heatCap, PHYS.Lf - cold, 1e-7,'énergie');
+  assert(layer.W === 0 && layer.cycles === 1,'regel immédiat');
+});
+
+test('Gradient thermique selon résistance et pente', async () => {
+  const { temperatureGradients } = await import('../js/physics/metamorphism.js');
+  const a = [new Layer({M:40,h:0.1,T:-1}),new Layer({M:10,h:0.1,T:-6})];
+  const flat = temperatureGradients(a,-6,-1);
+  assert(flat[1] > flat[0],'gradient concentré dans la neige isolante');
+  near(temperatureGradients(a,-6,-1,60)[1],flat[1]*2,1e-6,'normale');
+});
+
+test('Le verdict ignore les départs futurs et le test skieur essaie toutes les interfaces', async () => {
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
+  const { skierTestSnapshot } = await import('../js/terrain/release.js');
+  const snap = { t:0, n:0, HS:0, sum:{ weak:-1 } };
+  const sim = { cols:[{}, {id:'N',slope:38}], events:[{aspect:'N',t:HOUR}] };
+  assert(verdictLevel(sim,1,snap,DEFAULT_PARAMS).level === 'none','pas de fuite temporelle');
+  const lay = [{SK:0.5, rc:2, type:3},{SK:0.8,rc:0.1,type:3,h:0.1,rho:200},{h:0.5,rho:200}];
+  const res = skierTestSnapshot({t:0,sum:{weak:0,candidates:[0,1]}},lay,38,'N',DEFAULT_PARAMS);
+  assert(res.triggered && res.event.weakIndex === 1,'seconde interface');
+});
+
+test('Qualité Météo-France, cumuls distincts et température humide', async () => {
+  const txt = 'NUM_POSTE;AAAAMMJJHH;T;QT;U;QU;TW;HNEIGEF;HNEIGEFI1;TSNEIGE;DIF;INFRAR\n1;2026121612;9;2;80;9;-1;14;2;-3;36;108';
+  const [s] = stationRecords(parseMFHourly(txt,'2026-12-16','2026-12-16'),'1');
+  assert(s.TA === null && s.quality.T === 2 && s.quality.U === 9 && s.RH === 80,'qualité');
+  assert(s.HN6 === 14 && s.HN1 === 2 && s.TSS === -3 && s.DIF === 100 && s.ILWR === 300,'mesures');
+  const { snowFraction } = await import('../js/physics/newsnow.js');
+  assert(snowFraction(1.5,{...DEFAULT_PARAMS,phaseLaw:'wetBulb'},80,s.TW) === 1,'TW mesurée');
+});
+
+test('Fusion multi-stations et inversion, direction circulaire', async () => {
+  const { mergeNetwork } = await import('../js/forcing/network.js');
+  const inputs = [1000,1500].map((alt,i) => ({ id:String(i), alt, dist:3, records:[{t:0,TA:i*2,VW:3,DW:i?10:350,PSUM:0}] }));
+  const r = mergeNetwork({records:[{t:0,TA:-1}],meta:{altitude:1250}},inputs,-0.0065).records[0];
+  near(r.TA,1,1e-8,'interpolation');
+  assert(r.lapseRate > 0 && r.PSUMobs && (r.DW<1 || r.DW>359),'inversion');
+});
+
+test('Grille horaire, observations absentes et calcul des écarts', async () => {
+  const { toHourly } = await import('../js/forcing/importers.js');
+  const { Scores } = await import('../js/analysis/validation.js');
+  const a = toHourly([0,1,3].map((i,j) => ({t:i*HOUR,TA:i,DW:j===1?350:10,PSUM:2})));
+  assert(a.length===4 && a[2].TA===2 && a[2].DW===0 && a[2].interpolated,'heure manquante');
+  const scores = new Scores();
+  scores.add('HS',20,null); scores.add('HS',10,0); scores.add('HS',0,10);
+  const v = scores.report().HS;
+  assert(v.n===2 && v.mae===10 && v.bias===0 && v.rmse===10,'métriques');
+});
+
+test('Sensibilité reproductible, sans modifier la référence', async () => {
+  const { sensitivity } = await import('../js/analysis/ensemble.js');
+  const sim = new Simulation({ records:[{ t:0, TA:-5, RH:80, PSUM:10 }] },DEFAULT_PARAMS);
+  sim.run(1);
+  const go = () => sensitivity(sim,1,0,new AbortController().signal,()=>{},1);
+  const a = await go();
+  assert(a.length === 2 && a[0].HS !== a[1].HS && JSON.stringify(a)===JSON.stringify(await go()),'variantes');
+  assert(sim.recs[0].TA === -5 && sim.recs[0].PSUM === 10,'non destructif');
+});
+
+test('Comparaison CSV externe avec décimales françaises, sans combler les trous', async () => {
+  const { parseReference, compareStation } = await import('../js/analysis/validation.js');
+  const obs = parseReference('time;HS_m;SWE_mm\n1970-01-01T00:00Z;0,35;\n1970-01-01T01:00Z;;10');
+  const sim = new Simulation({records:[{t:0,TA:2},{t:HOUR,TA:2}]},DEFAULT_PARAMS);
+  sim.run(2);
+  const r = compareStation(sim,obs,1);
+  assert(r.metrics.HS_cm.n===1 && r.metrics.HS_cm.bias===-35 && r.metrics.SWE_mm.bias===-10, 'appariement');
+});
+
+test('BERA à midi civil en France en été comme en hiver', async () => {
+  const { parisNoon } = await import('../js/forcing/bra.js');
+  assert(parisNoon('2026-04-04')===Date.UTC(2026,3,4,10) && parisNoon('2026-01-04')===Date.UTC(2026,0,4,11),'midi');
+});
+
+test('Les champs météo mesurés sont traçables même en cas de valeurs identiques', () => {
+  const f = mergeStation({meta:{altitude:1700},records:[{t:0,P:90000,TA:0}]},
+    {id:'test',alt:1400,records:[{t:0,P:90000,TA:1,ILWR:300,ISWR:250,DIF:120}]});
+  const r = f.records[0];
+  assert(r.provenance.ILWR === 'test' && !r.provenance.P && r.DIF === 120, 'origine');
+});
+
+test('Export horaire relu comme référence externe', async () => {
+  const { simulationCSV } = await import('../js/analysis/export.js');
+  const { parseReference, compareStation } = await import('../js/analysis/validation.js');
+  const sim = new Simulation({records:[{t:0,TA:-5,PSUM:12},{t:HOUR,TA:-2,PSUM:3}]},DEFAULT_PARAMS);
+  sim.run(2);
+  const csv = simulationCSV(sim,1);
+  const lines = csv.split('\n').filter(l => !l.startsWith('#'));
+  assert(new Set(lines.map(l => l.split(',').length)).size === 1,'colonnes alignées');
+  const report = compareStation(sim,parseReference(csv),1);
+  assert(report.metrics.HS_cm.n === 2 && report.metrics.HS_cm.mae <= 0.051,'arrondi au millimètre');
+});

@@ -1,18 +1,22 @@
 import { PHYS } from '../core/constants.js';
 import { clamp } from '../core/util.js';
 import { Layer } from './layer.js';
+import { snowConductivity } from './heat.js';
 
 // Gradient de température (K m-1) de chaque couche, à partir des températures d'interface.
-export function temperatureGradients(layers, Ts, Tsoil) {
+export function temperatureGradients(layers, Ts, Tsoil, slope = 0) {
   const n = layers.length;
   const G = new Float64Array(n);
+  const cos = Math.cos(slope * Math.PI / 180);
+  const resistance = layers.map(l => Math.max(l.h, 1e-4) * cos / (2 * snowConductivity(l.rho)));
+  const edge = (i, j) => (layers[i].T * resistance[j] + layers[j].T * resistance[i]) / (resistance[i] + resistance[j]);
   for (let j = 0; j < n; j++) {
     const l = layers[j];
     const below = j > 0 ? layers[j - 1] : null;
     const above = j < n - 1 ? layers[j + 1] : null;
-    const Tb = below ? (below.T * l.h + l.T * below.h) / (l.h + below.h) : Tsoil;
-    const Tt = above ? (above.T * l.h + l.T * above.h) / (l.h + above.h) : Ts;
-    G[j] = Math.abs(Tt - Tb) / Math.max(l.h, 1e-3);
+    const Tb = below ? edge(j, j - 1) : Tsoil;
+    const Tt = above ? edge(j, j + 1) : Ts;
+    G[j] = Math.abs(Tt - Tb) / Math.max(l.h * cos, 1e-4);
   }
   return G;
 }
@@ -26,7 +30,7 @@ export function ddRate(g, e) {
   return Math.max(-1, g < 5 ? -3e8 * e : -1.5e8 * e * Math.sqrt(g));
 }
 export function spRate(g, e, s) {
-  if (g < 5) return s < 0.49 ? (5 - g) * 0.2e8 * e * s : (5 - g) * 0.5e8 * e;
+  if (g < 5) return s < 0.49 ? (5 - g) * 0.2e8 * e * Math.max(s, 0.01) : (5 - g) * 0.5e8 * e;
   return -((g - 5) * 0.5e8 * e) / 17;
 }
 
