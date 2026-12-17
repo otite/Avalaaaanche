@@ -69,6 +69,9 @@ export const DEFAULT_PARAMS = {
   minSlabRho: 100,         // kg m-3, cohésion minimale de plaque
   releaseCooldownH: 6,     // h entre deux départs sur la même exposition
   naturalRelease: true,
+  // false : un départ simulé est un diagnostic, le manteau reste en place (la pente est un versant type,
+  // l'avalanche peut ne pas avoir eu lieu). true : la plaque est retirée de la colonne.
+  releaseRemovesSnow: false,
 
   // --- Écoulement (Voellmy-Salm, valeurs typiques RAMMS) ---
   voellmyMu: 0.2,

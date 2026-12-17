@@ -101,15 +101,24 @@ export class Simulation {
         const wl24 = H.wind.reduce((a, b) => a + b, 0);
         if (ci > 0) {
           const ev = checkNaturalRelease(c, stab, met.t, p, hn24);
-          if (ev) {
+          // Mode diagnostic (par défaut) : le départ est journalisé une fois, quand les conditions
+          // apparaissent, et le manteau reste en place. Il n'est journalisé à nouveau que si les
+          // conditions disparaissent puis reviennent (nouvelle surcharge, après-midi chaud suivant…).
+          const sig = ev ? `${ev.kind}:${ev.weakBorn}` : null;
+          const isNew = ev && (p.releaseRemovesSnow || sig !== c.activeRelease);
+          if (!p.releaseRemovesSnow) c.activeRelease = sig;
+          if (isNew) {
             const path = buildPath(p, c.slope);
             ev.flow = runVoellmy(path, ev.depth, p, ev.size);
             ev.preHS = c.HS;
-            c.truncateAbove(ev.weakIndex);
-            c.lastRelease = met.t;
+            ev.removed = !!p.releaseRemovesSnow;
+            if (ev.removed) {
+              c.truncateAbove(ev.weakIndex);
+              c.lastRelease = met.t;
+            }
             ev.postHS = c.HS;
             this.events.push(ev);
-            stab = stabilityProfile(c.layers, c.slope, p);
+            if (ev.removed) stab = stabilityProfile(c.layers, c.slope, p);
           }
         }
         const problems = avalancheProblem(c.layers, stab.summary, hn72, wl24);

@@ -19,6 +19,7 @@ export class Column {
     this.Ts = p.soilT0;
     this.runoff = 0;
     this.lastRelease = -Infinity;
+    this.activeRelease = null; // signature du départ en cours (mode diagnostic, sans retrait de neige)
     this.G = new Float64Array(0);
     this.diag = {};
     this.windIn = 0; this.windOut = 0;

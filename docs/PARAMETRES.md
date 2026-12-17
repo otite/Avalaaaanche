@@ -167,6 +167,8 @@ Taux par jour, T en K, G = gradient de température (K/m) (📚 Brun et al. 1992
 ### Critères de départ naturel
 Évalués chaque heure sur chaque exposition, pour une pente ≥ 28°.
 
+**Effet d'un départ sur le manteau** (`releaseRemovesSnow`). Par défaut (`false`), un départ simulé est un diagnostic : il est journalisé et animé, mais la neige reste sur la pente. La colonne représente un versant type, pas un couloir précis, et l'avalanche prédite peut ne pas avoir eu lieu ; la retirer faussait toute la suite de la saison (cas Aravis 2026 : versant sud à 2000 m vidé à 0 cm contre 80 cm observés). Un même départ (même type, même couche fragile) n'est journalisé qu'une fois tant que les conditions restent réunies ; il l'est de nouveau si elles disparaissent puis reviennent. Avec `true`, la plaque est retirée de la colonne et un délai de `releaseCooldownH` sépare deux départs.
+
 1. **Plaque sèche**
    - Sn < seuil × (1 + 0.3·min(1, HN24/30 cm)). Le seuil est relevé pendant un chargement rapide ⚙️ ; l'effet de la vitesse de chargement est décrit qualitativement dans 📚 Schweizer et al. 2003.
    - Plaque ≥ `naturalMinSlab` (20 cm) avec ρ ≥ 100 kg/m³ (cohésion requise pour propager, 📚 Reuter & Schweizer 2018).

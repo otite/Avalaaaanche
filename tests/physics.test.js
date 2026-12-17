@@ -156,6 +156,30 @@ test('Stabilité : SK38 plus faible que Sn38', () => {
   assert(st.layers[0].rc > 0 && st.layers[0].rc < 5, 'rc plausible : ' + st.layers[0].rc);
 });
 
+test('Départs en mode diagnostic (défaut) : la neige reste en place, pas de doublons', () => {
+  const p = { ...DEFAULT_PARAMS, slope: 38 };
+  assert(p.releaseRemovesSnow === false, 'le mode diagnostic est le défaut');
+  const { start, segments } = presetSegments('buriedHoar');
+  const sim = new Simulation(generateScenario(start, segments, 7), p);
+  sim.run(1e6);
+  assert(sim.events.length > 0, 'au moins un départ');
+  for (const e of sim.events) assert(e.preHS === e.postHS && !e.removed, `neige retirée sur ${e.aspect}`);
+  const last = {};
+  for (const e of sim.events) {
+    const sig = `${e.kind}:${e.weakBorn}`, prev = last[e.aspect];
+    assert(!(prev && prev.sig === sig && e.t - prev.t <= 3600e3), `doublon horaire sur ${e.aspect}`);
+    last[e.aspect] = { sig, t: e.t };
+  }
+});
+
+test('Départs avec retrait (option) : la plaque est enlevée', () => {
+  const p = { ...DEFAULT_PARAMS, slope: 38, releaseRemovesSnow: true };
+  const { start, segments } = presetSegments('buriedHoar');
+  const sim = new Simulation(generateScenario(start, segments, 7), p);
+  sim.run(1e6);
+  assert(sim.events.some((e) => e.removed && e.postHS < e.preHS), 'au moins une plaque retirée');
+});
+
 // Manteau ancien homogène de grains ronds (cas Aravis 17/12/2026) : pas de couche critique pour le skieur.
 const oldRoundedPack = (age = 500) => Array.from({ length: 8 }, (_, k) =>
   new Layer({ M: 0.08 * (240 - 3 * k), h: 0.08, d: 0, s: 0.8, gs: 0.5, T: -5, type: 'RG', age: age - 10 * k }));
