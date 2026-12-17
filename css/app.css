@@ -123,3 +123,9 @@ canvas { width: 100%; display: block; }
   opacity: 0; visibility: hidden; transform: translateY(3px); transition: opacity .12s, transform .12s, visibility .12s; pointer-events: none; }
 .tipbox b { display: block; color: var(--accent); margin-bottom: 2px; font-weight: 600; }
 .tip:hover .tipbox, .tip:focus-visible .tipbox { opacity: 1; visibility: visible; transform: translateY(0); }
+/* repères superposés à la stratigraphie */
+.legsep { flex-basis: 100%; height: 0; }
+.legend i.mk { border: none; border-radius: 0; background: none; position: relative; width: 12px; }
+.legend i.mk-rel::before { content: ''; position: absolute; left: 1px; top: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #ff5d5d; }
+.legend i.mk-rel::after { content: ''; position: absolute; left: 5px; top: 7px; height: 5px; border-left: 1px dotted #ff5d5d; }
+.legend i.mk-crit::before { content: ''; position: absolute; left: 0; top: 5px; width: 12px; height: 2px; background: repeating-linear-gradient(90deg, #ff5d5d 0 4px, transparent 4px 6px); }

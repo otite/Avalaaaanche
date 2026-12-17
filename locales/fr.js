@@ -32,6 +32,11 @@ export default {
   export: 'Exporter', exCSV: 'Séries (CSV)', exPNG: 'Stratigraphie (PNG)', exCAAML: 'Profil (CAAML)', exSMET: 'Forçage (SMET)', exJSON: 'Session (JSON)', importSession: 'Ouvrir une session',
   docs: 'Paramètres et sources', loadErr: 'Erreur de chargement', events: 'départs',
   legendHH: 'Dureté main', critical: 'couche critique',
+  axisHeight: 'Hauteur au-dessus du sol (m)',
+  legRelease: 'Départ d’avalanche',
+  legReleaseD: 'Triangle et trait vertical : une avalanche est partie à cet instant sur l’exposition affichée. Les couches au-dessus du plan de rupture disparaissent ensuite. Cliquez la ligne correspondante du journal pour voir l’animation.',
+  legCritical: 'Couche critique (SK < 1)',
+  legCriticalD: 'Tirets rouges : couche fragile la plus probable (approche RTA + SK38) quand l’indice skieur SK passe sous 1 : déclenchement par un skieur probable.',
   grains: {
     PP: { n: 'Particules de précipitation', d: 'Neige fraîche, cristaux intacts (étoiles, plaquettes). Peu cohésive ; instabilité de neige fraîche dans les 24–72 h.' },
     DF: { n: 'Particules reconnaissables', d: 'Neige récente en décomposition ou fragmentée par le vent. Se tasse et se lie rapidement ; forme souvent les plaques.' },

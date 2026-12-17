@@ -32,6 +32,11 @@ export default {
   export: 'Export', exCSV: 'Series (CSV)', exPNG: 'Stratigraphy (PNG)', exCAAML: 'Profile (CAAML)', exSMET: 'Forcing (SMET)', exJSON: 'Session (JSON)', importSession: 'Open a session',
   docs: 'Parameters and sources', loadErr: 'Loading error', events: 'releases',
   legendHH: 'Hand hardness', critical: 'critical layer',
+  axisHeight: 'Height above ground (m)',
+  legRelease: 'Avalanche release',
+  legReleaseD: 'Triangle and vertical line: an avalanche released at this time on the displayed aspect. Layers above the failure plane are then removed. Click the matching row of the log to see the animation.',
+  legCritical: 'Critical layer (SK < 1)',
+  legCriticalD: 'Red dashes: most likely weak layer (RTA + SK38 approach) when the skier index SK drops below 1: skier triggering likely.',
   grains: {
     PP: { n: 'Precipitation particles', d: 'New snow, intact crystals (stellars, plates). Little cohesion; new-snow instability within 24–72 h.' },
     DF: { n: 'Decomposing and fragmented particles', d: 'Recent snow breaking down or fragmented by wind. Settles and bonds quickly; often forms slabs.' },

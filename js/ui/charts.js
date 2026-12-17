@@ -154,7 +154,7 @@ export function stratGeometry(cv, sim) {
   const L = 42, R = 10, T = 10, B = 16;
   return { L, R, T, B, pw: w - L - R, ph: h - T - B, n: sim ? sim.recs.length : 1 };
 }
-export function drawStrat(cv, sim, ci, mode, idx) {
+export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   const { ctx, w, h } = setup(cv);
   if (!sim || !sim.snaps[ci].length) return;
   const S = sim.snaps[ci];
@@ -188,6 +188,10 @@ export function drawStrat(cv, sim, ci, mode, idx) {
   for (let z = 0; z <= hsMax; z += hsMax > 2 ? 0.5 : 0.25) {
     ctx.fillText(z.toFixed(2), g.L - 4, Y(z) + 3);
     ctx.beginPath(); ctx.moveTo(g.L - 2, Y(z)); ctx.lineTo(g.L, Y(z)); ctx.stroke();
+  }
+  if (yLabel) { // titre de l'axe vertical
+    ctx.save(); ctx.translate(9, g.T + g.ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center'; ctx.fillText(yLabel, 0, 0); ctx.restore();
   }
   timeAxis(ctx, g.L, g.L + g.pw, h - g.B, sim.recs[0].t, sim.recs[sim.recs.length - 1].t);
   // couche critique (pointillés rouges)
@@ -276,6 +280,8 @@ export function drawProfile(cv, snap, t, critLabel) {
     ctx.fillText(critLabel, Lsym + 4, y - 4);
   }
   ctx.fillStyle = C.axis; ctx.textAlign = 'left'; ctx.fillText(`HS ${(HS * 100).toFixed(0)} cm`, Lsym, 12);
+  // unité de l'axe vertical (hauteur au-dessus du sol)
+  ctx.textAlign = 'right'; ctx.fillText('m', Lsym - 18, 12);
 }
 
 // ---------- rose des expositions ----------

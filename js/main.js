@@ -192,8 +192,11 @@ function render() {
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + state.p.slope + '°' : ''}` : '';
   drawMeteo($('#cvMeteo'), sim, ci, idx);
-  drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx);
-  $('#stratLegend').innerHTML = legendHTML(state.colorBy, t);
+  drawStrat($('#cvStrat'), sim, ci, state.colorBy, idx, t('axisHeight'));
+  // légende des repères dessinés par-dessus la stratigraphie
+  const marks = `<span class="tip" tabindex="0"><i class="mk mk-rel"></i>${t('legRelease')}<span class="tipbox" role="tooltip"><b>${t('legRelease')}</b>${t('legReleaseD')}</span></span>`
+    + `<span class="tip" tabindex="0"><i class="mk mk-crit"></i>${t('legCritical')}<span class="tipbox" role="tooltip"><b>${t('legCritical')}</b>${t('legCriticalD')}</span></span>`;
+  $('#stratLegend').innerHTML = legendHTML(state.colorBy, t) + `<span class="legsep"></span>` + marks;
   const snap = sim?.snaps[ci][idx];
   $('#profileTime').textContent = snap ? fmtDate(snap.t) + ' UTC' : '';
   $('#timeLabel').textContent = snap ? fmtDate(snap.t) : '—';
