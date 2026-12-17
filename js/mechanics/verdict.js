@@ -41,7 +41,9 @@ function baseVerdict(sim, ci, snap, p) {
   if (snap.HS < 0.1) return { level: 'none', key: 'vNone' };
   if (ci === 0) return { level: s.SK38 < 1 ? 'mid' : 'low', key: 'vFlat' };
   if (s.lwcIdx >= p.lwcIndexThreshold) return { level: 'high', key: 'vWet' };
-  if (nat && s.Sn < 1.2) return { level: 'high', key: 'vHighNat', vars: describe(nat) };
+  // départ spontané : seulement avec une surcharge récente (≥ 5 cm de neige ou de dépôt éolien en 72 h) ;
+  // sans charge nouvelle, le manteau s'adapte (givre enfoui à 1.5 m resté à Sn ≈ 1 pendant 3 semaines)
+  if (nat && s.Sn < 1.2 && (snap.hn72 ?? 1) >= 0.05) return { level: 'high', key: 'vHighNat', vars: describe(nat) };
   if (lay && s.SK < 1 && s.rc < 0.6) return { level: 'high', key: 'vHigh', vars: describe(lay) };
   if (lay && s.SK < 1.3) return { level: 'mid', key: 'vMid', vars: describe(lay) };
   if (s.lwcIdx >= 0.6) return { level: 'mid', key: 'vWet' };

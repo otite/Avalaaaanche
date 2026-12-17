@@ -60,7 +60,8 @@ export const DEFAULT_PARAMS = {
 
   // --- Vent ---
   windTransport: true,
-  windTransportCoef: 0.003, // kg m-2 h-1 (m s-1)^-3 (calibration simplifiée)
+  windDriftLength: 40,      // m, longueur sur laquelle la neige soufflée se dépose sous le vent
+  ridgeHeight: 300,        // m, hauteur des crêtes qui dominent la pente (vent de transport pris à site + ridgeHeight)
   windSlabRho: 260,         // kg m-3, densité de la neige déposée par le vent
 
   // --- Stabilité / déclenchement ---

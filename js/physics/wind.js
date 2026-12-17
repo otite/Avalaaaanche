@@ -59,11 +59,25 @@ export function deposit(layers, mass, TA, t, rho) {
   }));
 }
 
-// Taux de transport (kg m-2 h-1) : loi cubique de l'excès de vitesse
-// (forme de Pomeroy & Gray 1990 pour la saltation, Q ∝ u*³ ; coefficient calibré simplement).
-export function transportRate(U, Ut, coef) {
+// Flux de saltation (Pomeroy & Gray 1990, sous la forme de Liston & Sturm 1998, éq. 2, 5 et 6,
+// vérifiées dans l'article) :
+//   u* = U κ / ln(z / z0), avec z0 = 0.12 u*² / (2 g) pendant la saltation (au moins z0 de la neige) ;
+//   Q = (0.68 / u*) (ρa / g) u*t (u*² − u*t²)   (kg m-1 s-1).
+// Le seuil u*t est tiré du seuil à 10 m (Li & Pomeroy 1997) avec la rugosité de la neige immobile.
+// Masse déplacée par m² et par heure : Q × 3600 / windDriftLength, longueur sur laquelle la neige
+// arrachée se dépose sous le vent.
+export function saltationFlux(U, Ut, z0snow, rhoA = 1.0) {
   if (!(U > Ut)) return 0;
-  return coef * (U - Ut) ** 3;
+  const k = 0.4, zr = 10, g = 9.81;
+  const ust = (k * Ut) / Math.log(zr / z0snow);
+  let us = (k * U) / Math.log(zr / z0snow);
+  for (let i = 0; i < 8; i++) us = (k * U) / Math.log(zr / Math.max(z0snow, (0.12 * us * us) / (2 * g)));
+  if (us <= ust) return 0;
+  return (0.68 / us) * (rhoA / g) * ust * (us * us - ust * ust);
+}
+export function transportRate(U, Ut, p) {
+  const rhoA = 1.225 * Math.exp(-(p.altitude || 0) / 8500);
+  return (saltationFlux(U, Ut, p.z0, rhoA) * 3600) / p.windDriftLength;
 }
 
 // Facteur d'exposition au vent : +1 face au vent (érosion), −1 sous le vent (dépôt).

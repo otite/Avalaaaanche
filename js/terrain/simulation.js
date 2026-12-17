@@ -2,6 +2,7 @@ import { ASPECTS, GRAIN } from '../core/constants.js';
 import { pressureAt, HOUR } from '../core/util.js';
 import { Column } from '../physics/model.js';
 import { snowFraction } from '../physics/newsnow.js';
+import { freeWindAt } from '../forcing/importers.js';
 import { sunPosition, clearSkyGHI, cloudyGHI, cloudFromGHI, slopeSW, incomingLW } from '../physics/radiation.js';
 import { thresholdWind, transportSurface, erodibleMass, erode, deposit, transportRate, exposure } from '../physics/wind.js';
 import { stabilityProfile, avalancheProblem, criticalNewSnow } from '../mechanics/stability.js';
@@ -35,6 +36,18 @@ export class Simulation {
 
   get progress() { return this.i / this.recs.length; }
 
+  // Vent de transport : vent libre à l'altitude des crêtes qui dominent la pente (site + ridgeHeight),
+  // × ridgeWindFactor ; sinon le vent à 10 m.
+  transportWind(r) {
+    const p = this.p;
+    if (p.ridgeWind && r.PL) {
+      const w = freeWindAt(p.altitude + p.ridgeHeight, r.PL);
+      return { VWt: p.ridgeWindFactor * w.V, DWt: w.D };
+    }
+    if (p.ridgeWind && r.VWfree != null) return { VWt: p.ridgeWindFactor * r.VWfree, DWt: r.DWfree };
+    return { VWt: r.VW ?? 2, DWt: r.DW ?? 270 };
+  }
+
   prepMet(r) {
     const p = this.p;
     const TA = r.TA + p.lapseRate * (p.altitude - this.dataAlt);
@@ -49,7 +62,7 @@ export class Simulation {
       t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
       CC, ISWR, ILWR: r.ILWR,
       // vent de crête pour le transport de la neige (0.6 × vent libre, calé sur les stations Nivôse)
-      ...(p.ridgeWind && r.VWfree != null ? { VWt: p.ridgeWindFactor * r.VWfree, DWt: r.DWfree } : { VWt: r.VW ?? 2, DWt: r.DW ?? 270 }),
+      ...this.transportWind(r),
       PSUM: Math.max(0, r.PSUM ?? 0) * (r.PSUMobs ? 1 : this.omFactor), sun, ghiCs,
     };
   }
@@ -67,7 +80,7 @@ export class Simulation {
       // --- Transport par le vent entre expositions ---
       const flat = this.cols[0];
       const Ut = thresholdWind(transportSurface(flat.layers), met.TA);
-      const Q = p.windTransport ? transportRate(met.VWt, Ut, p.windTransportCoef) : 0;
+      const Q = p.windTransport ? transportRate(met.VWt, Ut, p) : 0;
       const exps = this.cols.map((c, ci) => (ci === 0 ? 0 : exposure(c.az, met.DWt)));
       const windFactor = Q > 0 ? Math.min(1, (met.VWt - Ut) / 10) : 0;
       let pool = 0;

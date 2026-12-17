@@ -353,6 +353,20 @@ test('Vent de crête : interpolation entre 850 et 700 hPa', async () => {
   assert(transportSurface(L) === L[0], 'le seuil de transport ignore le givre de surface');
 });
 
+test('Transport : saltation de Liston & Sturm et vent des crêtes', async () => {
+  const { saltationFlux, transportRate } = await import('../js/physics/wind.js');
+  assert(saltationFlux(4, 5, 0.002) === 0, 'rien sous le seuil');
+  const q6 = saltationFlux(6, 5, 0.002), q9 = saltationFlux(9, 5, 0.002);
+  assert(q6 > 0.0005 && q6 < 0.005 && q9 > q6 * 2, `flux ${q6.toFixed(4)} / ${q9.toFixed(4)} kg/m/s`);
+  const p = { ...DEFAULT_PARAMS, altitude: 2500 };
+  assert(Math.abs(transportRate(9, 5, p) - (saltationFlux(9, 5, p.z0, 1.225 * Math.exp(-2500 / 8500)) * 3600) / p.windDriftLength) < 1e-12, 'kg/m²/h');
+  // vent des crêtes : pris à site + ridgeHeight
+  const PL = { v8: 4, d8: 0, z8: 1500, v7: 12, d7: 0, z7: 3100 };
+  const sim = new Simulation({ records: [{ t: 0, TA: -5, PSUM: 0, PL }], meta: { altitude: 2000 } }, { ...DEFAULT_PARAMS, altitude: 2000, ridgeHeight: 300 });
+  const w = sim.transportWind({ PL });
+  assert(Math.abs(w.VWt - 0.6 * 8) < 1e-9, `vent de transport à 2300 m : ${w.VWt}`);
+});
+
 test('Règle d’humidité de surface : neige récente mouillée sur neige sèche', async () => {
   const { surfacePond, lwcIndex } = await import('../js/physics/water.js');
   const { verdictLevel } = await import('../js/mechanics/verdict.js');

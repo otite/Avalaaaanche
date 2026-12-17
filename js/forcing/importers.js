@@ -162,14 +162,14 @@ export async function fetchOpenMeteo({ lat, lon, start, end, altitude }) {
   let freeWind = false;
   try {
     const fw = await fetchFreeWind({ lat, lon, start, end, altitude, recent: !useArchive });
-    for (const r of recs) { const w = fw.get(r.t); if (w) { r.VWfree = w.V; r.DWfree = w.D; } }
+    for (const r of recs) { const lv = fw.get(r.t); if (lv) r.PL = lv; }
     freeWind = fw.size > 0;
   } catch { /* sans vent d'altitude, le transport utilise le vent à 10 m */ }
   return { records: recs, meta: { source: useArchive ? 'open-meteo-archive' : 'open-meteo-forecast', altitude: j.elevation ?? altitude, url, freeWind } };
 }
 
 // Vent à 850 et 700 hPa, interpolé linéairement en altitude entre les deux niveaux (borné en dehors),
-// direction interpolée sur les composantes. Renvoie Map(t → { V (m/s), D (°) }).
+// direction interpolée sur les composantes (freeWindAt). Renvoie Map(t → niveaux { v8, d8, z8, v7, d7, z7 }).
 export async function fetchFreeWind({ lat, lon, start, end, altitude, recent }) {
   const base = recent ? 'https://api.open-meteo.com/v1/forecast' : 'https://historical-forecast-api.open-meteo.com/v1/forecast';
   const vars = 'wind_speed_850hPa,wind_direction_850hPa,geopotential_height_850hPa,wind_speed_700hPa,wind_direction_700hPa,geopotential_height_700hPa';
@@ -180,7 +180,7 @@ export async function fetchFreeWind({ lat, lon, start, end, altitude, recent }) 
   h.time.forEach((ts, i) => {
     const v8 = h.wind_speed_850hPa[i], v7 = h.wind_speed_700hPa[i], z8 = h.geopotential_height_850hPa[i], z7 = h.geopotential_height_700hPa[i];
     if ([v8, v7, z8, z7].some((v) => v == null)) return;
-    out.set(Date.parse(ts + 'Z'), freeWindAt(altitude, { v8, d8: h.wind_direction_850hPa[i], z8, v7, d7: h.wind_direction_700hPa[i], z7 }));
+    out.set(Date.parse(ts + 'Z'), { v8, d8: h.wind_direction_850hPa[i], z8, v7, d7: h.wind_direction_700hPa[i], z7 });
   });
   return out;
 }
