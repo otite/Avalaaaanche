@@ -36,6 +36,7 @@ export function releaseScene(sim, ci, index, mode = 'inspect') {
   const flow = triggered ? event.flow ?? runVoellmy(path, depth, sim.p, event.size) : null;
   return {
     mode, natural, naturalState, test, event, triggered, weak, layers, depth, path, flow,
+    skierLoad: sim.p.skierLoad, skiPenetration: profile.sum.skiPenetration ?? 0,
     thickness: layers[0]?.bottom ?? 0, slope: col.slope, aspect: col.id,
     duration: mode === 'inspect' ? 0 : triggered ? 9 : 2.4,
   };
@@ -63,6 +64,6 @@ export function sceneFrame(scene, elapsed) {
   const part = clamp((seconds - a.t) / (b.t - a.t || 1), 0, 1);
   const ended = time >= duration;
   const s = ended ? flow.runout : lerp(a.s, b.s, part);
-  return { ...frame, s, seconds, v: ended ? 0 : lerp(a.v, b.v, part), travel: Math.max(0, s - start), crack,
+  return { ...frame, s, seconds, v: ended ? trajectory.at(-1).v : lerp(a.v, b.v, part), travel: Math.max(0, s - start), crack,
     phase: ended ? 'stopped' : crack >= 1 ? 'flowing' : load >= 1 ? 'fracture' : 'loading' };
 }

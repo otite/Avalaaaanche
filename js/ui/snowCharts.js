@@ -1,4 +1,4 @@
-import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
+import { grainColor, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
 import { clamp, fmtDate, HOUR } from '../core/util.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
 import { getLang, t } from './i18n.js';
@@ -54,7 +54,7 @@ export function createSnowCharts(selectHour, replay) {
     const label = l ? code + ' · ' + t('grains.' + code + '.n') : '';
     for (const el of [$('stratGrain'), $('profileGrain')]) {
       el.textContent = label;
-      el.style.setProperty('--grain', GRAIN[code]?.color ?? 'transparent');
+      el.style.setProperty('--grain', l ? grainColor(l.type) : 'transparent');
     }
     $('profileGrain').classList.toggle('empty', !l);
     if (!l) $('profileGrain').textContent = snap.n ? t('layerInspect') : t('emptySlope');

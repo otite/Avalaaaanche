@@ -1,5 +1,5 @@
 // Rendu Canvas 2D : stratigraphie, profil et rose des expositions.
-import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
+import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS, grainColor } from '../core/constants.js';
 import { clamp, lerp, rad } from '../core/util.js';
 import { weatherTicks } from './weatherSeries.js';
 import { heightScale } from './snowProbe.js';
@@ -60,7 +60,7 @@ const stab = ramp([[220, 40, 40], [245, 150, 40], [240, 220, 70], [120, 200, 110
 
 export function layerColor(mode, a, o, t0Days = 0) {
   switch (mode) {
-    case 'grain': return GRAIN[GRAIN_BY_CODE[a[o + 5]]]?.color ?? '#999';
+    case 'grain': return grainColor(a[o + 5]);
     case 'rho': return seqBlue((a[o + 1] - 50) / 500);
     case 'wind': return seqBlue(a[o + 18]);
     case 'T': return a[o + 3] > 0.001 ? '#ff9f43' : cold((a[o + 2] + 20) / 20);
@@ -211,7 +211,7 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
   lay.forEach((l) => {
     const width = (l.hh / 6) * hw;
     const y1 = Y(l.z1), y0 = Y(l.z0);
-    ctx.fillStyle = GRAIN[GRAIN_BY_CODE[l.type]]?.color ?? '#999';
+    ctx.fillStyle = grainColor(l.type);
     ctx.globalAlpha = 0.85; ctx.fillRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1)); ctx.globalAlpha = 1;
     ctx.strokeStyle = C.outline; ctx.strokeRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1));
   });
@@ -221,7 +221,7 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
     const y1 = Y(l.z1), y0 = Y(l.z0);
     if (y0 - y1 < 7) return;
     const code = GRAIN_BY_CODE[l.type];
-    ctx.fillStyle = GRAIN[code]?.color ?? '#999';
+    ctx.fillStyle = grainColor(l.type);
     ctx.fillText(code, Lsym - 2 - 0, (y0 + y1) / 2 + 3 + 0);
   });
   ctx.font = FONT;

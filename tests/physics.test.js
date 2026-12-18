@@ -1,5 +1,6 @@
 // Tests du moteur physique (exécutables dans Node et dans le navigateur via tests/tests.html).
-import { DEFAULT_PARAMS, PHYS } from '../js/core/constants.js';
+import { DEFAULT_PARAMS, PHYS, GRAIN, grainColor } from '../js/core/constants.js';
+import { layerColor } from '../js/ui/charts.js';
 import { solveTridiag, HOUR } from '../js/core/util.js';
 import { Layer } from '../js/physics/layer.js';
 import { heatStep, snowConductivity } from '../js/physics/heat.js';
@@ -10,13 +11,14 @@ import { Column } from '../js/physics/model.js';
 import { generateScenario, presetSegments } from '../js/forcing/scenarios.js';
 import { Simulation, decodeSnapshot, NF } from '../js/terrain/simulation.js';
 import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
+import { buildPath, runVoellmy } from '../js/terrain/flow.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
 import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
 import { parseBRA, riskAt, hsAt, snowSeries, compareLevel } from '../js/forcing/bra.js';
 import { bounds, chartWindow, periods, rainTotals, recommend, sortStations } from '../js/ui/project.js';
 import { timeScale, weatherDomains, weatherSeries, weatherTicks } from '../js/ui/weatherSeries.js';
-import { heightScale, layerAtHeight, layerDepths, stratHour } from '../js/ui/snowProbe.js';
+import { heightScale, layerAtHeight, layerDepths, stratHour, sectionGeometry } from '../js/ui/snowProbe.js';
 
 // Extrait de BERA au format XML de Météo-France (structure du bulletin Aravis du 15/12/2026)
 const BRA_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -499,6 +501,45 @@ test('Relecture spontanée pendant une instabilité persistante, sans doublon au
   assert(!flat.triggered && !flat.flow && !flat.duration, 'aucun départ sur le plat');
 });
 
+test('Coupe locale · couleurs identiques à la stratigraphie pour toutes les classes de grains', () => {
+  const data = new Float32Array(2 * NF);
+  for (const [name, grain] of Object.entries(GRAIN)) {
+    data[NF + 5] = grain.code;
+    assert(grainColor(grain.code) === grain.color && layerColor('grain',data,NF) === grain.color, name);
+  }
+});
+
+test('Coupe locale · angle, échelle isotrope, sondage de la plaque en mouvement et du lit', () => {
+  for (const slope of [0, 25, 38, 55, 80]) {
+    const scene = { slope, thickness: 1.1, depth: .3, event: { kind: 'slab' },
+      layers: [{ top: .3, bottom: 1.1 }, { top: 0, bottom: .3 }] };
+    const g = sectionGeometry(scene, 640, 380);
+    const [x,y] = g.project(0,0), [a,b] = g.project(1,0), [c,d] = g.project(0,1);
+    near(Math.atan2(b-y,a-x)*180/Math.PI,slope,1e-10,'pente du dessin');
+    near(Math.hypot(a-x,b-y),Math.hypot(c-x,d-y),1e-10,'même échelle en profondeur et en longueur');
+    near((a-x)*(c-x)+(b-y)*(d-y),0,1e-9,'normale perpendiculaire');
+    const frame = { crack: 1, travel: .5 };
+    const gap = g.project(g.crown+.2,.15);
+    assert(g.layerAt(...gap) === 1 && g.layerAt(...gap,frame) === -1,'vide après le départ');
+    assert(g.layerAt(...g.project(g.crown+.6,.15),frame) === 1,'plaque déplacée');
+    assert(g.layerAt(...g.project(g.crown+.2,.35),frame) === 0,'lit de glissement conservé');
+    scene.event.kind = 'wet';
+    assert(g.layerAt(...g.project(g.crown+.6,.15),frame) === -1,'aucun bloc fictif pour un départ humide');
+  }
+});
+
+test('Écoulement · distinguer la sortie du couloir d’un arrêt physique', () => {
+  for (const limit of [true,false]) {
+    const p = { ...DEFAULT_PARAMS, pathLength: limit ? 120 : 1500, voellmyMu: limit ? .1 : .45 };
+    const path = buildPath(p,38), flow = runVoellmy(path,.4,p);
+    const scene = { mode: 'natural', duration: 9, path, flow };
+    const end = sceneFrame(scene,9);
+    assert(flow.traj.every((q,i) => !i || q.t > flow.traj[i-1].t), 'horodatage strictement croissant');
+    assert(limit ? end.s >= path.pts.at(-1).s && end.v > 0 : end.s < path.pts.at(-1).s && end.v === 0,
+      'vitesse finale cohérente avec la fin du calcul');
+  }
+});
+
 test('Test skieur indépendant de l’option de départ spontané', () => {
   const { start, segments } = presetSegments('buriedHoar');
   const sim = new Simulation(generateScenario(start, segments, 7), { ...DEFAULT_PARAMS, slope: 38, naturalRelease: false });
@@ -508,6 +549,8 @@ test('Test skieur indépendant de l’option de départ spontané', () => {
   const i = sim.snaps[ci].findIndex((s, j) => s.sum.weak >= 0 && releaseScene(sim, ci, j, 'skier').triggered);
   assert(i >= 0, 'déclenchement par un skieur');
   const scene = releaseScene(sim, ci, i, 'skier');
+  assert(scene.skierLoad === sim.p.skierLoad && scene.skiPenetration > 0 && scene.depth-scene.skiPenetration >= .1,
+    'charge et pénétration du test mécanique');
   near(scene.layers[scene.weak].top, scene.depth, 1e-6, 'interface du test skieur');
   assert(sceneFrame(scene, 1.5).phase === 'fracture', 'rupture au passage du skieur');
   const held = releaseScene(sim, ci, 0, 'skier');

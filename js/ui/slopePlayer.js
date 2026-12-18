@@ -1,11 +1,13 @@
 import { fmtDate } from '../core/util.js';
 import { releaseScene, sceneFrame } from '../terrain/replay.js';
-import { prepareSection, drawRunout, grainColor } from './slopeScene.js';
+import { prepareSection, drawRunout } from './slopeScene.js';
+import { grainColor } from '../core/constants.js';
 import { t, getLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const centimeters = m => Number((m * 100).toFixed(1)).toLocaleString(getLang());
 const cm = m => centimeters(m) + ' cm';
+const decimal = x => x.toFixed(1).replace('.', getLang() === 'fr' ? ',' : '.');
 const grain = layer => t('grains.' + layer.grain + '.n');
 const date = time => fmtDate(time) + t('tzSuffix');
 
@@ -39,19 +41,21 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
   }
   function draw() {
     const frame = sceneFrame(scene, elapsed);
-    const active = scene.layers[selected];
-    section.draw(frame, selected, active && grain(active), scene.depth && cm(scene.depth));
+    section.draw(frame, selected, t('localSection'));
+    const seam = $('slopeInterface');
+    const released = frame.crack > 0;
+    seam.classList.toggle('released', released);
+    seam.classList.toggle('hidden', !(scene.depth > 0));
+    if (scene.depth > 0) seam.textContent = t(released ? 'releasePlane' : 'testPlane') + ' · ' + cm(scene.depth);
     const limit = scene.flow && scene.flow.runout >= scene.path.pts.at(-1).s;
-    if (scene.path) drawRunout(runout, scene, frame, {
-      start: t('releaseZone'), end: t(limit ? 'pathLimit' : 'runout'),
-    });
+    if (scene.path) drawRunout(runout, scene, frame);
     let phase = frame.phase;
     if (phase === 'loading' && scene.mode === 'natural') phase = 'natural';
     if (phase === 'fracture' && scene.event.kind !== 'slab') phase = 'sliding';
     if (phase === 'stopped' && limit) phase = 'limit';
     $('slopePhase').textContent = t('phases.' + phase);
     $('slopeSpeedInfo').textContent = scene.flow
-      ? [frame.seconds.toFixed(1) + ' s', Math.round(frame.s) + ' m', frame.v.toFixed(1) + ' m/s'].join('  ·  ')
+      ? ['t = ' + decimal(frame.seconds) + ' s', 's = ' + Math.round(frame.s) + ' m', 'v = ' + decimal(frame.v) + ' m/s'].join('  ·  ')
       : '';
     scrub.value = scene.duration ? Math.round(elapsed / scene.duration * 1000) : 0;
   }
@@ -59,6 +63,9 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
     selected = j;
     layer.value = String(j);
     const l = scene.layers[j];
+    $('slopeSelection').classList.toggle('hidden', !l);
+    $('slopeSelection').style.setProperty('--grain', l ? grainColor(l.type) : 'transparent');
+    $('slopeSelection').textContent = l ? l.grain + ' · ' + grain(l) + ' · ' + centimeters(l.top) + '–' + cm(l.bottom) : '';
     for (const bar of column.children) bar.classList.toggle('chosen', Number(bar.dataset.index) === j);
     $('packDetails').textContent = l ? [grain(l), cm(l.bottom - l.top), Math.round(l.rho) + ' kg/m³',
       l.T.toFixed(1) + ' °C', t('liquidWater') + ' ' + (l.lwc * 100).toFixed(1) + ' %',
@@ -75,7 +82,7 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
       bar.dataset.index = j;
       bar.style.top = (100 * l.top / scene.thickness) + '%';
       bar.style.height = (100 * (l.bottom - l.top) / scene.thickness) + '%';
-      bar.style.backgroundColor = grainColor(l);
+      bar.style.backgroundColor = grainColor(l.type);
       column.append(bar);
     }
     if (scene.depth > 0) {
@@ -105,8 +112,10 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
       event && (triggered || mode === 'inspect') && t('kinds.' + event.kind),
       layers[weak] && grain(layers[weak])].filter(Boolean).join(' · ');
     canvas.setAttribute('aria-label', [t('panelSlope'), t(result), $('slopeDepth').textContent, $('slopeWeak').textContent].join(' '));
-    runout.setAttribute('aria-label', t('runoutView'));
+    runout.setAttribute('aria-label', [t('runoutView'), flow && t('speedGraph')].filter(Boolean).join(' · '));
     runout.classList.toggle('hidden', !scene.path);
+    $('pathLegend').classList.toggle('hidden', !scene.path);
+    $('massKey').classList.toggle('hidden', !flow);
     speed.setAttribute('aria-label', t('playbackSpeed'));
     play.disabled = scrub.disabled = $('replayBtn').disabled = !scene.duration;
     play.setAttribute('aria-label', t(raf === null ? 'play' : 'pause'));
@@ -117,6 +126,10 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
       b.textContent = value;
       item.append(name + ' ', b);
       info.append(item);
+    }
+    if (mode === 'skier') {
+      metric(t('skierForce'), scene.skierLoad + ' N/m');
+      metric(t('skiDepth'), cm(scene.skiPenetration));
     }
     if (event) {
       if (event.kind === 'slab') metric(t('slabWindShare'), Math.round(event.windFraction * 100) + ' %');

@@ -329,6 +329,11 @@
         <div class="slope-stage">
           <div class="slope-film">
             <canvas id="cvSlope" height="416" role="img"></canvas>
+            <div class="section-key">
+              <span id="slopeSelection"></span>
+              <span id="slopeInterface"></span>
+            </div>
+            <div class="slope-progress"><strong id="slopePhase"></strong><span id="slopeSpeedInfo"></span></div>
             <div class="slope-transport">
               <button id="slopePlay" class="ghost"></button>
               <button id="replayBtn" class="ghost" data-i18n="replay"></button>
@@ -352,8 +357,11 @@
             </div>
           </div>
         </div>
-        <div class="slope-progress"><strong id="slopePhase"></strong><span id="slopeSpeedInfo"></span></div>
         <canvas id="cvRunout" height="166" role="img" data-i18n-title="runoutView"></canvas>
+        <div id="pathLegend" class="section-key">
+          <span data-i18n="releaseZone"></span>
+          <span id="massKey" data-i18n="massPosition"></span>
+        </div>
         <div id="slopeInfo" class="slopeinfo"></div>
         <p class="help flow-note" data-i18n="flowNote"></p>
       </section>

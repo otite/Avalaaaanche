@@ -53,9 +53,13 @@ Dans **Profil**, les flèches haut et bas parcourent les couches, y compris les 
 
 ## Pente et test skieur
 
-Sélectionne une exposition et une heure, puis lance **Test skieur**. Le trait pointillé situe l’interface étudiée. En cas de rupture, le trait devient rouge et la neige au-dessus se détache. Les profondeurs sont mesurées depuis la surface, perpendiculairement à la pente. La coupe agrandit la neige en conservant les proportions entre les couches. Clique sur la coupe ou utilise **Explorer les couches** pour lire le type de grain, l’épaisseur, la masse volumique sèche, la température et la teneur en eau liquide.
+Sélectionne une exposition et une heure, puis lance **Test skieur**. Les couleurs des couches et de la colonne latérale reprennent le mode **Type de grain** de la stratigraphie. La coupe conserve l’angle choisi et utilise la même échelle dans les deux directions. Les profondeurs sont mesurées depuis la surface, perpendiculairement à la pente. La flèche représente la charge linéique du skieur en N/m. Son point d’application indique l’enfoncement utilisé pour le calcul de SK. Clique sur la coupe ou utilise **Explorer les couches** pour lire les propriétés de chaque couche.
 
-**Départ spontané** s’active quand le moteur réunit les critères à l’heure et sur l’exposition choisies. Le **Journal des départs** permet de rejoindre directement un événement. Si le retrait de neige est activé, la relecture montre la coupe juste avant le départ et le test skieur porte sur la neige restante. La barre de lecture permet de ralentir ou de revoir la rupture. La vue du couloir illustre la trajectoire du centre de masse sur un profil idéalisé.
+Le tireté orange situe l’interface étudiée. Le segment rouge indique la base de la neige mobilisée. Lors d’un départ de plaque, la coupe illustre une translation selon le déplacement du centre de masse. Pour la neige humide ou sans cohésion, elle indique uniquement la zone mobilisée. Le modèle étend le même profil le long de la pente. La position de la cassure en amont et la durée de la séquence de rupture sont schématiques. Le modèle ne résout ni la propagation de la fracture ni la fragmentation.
+
+**Départ spontané** s’active quand le moteur réunit les critères à l’heure et sur l’exposition choisies. Le **Journal des départs** permet de rejoindre directement un événement. Si le retrait de neige est activé, la relecture montre la coupe juste avant le départ et le test skieur porte sur la neige restante. La barre de lecture permet de ralentir ou de revoir la rupture.
+
+Les graphiques suivent le centre de masse sur le profil idéalisé du couloir et sa vitesse en fonction du temps d’écoulement. Le profil utilise des échelles distinctes pour la distance horizontale et la hauteur au-dessus du bas du couloir. L’abscisse curviligne **s** est mesurée le long de la pente depuis le haut du couloir. Le calcul commence au milieu de la zone de départ. Si la masse atteint la fin du couloir en mouvement, la dernière vitesse calculée reste affichée.
 
 ## Analyse et confrontation aux observations
 

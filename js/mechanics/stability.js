@@ -120,7 +120,9 @@ export function stabilityProfile(layers, slopeDeg, p) {
     const zmin = Math.min(...zs), zmax = Math.max(...zs);
     zs.forEach((zz, j) => { out[j].rta += (zmax > zmin ? (zz - zmin) / (zmax - zmin) : 0) / 6; });
   }
-  return { layers: out, summary: summarize(layers, out, p) };
+  const summary = summarize(layers, out, p);
+  summary.skiPenetration = Pk * Math.cos(psi); // m, normale à la pente, comme dans Deff
+  return { layers: out, summary };
 }
 
 function emptySummary() {

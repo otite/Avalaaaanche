@@ -106,6 +106,7 @@ export const GRAIN = {
   RGwp: { code: 9, color: '#E79AAE', sym: '◐' },
 };
 export const GRAIN_BY_CODE = Object.entries(GRAIN).reduce((a, [k, v]) => { a[v.code] = k; return a; }, {});
+export const grainColor = code => GRAIN[GRAIN_BY_CODE[code]]?.color ?? '#999';
 
 // Types persistants (problème de couche fragile persistante, EAWS).
 export const PERSISTENT = new Set(['FC', 'DH', 'SH']);

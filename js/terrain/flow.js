@@ -48,7 +48,10 @@ export function runVoellmy(path, slabDepth, p, size = 3, rhoFlow = 300) {
     if (it % 5 === 0) traj.push({ t, s, v });
     if ((v <= 0.05 && t > 2) || s >= path.pts[path.pts.length - 1].s) break;
   }
-  traj.push({ t, s, v: 0 });
+  // La fin du couloir borne le calcul, sans imposer un arrêt physique.
+  const last = { t, s, v: s >= path.pts.at(-1).s ? v : 0 };
+  if (traj.at(-1)?.t === t) traj[traj.length - 1] = last;
+  else traj.push(last);
   const iStop = Math.min(path.pts.length - 1, Math.round(s / path.ds));
   const stop = path.pts[iStop];
   const alpha = deg(Math.atan2(-stop.z, stop.x));
