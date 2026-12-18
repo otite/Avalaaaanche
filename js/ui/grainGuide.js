@@ -7,6 +7,7 @@ export function createGrainGuide() {
   const $ = id => document.getElementById(id);
   const guide = $('grainGuide'), legend = $('stratLegend'), pick = $('grainPick');
   const current = $('grainCurrent'), follow = $('grainFollow');
+  const preview = $('grainPreview');
   const codes = Object.keys(GRAIN);
   let layer, manual, lang, mode, shown;
 
@@ -16,6 +17,13 @@ export function createGrainGuide() {
     current.hidden = !guide.open && !layer;
     current.textContent = code;
     current.style.setProperty('--grain', GRAIN[code].color);
+    preview.hidden = !layer;
+    if (layer && preview.dataset.code !== layer) {
+      preview.dataset.code = layer;
+      // L'image isole les identifiants de dégradés de ceux de la fiche ouverte.
+      preview.querySelector('img').src = 'data:image/svg+xml,' + encodeURIComponent(grainSketch(layer));
+    }
+    if (layer) preview.setAttribute('aria-label', t('guide.title') + ' · ' + t('grains.' + layer + '.n'));
     for (const button of legend.querySelectorAll('[data-grain]')) {
       button.setAttribute('aria-pressed', String(guide.open && code === button.dataset.grain));
     }
@@ -50,6 +58,13 @@ export function createGrainGuide() {
   guide.ontoggle = () => {
     if (!guide.open) manual = null;
     paint();
+  };
+  preview.onclick = () => {
+    manual = null;
+    guide.open = true;
+    paint();
+    guide.querySelector('summary').focus({ preventScroll: true });
+    guide.scrollIntoView({ block: 'start' });
   };
   $('grainPrev').onclick = () => step(-1);
   $('grainNext').onclick = () => step(1);

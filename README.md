@@ -43,6 +43,12 @@ Le bandeau et la rosace utilisent le même diagnostic horaire. **Avalanche** sig
 
 Les deux lignes du bandeau distinguent les mécanismes. Lance une simulation directement à l’heure et sur l’exposition choisies. Les deux tests peuvent désigner des couches différentes. Si le retrait de neige est activé, le test skieur porte sur la neige restante.
 
+## Navigation sur téléphone
+
+Après le calcul, **Manteau** s’ouvre sur la stratigraphie. Touche une couche puis passe à **Profil** pour la retrouver à la même heure. La vignette du grain ouvre sa fiche. En haut, la boussole permet de choisir un versant sur la rosace ou dans la liste.
+
+La barre du bas conserve l’heure quand tu changes de vue. **Bilan** présente le verdict, **Météo** donne accès aux courbes et au choix de la période, **Pente** ouvre le simulateur. Dans **Plus**, tu retrouves le BERA, l’analyse, les détails, le guide des grains, les projets, les réglages et les exports.
+
 ## Stratigraphie et profil
 
 Survole la **Stratigraphie** pour prévisualiser le profil d’une heure. Clique ou fais glisser puis relâche pour valider l’heure et la couche. Les flèches gauche et droite changent l’heure, avec Maj pour avancer ou reculer de 24 heures. Sélectionne un triangle rouge puis **Revoir le départ** pour lancer le simulateur sur cet événement.

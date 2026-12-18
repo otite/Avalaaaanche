@@ -1,0 +1,156 @@
+/* Navigation des résultats. L'assistant de création conserve ses propres commandes. */
+.mobile { display: none; }
+@media (max-width: 760px), (max-width: 960px) and (max-height: 510px) and (pointer: coarse) {
+  :root {
+    --safe-left: max(12px, env(safe-area-inset-left));
+    --safe-right: max(12px, env(safe-area-inset-right));
+    --dock: calc(146px + env(safe-area-inset-bottom));
+    --mobile-head: calc(66px + env(safe-area-inset-top));
+  }
+  html:has(.main:not(.hidden)) { scroll-padding-block: calc(var(--mobile-head) + 10px) calc(var(--dock) + 12px); }
+  body:has(.main:not(.hidden)) > .topbar, .run-status .completed,
+  .main #viewTabs, .main:not([data-screen="more"]) .project-tools,
+  .main:not([data-screen="weather"]) .timeline, .main:not([data-screen="summary"]) .hero,
+  .main[data-section="profile"] .stratPanel, .main[data-section="strat"] .profilePanel { display: none; }
+  .main { padding: 0 var(--safe-right) calc(var(--dock) + 20px) var(--safe-left); gap: 12px; }
+  .main .view, .main .hero { gap: 12px; min-width: 0; }
+  .main .card, [data-theme="light"] .main .card {
+    border: 1px solid var(--line); background: var(--panel); padding: 13px; border-radius: 16px;
+  }
+  :is(#mobileNav,.mobile-more,#mobileAspect) svg { width: 21px; height: 21px; fill: none; stroke: currentColor;
+    stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; flex: none; }
+  .main button, .main select, .wizard select { min-height: 42px; }
+  .main select { font-size: 16px; }
+  .mobile-head { display: flex; align-items: center; gap: 8px; position: sticky; z-index: 31; top: 0;
+    height: var(--mobile-head); padding: env(safe-area-inset-top) var(--safe-right) 0 var(--safe-left);
+    margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+    background: var(--panel); border-bottom: 1px solid var(--line2); }
+  #mobileProject { display: flex; align-items: center; flex: 1; background: transparent; gap: 10px; text-align: left;
+    border: none; color: var(--accent); padding: 0; min-width: 0; }
+  #mobileProject svg { flex: none; }
+  #mobileProject span { min-width: 0; }
+  #mobileName, #mobileTerrain { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #mobileName { color: var(--text); font-size: 16px; }
+  #mobileTerrain { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  #mobileAspect { display: flex; align-items: center; gap: 6px; padding: 0 9px; color: var(--accent); }
+  #mobileAspect strong { font-size: 14px; }
+  #mobileAspect svg:last-child { width: 14px; }
+  #aspectDialog { width: min(100%,470px); max-width: 100%; max-height: 90dvh; margin: auto auto 0;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 20px 20px 0 0;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  #aspectDialog::backdrop { background: #04162899; }
+  #aspectDialog .card { padding: 0; border: 0; }
+  #aspectDialog .card h2 { min-height: 44px; padding-right: 100px; }
+  #closeAspect { position: absolute; top: 10px; right: 16px; font-size: 14px; }
+  .mobile-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
+  #mobileTitle { flex: 1; margin: 0; font: 600 clamp(20px,5.6vw,25px)/1.2 var(--font-display); letter-spacing: -.025em; }
+  #mobileBack { padding: 0 8px; font-size: 14px; }
+  #mobileVerdict { display: inline-flex; gap: 6px; align-items: center; border-radius: 10px; font-weight: 600;
+    max-width: 45%; font-size: 13px; padding: 4px 10px; border: none;
+    background: color-mix(in srgb, currentColor 10%, var(--panel)); }
+  #mobileVerdict::before { content: ''; height: 7px; width: 7px; border-radius: 50%; background: currentColor; flex: none; }
+  #mobileVerdict.v-release { color: var(--v-release); }
+  .main:is([data-screen="summary"],[data-screen="more"]) #mobileVerdict,
+  .mobile-title:has(#mobileBack:not([hidden])) #mobileVerdict { display: none; }
+
+  /* Un curseur partagé reste au-dessus des cinq destinations. */
+  #mobileDock { display: block; position: fixed; inset: auto 0 0; z-index: 40;
+    padding: 0 var(--safe-right) env(safe-area-inset-bottom) var(--safe-left);
+    background: var(--panel); border-top: 1px solid var(--line2); box-shadow: 0 -4px 16px #071a2a12; }
+  #mobileDock .timebar { display: grid; grid-template-columns: 44px 1fr auto 44px; gap: 0; }
+  #mobileDock .timebar button { display: grid; place-items: center; padding: 0; border: 0; background: none;
+    color: var(--accent); font-size: 26px; width: 44px; height: 44px; }
+  #mobileDock #playBtn { grid-row: 2; font-size: 15px; height: 34px; min-height: 34px; }
+  #mobileDock #timeSlider { grid-row: 2; grid-column: 2/-1; margin: 0; width: 100%; min-height: 34px; }
+  #timeLabel { color: var(--text); text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #mobileDock .qmark { margin-left: 0; margin-right: 6px; }
+  #mobileNav { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); border-top: 1px solid var(--line); }
+  #mobileNav button { position: relative; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 4px; background: none; color: var(--muted); font-size: clamp(11px,3vw,13px);
+    border: 0; padding: 0; border-radius: 0; min-height: 66px; }
+  #mobileNav button[aria-current] { color: var(--accent); font-weight: 600; }
+  #mobileNav button[aria-current]::before { content: ''; position: absolute; inset: 0 20% auto;
+    height: 3px; border-radius: 0 0 4px 4px; background: currentColor; }
+  #mobileNav button[aria-current] svg { stroke-width: 2.3; }
+
+  .main[data-screen="snow"] .mobile-sections { display: grid; grid-template-columns: 1fr 1fr;
+    background: var(--panel2); border-radius: 12px; padding: 3px; }
+  .mobile-sections button { font-size: 14px; padding: 0 3px; background: none; border: 0; color: var(--muted); }
+  .mobile-sections [aria-pressed=true] { background: var(--panel); color: var(--accent); font-weight: 600;
+    border-radius: 9px; box-shadow: 0 1px 5px #0001; }
+  #stratTitle, #profileTitle, .slope-heading label, .slope-heading h2 > span:first-child { display: none; }
+  .main .stratPanel h2 .tools { margin-left: 0; flex: 1; min-width: 0; }
+  .main .stratPanel h2 .tools label { width: 100%; min-width: 0; justify-content: space-between; }
+  .main .stratPanel h2 .tools select { max-width: 70%; }
+  .main .stratPanel h2 { flex-wrap: nowrap; }
+  .stratPanel h2 [data-hint], .profilePanel h2 [data-hint] { order: 2; }
+  .main .view-snow .card h2 .sub { margin: 0; }
+  .main .view-snow .card h2 { margin-bottom: 6px; }
+  .main .legend { gap: 4px 8px; }
+  .main #stratLegend button[data-grain] { min-height: 36px; }
+  .main .snow-readout { padding: 9px; }
+  .main .stratPanel .snow-readout { display: flow-root; }
+  #stratRelease { margin-top: 5px; }
+  #grainPreview:not([hidden]) { display: grid; float: right; gap: 2px; padding: 0 0 3px; margin: 0 0 4px 8px;
+    overflow: hidden; color: var(--accent); background: var(--panel); font-size: 12px; }
+  .main .snow-readout > div { gap: 3px 8px; }
+  .main .layer-tools { flex-wrap: wrap; }
+  .main .profile-series button { padding: 0 3px; }
+  .main .verdict-badge { font-size: clamp(30px,10vw,46px); }
+  .main .verdict-text { font-size: 17px; }
+  .main .trigger-row > div { flex-basis: 145px; }
+  .main .trigger-row button { padding-inline: 8px; }
+  .main .bra-load select { max-width: 100%; min-width: 0; }
+  .main .hero { flex-direction: column; }
+  .main .hero > .card { flex: auto; }
+  #mobileBra { display: block; }
+  #mobileBra .bra-block { padding: 0 0 12px; border-top: 0; }
+  #mobilePeriod { display: block; }
+  #mobilePeriod summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 4px; min-height: 44px; font-size: 13px; border-bottom: 1px solid var(--line); }
+  #mobilePeriod strong { color: var(--accent); margin-left: auto; }
+  #mobilePeriod summary::after { content: '⌄'; color: var(--accent); }
+  #mobilePeriod[open] summary::after { transform: rotate(180deg); }
+  #mobilePeriod .window-head strong, #aspectLabel { display: none; }
+  #mobilePeriod .window-head { margin-top: 8px; }
+  .main .meteo-tools { order: 1; border: 0; padding: 0; }
+  .main .meteo-frame canvas { grid-row: 1; }
+  .main .meteo-frame { grid-template-columns: minmax(0,1fr); }
+  .main .slope-transport button { min-height: 38px; }
+  .main .slope-heading { margin-bottom: 10px; }
+  .main .slope-actions select { max-width: 100%; }
+  .main .slope-detail { padding: 12px; }
+  .main .indices { grid-template-columns: minmax(0,1fr) minmax(0,auto); overflow-wrap: anywhere; }
+  .main .analysis input[type=file] { max-width: 100%; }
+  .main .events td { padding-block: 12px; }
+
+  /* Accès aux outils de projet et aux vues complémentaires. */
+  .main[data-screen="more"] :is(.mobile-more,#mobileActions) { display: block; }
+  .main .mobile-more button { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+    padding: 0 4px; border: 0; background: transparent; min-height: 52px; border-radius: 0; font-size: 15px; }
+  .main .mobile-more button + button { border-top: 1px solid var(--line); }
+  .mobile-more svg { color: var(--accent); }
+  .mobile-more button::after { content: '›'; color: var(--muted); margin-left: auto; font-size: 22px; }
+  .project-tools, #mobileActions .actions { padding: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+  .project-tools > div { width: 100%; }
+  .project-tools h1 { font-size: 18px; }
+  #resultSiteMap { width: 100%; height: 106px; }
+  .project-tools button, #mobileActions .actions > button { flex: auto; font-size: 14px; padding: 5px 8px; }
+  #mobileActions .menu { width: 100%; }
+  #mobileActions .menu summary { width: 100%; justify-content: center; font-size: 14px; }
+  #mobileActions .menu-body { margin-top: 6px; position: static; min-width: 0; box-shadow: none; }
+  #mobileActions .menu-body hr { margin-block: 2px; }
+  .main .tipbox { position: fixed; width: min(320px,86vw); max-height: 45dvh; overflow-y: auto;
+    left: 0; right: 0; top: auto; bottom: calc(var(--dock) + 10px); margin-inline: auto; }
+  #aspectDialog .tipbox { bottom: 20px; }
+  .main :is(.mobile-head,.mobile-title) button { touch-action: manipulation; }
+}
+@media (max-width: 760px) and (max-height: 510px), (max-width: 960px) and (max-height: 510px) and (pointer: coarse) {
+  :root { --dock: calc(100px + env(safe-area-inset-bottom)); --mobile-head: 0px; }
+  .mobile-head { position: static; height: auto; padding-block: 6px; }
+  #mobileDock .timebar { display: flex; gap: 0; }
+  #mobileDock .timebar button { flex: none; }
+  #mobileDock .timebar [data-hint] { display: none; }
+  #mobileDock #timeLabel { margin-inline: 8px; }
+  #mobileNav button { min-height: 54px; }
+}

@@ -31,7 +31,7 @@ function clear(key) {
   delete jobs[key];
   el(key + 'Result').replaceChildren();
 }
-export function renderAnalysis(sim, ci, idx) {
+export function renderAnalysis(sim, ci, idx, visible = true) {
   if (sim !== current) { clear('station'); current = sim; position = null; }
   el('referenceFile').disabled = !sim?.done;
   if (referenceAspect !== ci || position == null) {
@@ -39,6 +39,7 @@ export function renderAnalysis(sim, ci, idx) {
   }
   const pos = ci + '/' + idx;
   if (pos !== position) { clear('ensemble'); position = pos; }
+  if (!visible) return;
   const s = sim?.snaps[ci][idx], r = sim?.recs[idx];
   for (const key of ['ensemble','station']) {
     const b = el(key + 'Btn');

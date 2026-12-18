@@ -12,6 +12,7 @@ import { listMassifs, fetchBulletins, fetchBulletinFor, riskAt, compareLevel, br
 import { braDialogHTML } from './ui/braDialog.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { createSlopePlayer } from './ui/slopePlayer.js';
+import { createMobileNavigation } from './ui/mobile.js';
 import { verdictLevel } from './mechanics/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
@@ -38,8 +39,12 @@ let visible = null, first = 0, last = 0;
 const weatherChart = createWeatherChart($('#cvMeteo'), selectHour);
 const snowCharts = createSnowCharts(selectHour, event => selectEvent(state.sim.events.indexOf(event)));
 const slopePlayer = createSlopePlayer({
-  onEvent: selectEvent, stopTimeline,
-  onAspect(ci) { stopTimeline(); state.ci = ci; render(); },
+  onEvent: selectEvent, stopTimeline, onAspect: changeAspect,
+});
+const mobile = createMobileNavigation({
+  navigate: showView, changeAspect, redraw: render,
+  shiftHour(delta) { selectHour(state.idx - first + delta); },
+  stop() { stopTimeline(); slopePlayer.pause(); },
 });
 const hide = (selector, hidden) => $(selector).classList.toggle('hidden', hidden);
 
@@ -429,13 +434,11 @@ function renderWindow(box, [start, end]) {
   const from = view.mode === 'all' ? start : view.mode === 'custom' ? view.from :
     iso(Math.max(Date.parse(start), Date.parse(end) - (Number(view.mode) - 1) * 86400e3));
   const to = view.mode === 'custom' ? view.to : end;
+  if (results) $('#mobileDates').textContent = fmtDayISO(from) + ' → ' + fmtDayISO(to);
   summary.textContent = fmtDayISO(from) + ' → ' + fmtDayISO(to) + ' UTC · ' + t('historyFrom') + ' ' + fmtDayISO(start);
   const choices = ['7', '30', '90'].map(n => [n, n + ' ' + t('days')]);
   function change(next) {
-    if (results) {
-      state.playing = false;
-      $('#playBtn').textContent = '▶';
-    }
+    if (results) stopTimeline();
     state.window = next;
     if (results) { applyWindow(); render(); }
     else renderWindow(box, [start, end]);
@@ -496,16 +499,16 @@ function run(onDone) {
   if (state.bra && (state.bra.massif !== sim.session.massif || state.sim?.t0 !== sim.t0 || state.sim?.recs.length !== sim.recs.length)) {
     state.bra = null; $('#braInfo').textContent = '';
   }
-  if (!backup || backup.creating) showView('snow');
+  state.view = 'snow';
   backup = null; visible = null; first = 0; last = sim.recs.length - 1;
   const locked = document.querySelectorAll('#settingsBtn, [data-edit], #saveResult, #projectsBtn, #sessionFile, #exampleBtn');
   for (const el of locked) el.disabled = true;
-  state.playing = false;
-  $('#playBtn').textContent = '▶';
+  stopTimeline();
   slopePlayer.reset();
   state.sim = sim; state.idx = 0;
   $('#timeSlider').min = 0;
   $('#resultWindow').replaceChildren();
+  $('#mobileDates').textContent = '';
   status(t('running')); hide('#progressBarBox', false);
   showResults();
   $('#runBtn').disabled = true; $('#runBtn').textContent = t('running');
@@ -524,14 +527,18 @@ function run(onDone) {
       hide('#progressBarBox', true);
       applyWindow();
       $('#runBtn').disabled = false; $('#runBtn').textContent = t('run');
-      status(`${t('done')} · ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim.events.length} ${t('events')}`);
+      status(`${t('done')} · ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim.events.length} ${t('events')}`, false, true);
       render();
       if (typeof onDone === 'function') onDone();
     }
   };
   chunk();
 }
-function status(msg, err = false) { const s = $('#status'); s.textContent = msg; s.style.color = err ? 'var(--danger)' : ''; }
+function status(msg, err = false, completed = false) {
+  const s = $('#status');
+  s.textContent = msg; s.style.color = err ? 'var(--danger)' : '';
+  s.classList.toggle('completed', completed);
+}
 
 // ---------- rendu ----------
 let roseGeo = null, sectors = [], hovered = -1;
@@ -552,6 +559,12 @@ function renderRose(sim, idx, ci) {
   if (hovered >= 0) showRoseTip(hovered);
 }
 
+function changeAspect(ci) {
+  stopTimeline();
+  state.ci = ci;
+  showRoseTip(-1);
+  render();
+}
 function bindRose() {
   const canvas = $('#cvRose');
   const hit = e => {
@@ -570,7 +583,11 @@ function bindRose() {
     if (ci !== hovered) showRoseTip(ci);
   };
   canvas.onpointerleave = canvas.onblur = () => showRoseTip(-1);
-  canvas.onclick = e => select(hit(e));
+  canvas.onclick = e => {
+    const ci = hit(e);
+    if (ci >= 0 && $('#aspectDialog').open) { mobile.closeRose(); changeAspect(ci); }
+    else select(ci);
+  };
   canvas.onfocus = () => showRoseTip(state.ci);
   canvas.onkeydown = e => {
     if (e.key === 'Escape') { showRoseTip(-1); return; }
@@ -593,16 +610,18 @@ function render() {
   const braPts = state.bra && sim ? state.bra.snow
     .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, sim.p.altitude, ci === 0 ? 'FLAT' : colId) }))
     .filter((p) => p.v != null).map((p) => ({ t: p.t, HS: p.v / 100 })) : [];
-  weatherChart.update(visible || sim, ci, idx - first, state.bra, braPts);
-  snowCharts.update(visible || sim, ci, idx - first, state.colorBy, sim.t0);
+  if (!mobile.active || state.view === 'weather') weatherChart.update(visible || sim, ci, idx - first, state.bra, braPts);
+  if (!mobile.active || state.view === 'snow' || state.view === 'more') snowCharts.update(visible || sim, ci, idx - first, state.colorBy, sim.t0);
   const snap = sim.snaps[ci][idx];
   $('#timeLabel').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '—';
-  renderRose(sim, idx, ci);
+  $('#timeSlider').setAttribute('aria-valuetext', $('#timeLabel').textContent);
+  if (!mobile.active || state.view === 'summary' || $('#aspectDialog').open) renderRose(sim, idx, ci);
+  else sectors = []; // renderVerdict calcule alors uniquement le versant affiché.
   renderVerdict(snap);
-  renderIndices(snap);
-  renderAnalysis(sim, ci, idx);
-  renderEvents();
-  renderBraTable();
+  mobile.update(sim, ci, idx, first, last);
+  if (!mobile.active || state.view === 'details') { renderIndices(snap); renderEvents(); }
+  renderAnalysis(sim, ci, idx, !mobile.active || state.view === 'analysis');
+  if (!mobile.active || state.view === 'bra') renderBraTable();
   if (state.view === 'slope') slopePlayer.update(sim, ci, idx);
   else slopePlayer.pause();
 }
@@ -809,12 +828,16 @@ function renderEvents() {
     tr.onkeydown = (k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); selectEvent(+tr.dataset.i); } };
   });
 }
-function selectEvent(i) {
-  const sim = state.sim, e = sim.events[i];
-  if (!e) return;
+function locateEvent(e) {
+  const sim = state.sim;
   state.ci = sim.cols.findIndex(c => c.id === e.aspect);
   state.idx = sim.snaps[state.ci].findIndex(s => s.natural === e);
   revealIndex();
+}
+function selectEvent(i) {
+  const e = state.sim.events[i];
+  if (!e) return;
+  locateEvent(e);
   playTrigger('natural', state.view !== 'slope');
 }
 
@@ -829,7 +852,7 @@ function playTrigger(mode, reveal = true) {
 function showWelcome(show) {
   $('#welcome').classList.toggle('hidden', !show);
 }
-// Exemple guidé : scénario « givre enfoui », puis lecture du premier départ sur couche persistante.
+// Cadrer la stratigraphie sur le départ sans lancer sa relecture.
 function runExample() {
   if (picking || $('#dem').disabled || loading) { error(t('waitingTerrain')); return; }
   showWelcome(false);
@@ -840,15 +863,15 @@ function runExample() {
     const evs = state.sim.events;
     if (!evs.length) return;
     // de préférence un départ sur le givre enfoui, sinon le premier départ sur une couche persistante
-    const sh = evs.findIndex((e) => e.weakType === 'SH');
-    const i = sh >= 0 ? sh : Math.max(0, evs.findIndex((e) => e.problem === 'persistent'));
-    selectEvent(i);
+    locateEvent(evs.find(e => e.weakType === 'SH') ?? evs.find(e => e.problem === 'persistent') ?? evs[0]);
+    render();
   });
 }
 
 function stopTimeline() {
   state.playing = false;
   $('#playBtn').textContent = '▶';
+  $('#playBtn').setAttribute('aria-label', t('play'));
 }
 
 // ---------- exports ----------
@@ -955,6 +978,7 @@ function review() {
 
 function showStep(index, focus = true) {
   slopePlayer.pause();
+  mobile.layout(false, state.view);
   step = index;
   hide('.main', true); hide('#wizard', false); hide('#settingsBtn', true);
   hide('#cancelProject', !backup); hide('#quickExample', index !== 0 || !!backup);
@@ -980,15 +1004,15 @@ function showResults() {
   step = -1;
   hide('#welcome', true);
   hide('.main', false); hide('#wizard', true); hide('#settingsBtn', false);
+  layoutView(state.view, true);
   $('#projectTitle').textContent = state.sim.session.name;
   const meta = state.sim.forcing.meta;
   $('#projectWeather').textContent = [meta.source, meta.station?.nom].filter(Boolean).join(' · ');
-  showSiteMap($('#resultSiteMap'), state.sim.p, () => $('[data-edit="0"]').click());
   window.scrollTo(0, 0);
 }
 function beginEdit() {
   if (backup || !state.sim?.done) return;
-  state.playing = false; $('#playBtn').textContent = '▶';
+  stopTimeline();
   const values = {};
   for (const id of ['apiStart','apiEnd','scStart','scSeed','projectName','siteMassif','fileAlt','placeSearch','stationSort']) {
     const el = $('#' + id);
@@ -1087,10 +1111,19 @@ function newProject() {
   picker?.setView(state.p.latitude, state.p.longitude);
   setSource('api'); showStep(0); refreshLang();
 }
-function showView(view) {
+function layoutView(requested, opening = false) {
+  const view = mobile.normalize(requested);
+  const siteVisible = !opening && (!mobile.active || state.view === 'more');
   state.view = view;
+  mobile.layout(step === -1, view);
   document.querySelectorAll('#viewTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
+  if (!siteVisible && (!mobile.active || view === 'more')) {
+    showSiteMap($('#resultSiteMap'), state.sim.p, () => $('[data-edit="0"]').click());
+  }
+}
+function showView(view) {
+  layoutView(view);
   render(); // les canevas d'une vue masquée n'ont pas de largeur : on redessine à l'affichage
 }
 function setTheme(theme) {
@@ -1113,8 +1146,7 @@ function updateSiteSummary() {
 
 function selectHour(relative) {
   if (!state.sim?.metLog.length || step !== -1) return;
-  state.playing = false;
-  $('#playBtn').textContent = '▶';
+  stopTimeline();
   state.idx = clamp(first + relative, first, Math.min(last, state.sim.metLog.length - 1));
   $('#timeSlider').value = state.idx;
   render();
@@ -1248,8 +1280,10 @@ function bind() {
   bindRose();
   $('#playBtn').onclick = () => {
     slopePlayer.pause();
-    state.playing = !state.playing;
-    $('#playBtn').textContent = state.playing ? '❚❚' : '▶';
+    if (state.playing) { stopTimeline(); return; }
+    state.playing = true;
+    $('#playBtn').textContent = '❚❚';
+    $('#playBtn').setAttribute('aria-label', t('pause'));
     const step = () => {
       if (!state.playing || !state.sim) return;
       const n = Math.min(last + 1, state.sim.snaps[0].length) - first;
@@ -1266,9 +1300,12 @@ function bind() {
     try { loadSession(JSON.parse(await f.text()), f.name); }
     catch (err) { status(t('loadErr') + ' · ' + err.message, true); }
   };
-  window.addEventListener('resize', () => render());
+  window.addEventListener('resize', () => {
+    if (step === -1) layoutView(state.view);
+    render();
+  });
   document.addEventListener('keydown', (e) => {
-    if (step !== -1 || !state.sim || $('#projects').open || $('#braDialog').open || ['INPUT','SELECT'].includes(e.target.tagName)) return;
+    if (step !== -1 || !state.sim || $('dialog[open]') || ['INPUT','SELECT'].includes(e.target.tagName)) return;
     const n = Math.min(last + 1, state.sim.snaps[0].length);
     if (e.key === 'ArrowRight') state.idx = Math.min(n - 1, state.idx + (e.shiftKey ? 24 : 1));
     else if (e.key === 'ArrowLeft') state.idx = Math.max(first, state.idx - (e.shiftKey ? 24 : 1));
@@ -1329,13 +1366,15 @@ function loadSession(s, filename) {
   showStep(2);
 }
 function refreshLang() {
+  $('#timeSlider').setAttribute('aria-label', t('mobile.hour'));
+  $('#playBtn').setAttribute('aria-label', t(state.playing ? 'pause' : 'play'));
   refreshDayFields();
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === getLang()));
   apply(); buildPresetSelect(); buildParams(); renderSegments();
   updateThemeBtn();
   if (step !== -1) showStep(step, false);
   else if (state.sim?.done) {
-    status(`${t('done')} · ${state.sim.events.length} ${t('events')}`);
+    status(`${t('done')} · ${state.sim.events.length} ${t('events')}`, false, true);
     renderWindow($('#resultWindow'), [iso(state.sim.t0), iso(state.sim.recs.at(-1).t)]);
   }
   render();

@@ -2,7 +2,7 @@
 <html lang="fr" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Avalaaaanche — simulateur du manteau neigeux</title>
   <script>document.documentElement.dataset.theme = localStorage.getItem('ava.theme') || 'dark';</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/mobile.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 28 L14 6 L20 16 L24 10 L30 28Z' fill='%237cc4ff'/></svg>">
 </head>
 <body>
@@ -174,7 +175,36 @@
       </div>
     </section>
 
-  <main class="main hidden">
+  <main class="main hidden" data-screen="snow" data-section="strat">
+    <header class="mobile mobile-head">
+      <button id="mobileProject" data-screen="more">
+        <svg width="32" height="26" viewBox="0 0 42 32" aria-hidden="true"><path fill="currentColor" d="M1 29 16 3l7 12 6-9 12 23Z"/><path fill="var(--panel)" d="m9 20 7-12 5 9-5-3-3 5-1-2zM24 18l5-7 5 10-5-4-2 3Z"/></svg>
+        <span><strong id="mobileName"></strong><small id="mobileTerrain"></small></span>
+      </button>
+      <button id="mobileAspect" aria-haspopup="dialog" aria-controls="aspectDialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>
+        <strong></strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </header>
+    <dialog id="aspectDialog" aria-labelledby="roseTitle">
+      <button class="ghost" id="closeAspect" data-i18n="close"></button>
+      <label><span data-i18n="aspect"></span><select id="mobileAspectList"></select></label>
+    </dialog>
+    <div class="mobile mobile-title">
+      <button class="ghost" id="mobileBack" data-screen="more">‹ <span data-i18n="more"></span></button>
+      <h2 id="mobileTitle"></h2>
+      <button id="mobileVerdict" data-screen="summary"></button>
+    </div>
+    <div class="mobile mobile-sections">
+      <button data-section="strat" aria-pressed="true" data-i18n="panelStrat"></button>
+      <button data-section="profile" aria-pressed="false" data-i18n="panelProfile"></button>
+    </div>
+    <div class="mobile mobile-more card">
+      <button data-screen="bra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h6"/></svg><span data-i18n="viewBra"></span></button>
+      <button data-screen="analysis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M9 15V9m5 6V5m5 10v-4"/></svg><span data-i18n="analysis"></span></button>
+      <button data-screen="details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></svg><span data-i18n="viewDetails"></span></button>
+      <button id="mobileGuide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></svg><span data-i18n="guide.title"></span></button>
+    </div>
     <div class="inline project-tools">
       <div class="inline project-heading">
         <div id="resultSiteMap" class="hidden"></div>
@@ -186,6 +216,7 @@
         <button id="saveResult" class="ghost" data-i18n="saveProject"></button>
       </div>
     </div>
+    <div id="mobileActions" class="mobile"></div>
     <dialog id="braDialog" class="bra-dialog" aria-labelledby="braDlgTitle"></dialog>
     <div class="hero">
       <section class="card verdict" id="verdictPanel" aria-live="polite">
@@ -236,6 +267,9 @@
     </div>
 
     <section class="card timeline" id="meteoPanel">
+      <details class="mobile" id="mobilePeriod">
+        <summary><span data-i18n="displayPeriod"></span><strong id="mobileDates"></strong></summary>
+      </details>
       <div id="resultWindow"></div>
       <div class="meteo-header">
         <h2 class="eyebrow"><span id="meteoTitle" data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
@@ -251,9 +285,11 @@
       </div>
       <div id="meteoNotes" class="help"></div>
       <div class="timebar">
+        <button class="mobile" id="prevHour">‹</button>
         <button id="playBtn" class="icon" aria-label="Lecture">▶</button>
         <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
         <span id="timeLabel" class="time-label"></span><span data-hint="utcNote" data-hint-pos="up right"></span>
+        <button class="mobile" id="nextHour">›</button>
       </div>
     </section>
 
@@ -283,6 +319,10 @@
           <div id="stratProbe" class="hidden"><i></i></div>
         </div>
         <div class="snow-readout">
+          <button type="button" class="mobile" id="grainPreview" aria-controls="grainGuide" hidden>
+            <img width="66" height="52" alt="" loading="lazy">
+            <span data-i18n="mobile.guide"></span>
+          </button>
           <div><strong id="stratTime"></strong><span id="stratHS"></span></div>
           <div><span id="stratGrain"></span><span id="stratValue"></span></div>
           <button class="ghost hidden" id="stratRelease" data-i18n="seeRelease"></button>
@@ -401,6 +441,7 @@
     <div class="view hidden" data-view="bra" role="tabpanel">
       <section class="card braPanel" id="braPanel">
         <h2><span data-i18n="panelBra"></span><span data-hint="hintBra"></span><span class="sub" id="braSummary"></span></h2>
+        <div id="mobileBra" class="mobile"></div>
         <div id="braTable" class="events tall"></div>
       </section>
     </div>
@@ -430,6 +471,15 @@
         <h2><span data-i18n="panelEvents"></span><span data-hint="hintEvents"></span><span class="sub" id="evCount"></span></h2>
         <div id="events" class="events tall"></div>
       </section>
+    </div>
+    <div id="mobileDock" class="mobile">
+      <nav id="mobileNav">
+        <button data-screen="summary"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg><span data-i18n="mobile.summary"></span></button>
+        <button data-screen="weather"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15a5 5 0 0 1 .6-10A6 6 0 0 1 18 7a4 4 0 0 1 0 8M7 19h.1M12 16h.1M12 21h.1M17 19h.1"/></svg><span data-i18n="weatherStep"></span></button>
+        <button data-screen="snow" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span data-i18n="mobile.snow"></span></button>
+        <button data-screen="slope"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 10 4l5 8 3-4 4 12ZM7 10l3 2 3-3"/></svg><span data-i18n="mobile.slope"></span></button>
+        <button data-screen="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span data-i18n="more"></span></button>
+      </nav>
     </div>
   </main>
   <script type="module" src="js/main.js"></script>
