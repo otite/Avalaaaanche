@@ -39,6 +39,10 @@ export function parseBRA(xml) {
   const nf = tags(main, 'NEIGEFRAICHE')[0];
   const meteo = first(main, 'METEO');
   const stab = first(main, 'STABILITE').body;
+  // Avant décembre 2023, STABILITE n'a pas de TITRE. Dès 2020 environ, son TEXTE commence par un titre
+  // en majuscules (« PLAQUES EN NORD, NEIGE HUMIDE EN SUD »), repris ici et retiré du texte.
+  const texte = longText(stab, 'TEXTE'), line = texte.split('\n')[0].trim();
+  const head = !textOf(stab, 'TITRE') && line.length <= 150 && /\p{Lu}/u.test(line) && !/\p{Ll}/u.test(line) ? line : '';
   return {
     massif: root.MASSIF || '',
     issued: root.DATEBULLETIN || '',
@@ -48,11 +52,11 @@ export function parseBRA(xml) {
       alt: int(r.ALTITUDE), max: int(r.RISQUEMAXI), j2: int(r.RISQUEMAXIJ2), comment: r.COMMENTAIRE || '',
     },
     aspects: Object.fromEntries(ASPECT_KEYS.map((k) => [k, p[k] === 'true'])),
-    title: textOf(first(main, 'STABILITE').body, 'TITRE'),
+    title: textOf(stab, 'TITRE') || head,
     natural: textOf(cart, 'NATUREL'),
     accidental: textOf(cart, 'ACCIDENTEL'),
     summary: longText(cart, 'RESUME'),
-    stability: longText(stab, 'TEXTESANSTITRE') || longText(stab, 'TEXTE'),
+    stability: longText(stab, 'TEXTESANSTITRE') || (head ? texte.split('\n').slice(1).join('\n').trim() : texte),
     quality: longText(first(main, 'QUALITE').body, 'TEXTE'),
     weather: {
       comment: longText(meteo.body, 'COMMENTAIRE'), alt1: int(meteo.a.ALTITUDEVENT1), alt2: int(meteo.a.ALTITUDEVENT2),
@@ -105,11 +109,25 @@ async function listDay(iso) {
   return [...html.matchAll(/href="([^"]+\.xml)"/g)].map((m) => decodeURIComponent(m[1].split('/').pop()));
 }
 
-// Massifs disponibles (d'après le dernier jour publié parmi les 5 derniers).
+// Clé d'un massif dans les noms de fichiers. Les noms ont changé en décembre 2023 : ARAVIS → Aravis,
+// ASPE-OSSAU → Aspe Ossau, ANDORRE → Andorre (massif), HAUT-VAR_HAUT-VERDON → Haut-Var Haut-Verdon,
+// ORLU__ST_BARTHELEMY → Orlu St-Barthelemy. Sans clé commune, aucun bulletin antérieur n'était trouvé.
+// Majuscules sans accents, séparateurs unifiés : vérifié par l'attribut ID sur les 36 massifs, de 2017
+// à 2026. Seul le massif 20 demande un alias : il est aussi publié sous « Embrunnais Parpaillon ».
+const MASSIF_ALIAS = { 'EMBRUNNAIS-PARPAILLON': 'EMBRUNAIS-PARPAILLON' };
+export function massifKey(name) {
+  const k = String(name).normalize('NFD').replace(/\p{M}/gu, '').replace(/\s*\(massif\)\s*$/i, '')
+    .toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return MASSIF_ALIAS[k] ?? k;
+}
+const fileMassif = (f) => f.replace(/_\d{14}\.xml$/, '');
+const fileStamp = (f) => f.match(/_(\d{14})\.xml$/)?.[1] ?? '';
+
+// Massifs disponibles (d'après le dernier jour publié parmi les 5 derniers), un nom par massif.
 export async function listMassifs(today = new Date().toISOString().slice(0, 10)) {
   for (let k = 0; k < 6; k++) {
     const files = await listDay(addDays(today, -k));
-    if (files.length) return [...new Set(files.map((f) => f.replace(/_\d{14}\.xml$/, '')))].sort((a, b) => a.localeCompare(b, 'fr'));
+    if (files.length) return [...new Map(files.map((f) => [massifKey(fileMassif(f)), fileMassif(f)])).values()].sort((a, b) => a.localeCompare(b, 'fr'));
   }
   return [];
 }
@@ -117,9 +135,10 @@ export async function listMassifs(today = new Date().toISOString().slice(0, 10))
 const cache = new Map();
 // Bulletin d'un massif rédigé le jour iso (le dernier publié ce jour-là, s'il y en a plusieurs).
 export async function fetchBulletin(massif, iso) {
-  const k = `${massif}|${iso}`;
+  const key = massifKey(massif), k = `${key}|${iso}`;
   if (cache.has(k)) return cache.get(k);
-  const files = (await listDay(iso)).filter((f) => f.replace(/_\d{14}\.xml$/, '') === massif).sort();
+  const files = (await listDay(iso)).filter((f) => massifKey(fileMassif(f)) === key)
+    .sort((a, b) => fileStamp(a).localeCompare(fileStamp(b)));
   let b = null;
   if (files.length) {
     const name = files[files.length - 1];

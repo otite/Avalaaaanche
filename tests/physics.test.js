@@ -339,6 +339,30 @@ test('BERA : fenêtre du bulletin (textes échappés, sections)', async () => {
   assert(html.includes('class="risk r3 big"'), 'risque maximal');
 });
 
+test('BERA avant décembre 2023 : noms de massifs et titre en tête du texte', async () => {
+  const { massifKey } = await import('../js/forcing/bra.js');
+  // Noms de fichiers relevés dans l'archive, vérifiés par l'attribut ID (massifs 2, 20, 22, 65, 71, 72).
+  for (const [before, after] of [['ARAVIS', 'Aravis'], ['ASPE-OSSAU', 'Aspe Ossau'], ['ANDORRE', 'Andorre (massif)'],
+    ['HAUT-VAR_HAUT-VERDON', 'Haut-Var Haut-Verdon'], ['ORLU__ST_BARTHELEMY', 'Orlu St-Barthelemy'],
+    ['EMBRUNAIS-PARPAILLON', 'Embrunnais Parpaillon'], ['EMBRUNAIS-PARPAILLON', 'Embrunais Parpaillon'], ['DEVOLUY', 'Dévoluy']])
+    assert(massifKey(before) === massifKey(after), `${before} ≠ ${after}`);
+  assert(massifKey('Haute-Maurienne') !== massifKey('Maurienne'), 'massifs distincts');
+  // Format ancien (Aspe Ossau, 10/02/2023) : racine Bulletins, nom en majuscules, titre dans TEXTE.
+  const old = `<?xml version="1.0" encoding="utf-8"?><Bulletins nombre="1">
+<BULLETINS_NEIGE_AVALANCHE TYPEBULLETIN="BRA" ID="65" MASSIF="ASPE-OSSAU" DATEBULLETIN="2023-02-10T16:00:00" DATEVALIDITE="2023-02-11T18:00:00">
+<CARTOUCHERISQUE><RISQUE RISQUE1="2" LOC1="" ALTITUDE="" RISQUE2="" LOC2="" RISQUEMAXI="2" /></CARTOUCHERISQUE>
+<STABILITE><TEXTE>PLAQUES EN NORD, NEIGE HUMIDE EN SUD
+Situations avalancheuses typiques : neige vent&#233;e, neige humide.</TEXTE></STABILITE>
+</BULLETINS_NEIGE_AVALANCHE></Bulletins>`;
+  const b = parseBRA(old);
+  assert(b.massif === 'ASPE-OSSAU' && b.valid === '2023-02-11' && riskAt(b, 2000) === 2, 'bulletin lu');
+  assert(b.title === 'PLAQUES EN NORD, NEIGE HUMIDE EN SUD', 'titre repris du texte');
+  assert(b.stability === 'Situations avalancheuses typiques : neige ventée, neige humide.', 'texte sans le titre');
+  // Avant 2020, pas de titre : la première ligne en minuscules reste dans le texte.
+  const older = parseBRA(old.replace('PLAQUES EN NORD, NEIGE HUMIDE EN SUD', 'Manteau neigeux souvent instable.'));
+  assert(older.title === '' && older.stability.startsWith('Manteau neigeux souvent instable.'), 'pas de titre inventé');
+});
+
 test('BERA : hauteur de neige interpolée à l’altitude', () => {
   const lv = parseBRA(BRA_XML).hs[1].levels;
   assert(hsAt(lv, 1750, 'N') === 77.5 && hsAt(lv, 1750, 'S') === 57.5, 'interpolation linéaire');
