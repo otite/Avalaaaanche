@@ -1088,6 +1088,9 @@ function selectHour(relative) {
   render();
 }
 
+// Masque de relief : versant du point (retiré du masque) et part du ciel visible.
+const demText = (h) => fill(t('demInfo'), { slope: Math.round(h.plane.slope), aspect: ASPECT_KEYS[Math.round(h.plane.aspect / 45) % 8], sky: h.sky.toFixed(2) });
+
 function bind() {
   bindAnalysis(state);
   $('#multi').onchange = () => { useStation(state.mfStationId); updateWeather(); };
@@ -1103,7 +1106,7 @@ function bind() {
       const profile = await fetchHorizon(latitude, longitude);
       if (params !== state.p || latitude !== state.p.latitude || longitude !== state.p.longitude) return;
       state.p.horizon = profile;
-      out.textContent = t('skyView') + ' ' + profile.sky.toFixed(2) + ' · ' + profile.angles.map(a => Math.round(a) + '°').join(' ');
+      out.textContent = demText(profile) + ' · ' + profile.angles.map(a => Math.round(a) + '°').join(' ');
       btn.dataset.i18n = 'removeDem'; btn.textContent = t('removeDem');
     } catch (e) { out.textContent = t('loadErr') + ' · ' + e.message; }
     finally { btn.disabled = false; error(''); }
@@ -1272,9 +1275,15 @@ function loadSession(s, filename) {
   }
   state.window = ['all', '7', '30', '90', 'custom'].includes(s.window?.mode) && records?.length && bounds(records, s.window)
     ? s.window : { mode: 'all' };
-  if (state.p.horizon) {
+  // Un masque enregistré avant la séparation du versant comptait la pente du point comme du relief.
+  // Ses altitudes n'ont pas été conservées : il faut le recalculer.
+  if (state.p.horizon && !state.p.horizon.plane) {
+    delete state.p.horizon;
+    $('#dem').dataset.i18n = 'dem';
+    $('#demInfo').textContent = t('demOutdated');
+  } else if (state.p.horizon) {
     $('#dem').dataset.i18n = 'removeDem';
-    $('#demInfo').textContent = t('skyView') + ' ' + state.p.horizon.sky.toFixed(2);
+    $('#demInfo').textContent = demText(state.p.horizon);
   }
   state.segments = s.segments || state.segments;
   state.start = parseDay(s.start) || state.start;

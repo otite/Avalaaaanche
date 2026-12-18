@@ -193,6 +193,8 @@ export default {
   cancelAction: 'Cancel',
   dem: 'Compute site horizon',
   removeDem: 'Remove horizon mask',
+  demInfo: 'Site slope: {slope}° {aspect}, left out of the mask (columns are typical slopes) · sky view {sky}',
+  demOutdated: 'This session’s mask comes from a version that counted the site’s own slope as relief. Compute the site horizon again.',
   network: 'Combine up to 5 nearby stations',
   phaseLaw: 'Precipitation phase',
   air: 'Air temperature',

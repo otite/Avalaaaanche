@@ -6,18 +6,55 @@ export function horizonAt(profile, az) {
   return profile.angles[i] * (1 - f) + profile.angles[(i + 1) % n] * f;
 }
 
+export const RANGES = [150, 400, 900, 2000, 4500, 9000];
+const RAD = Math.PI / 180;
+
+// Relief au-delà du versant. Les colonnes sont des versants types du site : la pente sur laquelle se
+// trouve le point ne doit pas ombrer les autres orientations. Sur un versant nord de 35°, l'horizon
+// brut culminait à 35° au sud et privait les neuf colonnes du soleil direct de l'hiver (colonne sud :
+// −83 %). Pour la colonne qui a l'orientation du versant, cos I assure déjà cet ombrage.
+// Un plan est ajusté (moindres carrés) aux cercles de 150 et 400 m. Seul le relief qui dépasse ce plan
+// côté amont, ou l'horizontale côté aval, est conservé. Sur un replat, le masque ne baisse que de la
+// pente du replat, au plus (Col de Porte, 4° : 11° → 7° au sud). Le versant d'en face et le relief qui
+// dépasse le prolongement de la pente restent visibles (point par défaut, versant NNO de 30° : 48° → 32°
+// au sud, le massif au sud-est).
+// z : altitude du point, puis z[1 + i·6 + k] sur le rayon i (azimut i·22.5°) à la distance RANGES[k].
+export function horizonProfile(lat, lon, z) {
+  const n = RANGES.length, ray = (i) => [Math.sin(i * Math.PI / 8), Math.cos(i * Math.PI / 8)];
+  let sxx = 0, sxy = 0, syy = 0, sxz = 0, syz = 0;
+  for (let i = 0; i < 16; i++) for (let k = 0; k < 2; k++) {
+    const [ex, ny] = ray(i), x = RANGES[k] * ex, y = RANGES[k] * ny, dz = z[1 + i * n + k] - z[0];
+    sxx += x * x; sxy += x * y; syy += y * y; sxz += x * dz; syz += y * dz;
+  }
+  const det = sxx * syy - sxy * sxy;
+  const a = (sxz * syy - syz * sxy) / det, b = (syz * sxx - sxz * sxy) / det; // pente vers l'est, vers le nord
+  const raw = [], angles = [];
+  for (let i = 0; i < 16; i++) {
+    const [ex, ny] = ray(i);
+    let full = 0, beyond = 0;
+    RANGES.forEach((d, k) => {
+      const dz = z[1 + i * n + k] - z[0], plane = d * (a * ex + b * ny);
+      full = Math.max(full, Math.atan2(dz, d));
+      beyond = Math.max(beyond, Math.atan2(dz - Math.max(0, plane), d));
+    });
+    raw.push(full / RAD); angles.push(beyond / RAD);
+  }
+  return {
+    lat, lon, angles, raw,
+    sky: angles.reduce((s, h) => s + Math.cos(h * RAD) ** 2, 0) / angles.length,
+    plane: { slope: Math.atan(Math.hypot(a, b)) / RAD, aspect: (Math.atan2(-a, -b) / RAD + 360) % 360 },
+  };
+}
+
 export async function fetchHorizon(lat, lon) {
-  const latitude = [lat], longitude = [lon], ranges = [150, 400, 900, 2000, 4500, 9000];
-  const rad = Math.PI / 180;
-  for (let i = 0; i < 16; i++) for (const d of ranges) {
+  const latitude = [lat], longitude = [lon];
+  for (let i = 0; i < 16; i++) for (const d of RANGES) {
     latitude.push((lat + d * Math.cos(i * Math.PI / 8) / 111320).toFixed(5));
-    longitude.push((lon + d * Math.sin(i * Math.PI / 8) / (111320 * Math.cos(lat * rad))).toFixed(5));
+    longitude.push((lon + d * Math.sin(i * Math.PI / 8) / (111320 * Math.cos(lat * RAD))).toFixed(5));
   }
   const res = await fetch('https://api.open-meteo.com/v1/elevation?' + new URLSearchParams({ latitude, longitude }));
   if (!res.ok) throw Error('Open-Meteo ' + res.status);
   const { elevation: z } = await res.json();
   if (z?.length !== latitude.length || !z.every(Number.isFinite)) throw Error('DEM');
-  const angles = Array.from({ length: 16 }, (_, i) => Math.max(0, ...ranges.map((d, k) =>
-    Math.atan2(z[1 + i * ranges.length + k] - z[0], d) / rad)));
-  return { lat, lon, angles, sky: angles.reduce((s, a) => s + Math.cos(a * rad) ** 2, 0) / angles.length };
+  return horizonProfile(lat, lon, z);
 }

@@ -199,6 +199,8 @@ export default {
   cancelAction: 'Interrompre',
   dem: 'Calculer l’horizon du site',
   removeDem: 'Retirer le masque de relief',
+  demInfo: 'Versant du point : {slope}° {aspect}, exclu du masque (les colonnes sont des versants types) · ciel visible {sky}',
+  demOutdated: 'Le masque de cette session date d’une version qui comptait la pente du point comme du relief. Recalculez l’horizon du site.',
   network: 'Combiner jusqu’à 5 stations proches',
   phaseLaw: 'Phase des précipitations',
   air: 'Température de l’air',

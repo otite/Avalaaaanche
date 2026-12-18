@@ -719,6 +719,31 @@ test('Scénario « givre enfoui » : le nombre de couches reste sous la cible', 
   assert(peak <= DEFAULT_PARAMS.maxLayers, `${peak} couches`);
 });
 
+test('Masque de relief : le versant du point n’ombre pas les versants types', async () => {
+  const { horizonProfile, RANGES } = await import('../js/terrain/horizon.js');
+  // Altitudes au format de l'API : point, puis 16 rayons × 6 distances.
+  const dem = (f) => [f(0, 0), ...Array.from({ length: 16 }, (_, i) => RANGES.map(d => f(d * Math.sin(i * Math.PI / 8), d * Math.cos(i * Math.PI / 8)))).flat()];
+  const tan35 = Math.tan(35 * Math.PI / 180);
+  // Versant nord uniforme de 35° : le terrain monte vers le sud.
+  const north = horizonProfile(45.9, 6.4, dem((x, y) => 2000 - y * tan35));
+  near(north.plane.slope, 35, 1e-6, 'pente du versant'); near(north.plane.aspect, 0, 1e-6, 'versant nord');
+  near(north.raw[8], 35, 1e-6, 'horizon brut au sud');
+  assert(north.angles.every(a => Math.abs(a) < 1e-6) && Math.abs(north.sky - 1) < 1e-9, 'aucun relief au-delà du versant');
+  // Replat face à une crête au sud (800 m plus haut, à partir de 2 km) : le masque est conservé.
+  const ridge = horizonProfile(45.9, 6.4, dem((x, y) => 2000 + (y < -1500 ? 800 : 0)));
+  near(ridge.plane.slope, 0, 1e-6, 'replat');
+  near(ridge.angles[8], Math.atan2(800, 2000) * 180 / Math.PI, 1e-6, 'crête conservée');
+  assert(ridge.angles.every((a, i) => a === ridge.raw[i]), 'replat : masque inchangé');
+  // Versant nord sous une paroi qui le dépasse de 600 m à 2 km : seul l'excès compte.
+  const wall = horizonProfile(45.9, 6.4, dem((x, y) => 2000 - y * tan35 + (y < -1500 ? 600 : 0)));
+  near(wall.angles[8], Math.atan2(600, 2000) * 180 / Math.PI, 1e-6, 'paroi au-delà du versant');
+  // Simulation : sur le versant uniforme, le masque ne change plus le soleil reçu par la colonne sud.
+  const records = Array.from({ length: 72 }, (_, i) => ({ t: Date.UTC(2025, 11, 20, i), TA: -8, RH: 60, VW: 2, DW: 0, PSUM: i < 12 ? 2 : 0, CC: i < 12 ? 1 : 0 }));
+  const p = { ...DEFAULT_PARAMS, latitude: 45.9, longitude: 6.4, windTransport: false, skyView: 1 };
+  const sun = (horizon) => { const sim = new Simulation({ records }, { ...p, horizon }); sim.run(72); return sim.snaps[5].reduce((s, x) => s + x.eb.swNet, 0); };
+  near(sun(north), sun(undefined), 1e-6, 'colonne sud');
+});
+
 test('Soleil de l’heure écoulée, diffuse unique et ombrage', async () => {
   const { slopeSW } = await import('../js/physics/radiation.js');
   const { horizonAt } = await import('../js/terrain/horizon.js');
