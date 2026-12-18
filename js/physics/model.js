@@ -4,8 +4,8 @@ import { makeNewSnow } from './newsnow.js';
 import { heatStep } from './heat.js';
 import { compact } from './compaction.js';
 import { temperatureGradients, metamorphose, classify, surfaceHoar } from './metamorphism.js';
-import { relayer } from './layering.js';
-import { windPackFactor } from './wind.js';
+import { relayer, mergeLayers } from './layering.js';
+import { windPackFactor, DRIFT_WINDOW } from './wind.js';
 
 // Une colonne de neige 1D (une exposition et une pente).
 export class Column {
@@ -36,7 +36,12 @@ export class Column {
       const top = L[L.length - 1];
       const nl = makeNewSnow(inputs.snow, met.TA, met.VW, t, p);
       this.fresh = nl.h;
-      if (top && top.type === 'PP' && t - top.born < 3 * 3600e3 && !top.sh) {
+      // Sous le vent, la neige qui tombe rejoint la plaque en formation (moyenne pondérée par la
+      // masse des grains et de l'âge, chaleur conservée). Sinon chaque heure de chute ventée
+      // ajoutait deux couches, pellicule soufflée puis neige tombée, que la protection des
+      // interfaces de plaque empêchait ensuite de fusionner.
+      if (top && top.windSlab && t - top.born < DRIFT_WINDOW) L[L.length - 1] = mergeLayers(top, nl);
+      else if (top && top.type === 'PP' && t - top.born < 3 * 3600e3 && !top.sh) {
         top.M += nl.M; top.h += nl.h;
       } else L.push(nl);
     }

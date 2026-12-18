@@ -46,11 +46,16 @@ export function erode(layers, mass) {
   return mass - rem;
 }
 
+// Une plaque à vent reste ouverte 6 h après son premier dépôt : elle reçoit la neige soufflée
+// et la neige qui tombe pendant ce temps (voir Column.step). Une seule couche par épisode et non
+// une alternance de pellicules soufflées et de neige tombée, heure par heure.
+export const DRIFT_WINDOW = 6 * 3600 * 1000;
+
 // Dépôt d'une plaque à vent (grains fragmentés, densité élevée).
 export function deposit(layers, mass, TA, t, rho) {
   if (mass <= 0) return;
   const top = layers[layers.length - 1];
-  if (top && top.windSlab && t - top.born < 6 * 3600 * 1000) {
+  if (top && top.windSlab && t - top.born < DRIFT_WINDOW) {
     top.M += mass; top.h += mass / rho; return;
   }
   layers.push(new Layer({

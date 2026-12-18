@@ -642,6 +642,34 @@ test('Bilan éolien sur 8 pentes, même si le plat est croûté', () => {
   near(total('fall24'), 0, 0, 'aucune chute');
 });
 
+test('Chute ventée : la neige qui tombe rejoint la plaque sous le vent, sans pellicules', () => {
+  // 24 h de neige à 1 mm/h par vent d'ouest de 8 m/s, puis 24 h calmes. Avant correction :
+  // 48 couches sous le vent (une pellicule soufflée puis une couche de neige tombée par heure).
+  const t0 = Date.UTC(2026, 0, 10);
+  const records = Array.from({ length: 48 }, (_, i) => ({
+    t: t0 + i * HOUR, TA: -6, RH: 90, VW: i < 24 ? 8 : 2, DW: 270, PSUM: i < 24 ? 1 : 0, CC: i < 24 ? 1 : 0.3,
+  }));
+  const sim = new Simulation({ records }, { ...DEFAULT_PARAMS, ridgeWind: false });
+  sim.run(48);
+  for (const c of sim.cols) {
+    assert(c.layers.length <= 10, `${c.id} : ${c.layers.length} couches`);
+    assert(c.layers.filter(l => l.h < DEFAULT_PARAMS.minLayerH).length <= 1, `${c.id} : pellicules`);
+  }
+  const lee = sim.cols.find(c => c.id === 'E'), i = sim.cols.indexOf(lee);
+  const drift = sim.snaps[i].reduce((s, x) => s + x.windIn, 0);
+  const slab = lee.layers.filter(l => l.windSlab).reduce((s, l) => s + l.swe, 0);
+  assert(drift > 0 && slab > drift, 'la plaque contient la neige soufflée et la neige tombée');
+});
+
+test('Scénario « givre enfoui » : le nombre de couches reste sous la cible', () => {
+  // Avant correction : 97 couches en E et SE pendant la tempête ventée, pour une cible de 60.
+  const { start, segments } = presetSegments('buriedHoar');
+  const sim = new Simulation(generateScenario(start, segments, 42, DEFAULT_PARAMS), DEFAULT_PARAMS);
+  while (!sim.run(240));
+  const peak = Math.max(...sim.snaps.flatMap(a => a.map(s => s.n)));
+  assert(peak <= DEFAULT_PARAMS.maxLayers, `${peak} couches`);
+});
+
 test('Soleil de l’heure écoulée, diffuse unique et ombrage', async () => {
   const { slopeSW } = await import('../js/physics/radiation.js');
   const { horizonAt } = await import('../js/terrain/horizon.js');
@@ -766,28 +794,30 @@ test('Export horaire relu comme référence externe', async () => {
   assert(report.metrics.HS_cm.n === 2 && report.metrics.HS_cm.mae <= 0.051,'arrondi au millimètre');
 });
 
-test('Rose · verdict humide au sud avec huit indices skieur absents', async () => {
+test('Rose · verdict humide au sud-ouest avec huit indices skieur absents', async () => {
   const { roseSectors, roseLegend, roseTip } = await import('../js/ui/rose.js');
   const { verdictLevel } = await import('../js/mechanics/verdict.js');
   const { default: fr } = await import('../locales/fr.js');
   const t = key => key.split('.').reduce((obj, k) => obj[k], fr);
   const { start, segments } = presetSegments('windSlab');
   const sim = new Simulation(generateScenario(start, segments, 42, DEFAULT_PARAMS), DEFAULT_PARAMS);
-  const idx = sim.recs.findIndex(r => r.t === Date.UTC(2026, 1, 6, 13));
+  // Le cas d'origine (S, 13 h, « Instable ») venait d'une pellicule soufflée de moins de 0.1 mm
+  // à 7.7 % d'eau, artefact corrigé : la neige qui tombe rejoint la plaque en formation.
+  const idx = sim.recs.findIndex(r => r.t === Date.UTC(2026, 1, 6, 15));
   assert(idx >= 0, 'heure du cas de régression');
   sim.run(idx + 1);
   const all = roseSectors(sim, idx, 'overall', t);
   const skier = roseSectors(sim, idx, 'SK', t);
   assert(skier.slice(1).every(s => s.color === null && s.detail === fr.rose.noLayer), 'SK indisponible');
-  const south = all.find(s => s?.id === 'S');
-  assert(south.label === 'Instable' && south.color && south.verdict.key === 'vWetPond', 'verdict humide visible');
-  assert(roseTip(south, 'Accumulation', t).includes('Instable'), 'infobulle');
-  assert(roseLegend('overall', all, t).includes(south.color), 'couleur de la légende');
+  const southWest = all.find(s => s?.id === 'SW');
+  assert(southWest.label === 'Fragile' && southWest.color && southWest.verdict.key === 'vWetSurf', 'verdict humide visible');
+  assert(roseTip(southWest, 'Accumulation', t).includes('Fragile'), 'infobulle');
+  assert(roseLegend('overall', all, t).includes(southWest.color), 'couleur de la légende');
   for (let ci = 1; ci <= 8; ci++) {
     const v = verdictLevel(sim, ci, sim.snaps[ci][idx], sim.p);
     assert(all[ci].verdict.level === v.level && skier[ci].verdict.key === v.key, 'verdict commun');
   }
-  assert(roseSectors(sim, idx, 'wet', t)[5].label === '2.7', 'eau liquide en %');
+  assert(roseSectors(sim, idx, 'wet', t)[6].label === '2.5', 'eau liquide en %');
   for (const [ci, a] of sim.snaps.entries()) {
     if (!ci) continue;
     for (let i = 0; i <= idx; i++) {
