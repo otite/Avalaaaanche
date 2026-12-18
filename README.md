@@ -37,6 +37,12 @@ Depuis les résultats, ouvre directement le terrain, la météo ou les réglages
 
 Tous les paramètres, les équations et leurs sources sont dans [docs/PARAMETRES.md](docs/PARAMETRES.md).
 
+## Stratigraphie et profil
+
+Survole la **Stratigraphie** pour prévisualiser le profil d’une heure. Clique ou fais glisser puis relâche pour valider l’heure et la couche. Les flèches gauche et droite changent l’heure, avec Maj pour avancer ou reculer de 24 heures. Sélectionne un triangle rouge puis **Revoir le départ** pour lancer le simulateur sur cet événement.
+
+Dans **Profil**, les flèches haut et bas parcourent les couches, y compris les plus fines. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe. Les profondeurs indiquées ici sont verticales, mesurées depuis la surface. Les boutons de légende affichent ou masquent les courbes et les points d’eau liquide.
+
 ## Pente et test skieur
 
 Sélectionne une exposition et une heure, puis lance **Test skieur**. Le trait pointillé situe l’interface étudiée. En cas de rupture, le trait devient rouge et la neige au-dessus se détache. Les profondeurs sont mesurées depuis la surface, perpendiculairement à la pente. La coupe agrandit la neige en conservant les proportions entre les couches. Clique sur la coupe ou utilise **Explorer les couches** pour lire le type de grain, l’épaisseur, la masse volumique sèche, la température et la teneur en eau liquide.

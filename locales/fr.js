@@ -141,6 +141,9 @@ export default {
   meteoWater: 'Neige et pluie en équivalent eau', meteoMasked: 'Masqué',
   hintStrat: 'Chaque colonne verticale est le manteau neigeux à une heure donnée, du sol (en bas) à la surface (en haut). Chaque bande colorée est une couche. On voit les chutes de neige s’empiler, se tasser et se transformer. Cliquez pour choisir l’instant.',
   hintProfile: 'Coupe du manteau à l’instant choisi, comme un sondage sur le terrain. Barres : dureté de chaque couche (plus large = plus dure, de F « poing » à I « glace »). Courbe orange : température ; bleue : densité. Pointillés rouges : couche la plus fragile.',
+  stratHelp: 'Survolez pour explorer le profil. Cliquez ou faites glisser pour sélectionner une heure et une couche. ← → pour avancer ou reculer, Maj pour sauter 24 h.',
+  profileHelp: 'Cliquez sur une courbe dans la légende pour la masquer. Utilisez ↑ ↓ pour parcourir les couches et Échap pour revenir à la couche critique ou à la surface.',
+  belowSurface: 'sous la surface (verticale)', shallower: 'Couche au-dessus', deeper: 'Couche en dessous', seeRelease: 'Revoir le départ',
   hintSlope: 'Coupe du couloir (épaisseur de neige exagérée). Quand une avalanche part, on voit la fissure se propager puis la neige descendre. « Test skieur » vérifie si un skieur déclencherait une plaque à l’instant choisi. Le couloir est un profil idéalisé (longueur, zone de départ et pente d’arrêt réglables) : taille, vitesse et distance d’arrêt sont illustratives. Par défaut, un départ simulé ne retire pas la neige de la pente (réglage « Un départ emporte la neige »).',
   hintRose: 'Les huit pentes simulées ont la même inclinaison. La stabilité globale reprend le verdict de chacune à l’heure choisie. Les autres vues isolent un indicateur. Survolez ou touchez un secteur pour le détail. Cliquez pour changer de versant, ou utilisez les flèches sur la rose. Le centre représente le plat.',
   hintEvents: 'Toutes les avalanches simulées. Cliquez une ligne pour aller à l’instant du départ et voir l’animation dans le panneau Versant.',
@@ -291,7 +294,7 @@ export default {
   bornLegend: 'Une teinte par jour de dépôt : les couches de même couleur sont tombées le même jour.',
   utcNote: 'Heures affichées en heure française (Paris, changement d’heure compris). Les calculs et les exports (CSV, CAAML, SMET) restent en temps universel (UTC).',
   legRelease: 'Départ d’avalanche',
-  legReleaseD: 'Triangle et trait vertical : une avalanche est partie à cet instant sur l’exposition affichée. Les couches au-dessus du plan de rupture disparaissent ensuite. Cliquez la ligne correspondante du journal pour voir l’animation.',
+  legReleaseD: 'Le triangle et le trait vertical repèrent un départ simulé sur cette exposition. Sélectionnez le triangle puis « Revoir le départ ». La neige reste en place sauf si le retrait est activé.',
   legCritical: 'Couche critique (SK < 1)',
   legCriticalD: 'Tirets rouges : couche fragile la plus probable (approche RTA + SK38) quand l’indice skieur SK passe sous 1 : déclenchement par un skieur probable.',
   grains: {

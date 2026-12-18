@@ -1,0 +1,187 @@
+import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
+import { clamp, fmtDate, HOUR } from '../core/util.js';
+import { decodeSnapshot } from '../terrain/simulation.js';
+import { getLang, t } from './i18n.js';
+import { drawStrat, drawProfile, legendHTML } from './charts.js';
+import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
+
+const $ = id => document.getElementById(id);
+const date = time => fmtDate(time) + t('tzSuffix');
+const defaultLayer = snap => snap.sum.weak >= 0 ? snap.sum.weak : snap.n - 1;
+
+function legend(mode) {
+  const marks = ['Release', 'Critical'].map((name, i) => {
+    const title = t('leg' + name);
+    return '<span class="tip" tabindex="0"><i class="mk mk-' + (i ? 'crit' : 'rel') + '"></i>' + title +
+      '<span class="tipbox" role="tooltip"><b>' + title + '</b>' + t('leg' + name + 'D') + '</span></span>';
+  });
+  $('stratLegend').innerHTML = legendHTML(mode, t) + '<span class="legsep"></span>' + marks.join('');
+}
+
+export function createSnowCharts(selectHour, replay) {
+  const strat = $('cvStrat'), profile = $('cvProfile'), probe = $('stratProbe');
+  const up = $('layerUp'), down = $('layerDown'), critical = $('layerCritical');
+  const hidden = new Set();
+  // Ne garder que la coupe consultée, même après lecture d'une saison entière.
+  let lastSnap, decoded;
+  function layers(snap) {
+    if (snap !== lastSnap) { decoded = decodeSnapshot(snap); lastSnap = snap; }
+    return decoded;
+  }
+
+  let series, current, mode, start, lang, geometry, scale, selected, hover, drag;
+  let number, precise;
+  const cm = m => number.format(100 * m) + ' cm';
+  const score = v => v < 9 ? precise.format(v) : '—';
+
+  function paint() {
+    const i = hover?.i ?? current, snap = series[i], lay = layers(snap);
+    const j = hover?.j ?? selected, l = lay[j], s = snap.sum;
+    const time = date(snap.t), crit = s.weak >= 0 ? t('critical') + ' · SK ' + score(s.SK) + ' · rc ' + (s.rc < 9 ? score(s.rc) + ' m' : '—') : '';
+    scale = drawProfile(profile, snap, lay, crit, j, hidden);
+    $('profileTime').textContent = time;
+    $('stratTime').textContent = t(hover ? 'meteoPreview' : 'meteoSelected') + ' · ' + time;
+    const release = snap.natural?.flow ? snap.natural : null;
+    $('stratHS').textContent = 'HS ' + cm(snap.HS) + (release ? ' · ' + t('legRelease') + ' · ' + t('kinds.' + release.kind) : '');
+    $('stratRelease').classList.toggle('hidden', !series[current].natural?.flow || i !== current);
+    probe.classList.toggle('hidden', !hover && !l);
+    probe.classList.toggle('preview', !!hover && i !== current);
+    probe.style.left = geometry.x(i) + 'px';
+    probe.firstElementChild.hidden = !l;
+    if (l) probe.firstElementChild.style.top = (geometry.y((l.z0 + l.z1) / 2) - geometry.T) + 'px';
+
+    const code = l && GRAIN_BY_CODE[l.type];
+    const label = l ? code + ' · ' + t('grains.' + code + '.n') : '';
+    for (const el of [$('stratGrain'), $('profileGrain')]) {
+      el.textContent = label;
+      el.style.setProperty('--grain', GRAIN[code]?.color ?? 'transparent');
+    }
+    $('profileGrain').classList.toggle('empty', !l);
+    if (!l) $('profileGrain').textContent = snap.n ? t('layerInspect') : t('emptySlope');
+    let depths = '', values = '', indices = '', detail = '';
+    if (l) {
+      const [top, bottom] = layerDepths(lay, j);
+      depths = number.format(top * 100) + '–' + cm(bottom) + ' ' + t('belowSurface');
+      const props = {
+        rho: Math.round(l.rho) + ' kg/m³', T: number.format(l.T) + ' °C',
+        lwc: t('cLwc') + ' ' + number.format(l.lwc * 100) + ' %',
+        SK: 'SK ' + score(l.SK), rc: 'rc ' + (l.rc < 9 ? score(l.rc) + ' m' : '—'),
+        born: t('cAge') + ' · ' + date(start + Math.round(l.born * 24) * HOUR),
+      };
+      const hardness = HARDNESS_LABELS[clamp(Math.round(l.hh), 1, 6)];
+      values = [props.T, props.rho, props.lwc, t('legendHH') + ' ' + hardness].join(' · ');
+      indices = [props.SK, props.rc, 'Sn ' + score(l.Sn)].join(' · ');
+      detail = [depths, mode === 'grain' ? props.T + ' · ' + props.rho : props[mode]].join(' · ');
+    }
+    $('stratValue').textContent = detail;
+    $('profileDepth').textContent = depths;
+    $('profileValues').textContent = values;
+    $('profileIndices').textContent = indices;
+    $('layerNumber').textContent = l ? (j + 1) + ' / ' + lay.length : '—';
+    up.disabled = !l || j >= lay.length - 1;
+    down.disabled = !l || j <= 0;
+    critical.disabled = s.weak < 0;
+    if (!hover) {
+      strat.setAttribute('aria-valuenow', current);
+      strat.setAttribute('aria-valuetext', time + ' · ' + $('stratHS').textContent);
+      profile.setAttribute('aria-valuemax', Math.max(0, lay.length - 1));
+      profile.setAttribute('aria-valuenow', Math.max(0, j));
+      profile.setAttribute('aria-disabled', String(!l));
+      profile.setAttribute('aria-valuetext', l ? [label, depths, values, indices].join(', ') : t('emptySlope'));
+    }
+  }
+
+  function hit(canvas, event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left, y = event.clientY - rect.top;
+    const timeline = canvas === strat;
+    const i = timeline ? stratHour(geometry, x, y, series.length) : current;
+    const snap = series[i], g = timeline ? geometry : scale;
+    const weak = timeline && snap.sum.SK > 1 ? -1 : snap.sum.weak;
+    const j = layerAtHeight(layers(snap), g.z(y), weak, g.z(0) - g.z(2));
+    return { i, j };
+  }
+  function preview(point) {
+    if (point?.i === hover?.i && point?.j === hover?.j) return;
+    hover = point;
+    paint();
+  }
+  function commit({ i, j }) {
+    hover = null;
+    // selectHour recale aussi météo, rosace et analyse, puis appelle update.
+    selectHour(i);
+    if (j >= 0) { selected = j; paint(); }
+  }
+  function choose(j) {
+    hover = null;
+    selected = j;
+    paint();
+  }
+  for (const canvas of [strat, profile]) {
+    canvas.setAttribute('aria-valuemin', 0);
+    canvas.onpointermove = event => {
+      if (!geometry || event.isPrimary === false || (drag == null && event.pointerType === 'touch')) return;
+      preview(hit(canvas, event));
+    };
+    canvas.onpointerdown = event => {
+      if (!geometry || event.isPrimary === false || event.button !== 0) return;
+      drag = event.pointerId;
+      canvas.setPointerCapture(drag);
+      preview(hit(canvas, event));
+    };
+    canvas.onpointerup = event => {
+      if (drag !== event.pointerId) return;
+      drag = null;
+      commit(hit(canvas, event));
+    };
+    canvas.onpointercancel = canvas.onlostpointercapture = () => { drag = null; preview(null); };
+    canvas.onpointerleave = canvas.onblur = () => { if (drag == null) preview(null); };
+    canvas.onkeydown = event => {
+      if (!geometry) return;
+      const delta = event.shiftKey ? 24 : 1, last = series.length - 1, n = series[current].n;
+      const hours = { ArrowLeft: current - delta, ArrowRight: current + delta, PageDown: current - 24, PageUp: current + 24 };
+      const positions = { ArrowUp: selected + 1, ArrowDown: selected - 1 };
+      Object.assign(canvas === strat ? hours : positions, { Home: 0, End: canvas === strat ? last : n - 1 });
+      const key = event.key;
+      if (Object.hasOwn(hours, key)) commit({ i: clamp(hours[key], 0, last), j: -1 });
+      else if (Object.hasOwn(positions, key) && n) choose(clamp(positions[key], 0, n - 1));
+      else if (key === 'Escape') choose(defaultLayer(series[current]));
+      else return;
+      event.preventDefault(); event.stopPropagation();
+    };
+  }
+  up.onclick = () => choose(selected + 1);
+  down.onclick = () => choose(selected - 1);
+  critical.onclick = () => choose(series[current].sum.weak);
+  $('stratRelease').onclick = () => replay(series[current].natural);
+  for (const button of document.querySelectorAll('[data-curve]')) {
+    const name = button.dataset.curve;
+    button.onclick = () => {
+      if (hidden.has(name)) hidden.delete(name); else hidden.add(name);
+      button.setAttribute('aria-pressed', String(!hidden.has(name)));
+      paint();
+    };
+  }
+
+  return {
+    update(sim, ci, index, color, origin) {
+      const next = sim.snaps[ci];
+      if (!next[index]) return;
+      if (series?.[current] !== next[index]) selected = defaultLayer(next[index]);
+      if (lang !== getLang() || mode !== color) legend(color);
+      if (lang !== getLang()) {
+        lang = getLang();
+        number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
+        precise = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 });
+        up.title = t('shallower'); down.title = t('deeper');
+        up.setAttribute('aria-label', up.title); down.setAttribute('aria-label', down.title);
+      }
+      series = next; current = index; mode = color; start = origin; hover = null;
+      geometry = drawStrat(strat, sim, ci, mode, current, t('axisHeight'));
+      probe.style.top = geometry.T + 'px';
+      probe.style.height = geometry.ph + 'px';
+      strat.setAttribute('aria-valuemax', series.length - 1);
+      paint();
+    },
+  };
+}

@@ -138,6 +138,9 @@ export default {
   meteoWater: 'Snow and rain in water equivalent', meteoMasked: 'Hidden',
   hintStrat: 'Each vertical column is the snowpack at one hour, from the ground (bottom) to the surface (top). Each coloured band is a layer: you see snowfalls pile up, settle and transform. Click to pick the time.',
   hintProfile: 'Cross-section of the snowpack at the chosen time, like a snow pit. Bars: hardness of each layer (wider = harder, from F “fist” to I “ice”). Orange curve: temperature; blue: density. Red dashes: weakest layer.',
+  stratHelp: 'Hover to preview the profile. Click or drag to select an hour and layer. Use ← → to step by one hour or hold Shift to step by 24 hours.',
+  profileHelp: 'Click a legend item to hide its series. Use ↑ ↓ to browse layers and Escape to return to the critical layer or the surface.',
+  belowSurface: 'below surface (vertical)', shallower: 'Layer above', deeper: 'Layer below', seeRelease: 'Replay release',
   hintSlope: 'Cross-section of the avalanche path (snow depth exaggerated). When an avalanche releases you see the crack spread, then the snow run down. “Skier test” checks whether a skier would trigger a slab at the chosen time. The path is an idealised profile (length, release zone and runout slope are settings): size, speed and runout are illustrative. By default a simulated release does not remove the snow from the slope (“A release removes the snow” setting).',
   hintRose: 'All eight simulated aspects share the same slope angle. Overall stability shows the verdict for each at the selected time. The other views isolate one indicator. Hover or tap for details. Click to select an aspect or use the arrow keys on the rose. The centre represents flat terrain.',
   hintEvents: 'Every simulated avalanche. Click a row to jump to the release time and watch the animation in the Slope panel.',
@@ -285,7 +288,7 @@ export default {
   bornLegend: 'One hue per deposition day: layers of the same colour fell on the same day.',
   utcNote: 'Times are in Coordinated Universal Time (UTC); Central European Time = UTC + 1 in winter, + 2 in summer.',
   legRelease: 'Avalanche release',
-  legReleaseD: 'Triangle and vertical line: an avalanche released at this time on the displayed aspect. Layers above the failure plane are then removed. Click the matching row of the log to see the animation.',
+  legReleaseD: 'The triangle and vertical line mark a simulated release on this aspect. Select the triangle, then “Replay release”. Snow stays in place unless removal is enabled.',
   legCritical: 'Critical layer (SK < 1)',
   legCriticalD: 'Red dashes: most likely weak layer (RTA + SK38 approach) when the skier index SK drops below 1: skier triggering likely.',
   grains: {

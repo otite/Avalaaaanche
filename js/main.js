@@ -17,7 +17,8 @@ import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
 import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend } from './ui/project.js';
 import { showStations } from './ui/stationPicker.js';
-import { drawStrat, drawProfile, drawRose, roseHit, legendHTML, stratGeometry } from './ui/charts.js';
+import { drawRose, roseHit } from './ui/charts.js';
+import { createSnowCharts } from './ui/snowCharts.js';
 import { createWeatherChart } from './ui/weatherChart.js';
 
 const $ = (s) => document.querySelector(s);
@@ -35,6 +36,7 @@ const state = {
 let step = 0, backup = null, version = 0, loading = false, picking = false;
 let visible = null, first = 0, last = 0;
 const weatherChart = createWeatherChart($('#cvMeteo'), selectHour);
+const snowCharts = createSnowCharts(selectHour, event => selectEvent(state.sim.events.indexOf(event)));
 const slopePlayer = createSlopePlayer({
   onEvent: selectEvent, stopTimeline,
   onAspect(ci) { stopTimeline(); state.ci = ci; render(); },
@@ -592,16 +594,9 @@ function render() {
     .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, sim.p.altitude, ci === 0 ? 'FLAT' : colId) }))
     .filter((p) => p.v != null).map((p) => ({ t: p.t, HS: p.v / 100 })) : [];
   weatherChart.update(visible || sim, ci, idx - first, state.bra, braPts);
-  drawStrat($('#cvStrat'), visible || sim, ci, state.colorBy, idx - first, t('axisHeight'));
-  // légende des repères dessinés par-dessus la stratigraphie
-  const marks = `<span class="tip" tabindex="0"><i class="mk mk-rel"></i>${t('legRelease')}<span class="tipbox" role="tooltip"><b>${t('legRelease')}</b>${t('legReleaseD')}</span></span>`
-    + `<span class="tip" tabindex="0"><i class="mk mk-crit"></i>${t('legCritical')}<span class="tipbox" role="tooltip"><b>${t('legCritical')}</b>${t('legCriticalD')}</span></span>`;
-  $('#stratLegend').innerHTML = legendHTML(state.colorBy, t) + `<span class="legsep"></span>` + marks;
-  const snap = sim?.snaps[ci][idx];
-  $('#profileTime').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '';
+  snowCharts.update(visible || sim, ci, idx - first, state.colorBy, sim.t0);
+  const snap = sim.snaps[ci][idx];
   $('#timeLabel').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '—';
-  const crit = snap && snap.sum.weak >= 0 ? `${t('critical')} · SK ${fmt(snap.sum.SK)} · rc ${fmt(snap.sum.rc)} m` : '';
-  drawProfile($('#cvProfile'), snap, snap?.t, crit);
   renderRose(sim, idx, ci);
   renderVerdict(snap);
   renderIndices(snap);
@@ -1213,12 +1208,6 @@ function bind() {
   $('#mfStation').onchange = (e) => selectStation(e.target.value);
   $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };
   $('#timeSlider').oninput = (e) => selectHour(+e.target.value - first);
-  $('#cvStrat').onclick = (e) => {
-    if (!state.sim) return;
-    const g = stratGeometry($('#cvStrat'), visible || state.sim);
-    const r = e.target.getBoundingClientRect();
-    selectHour(Math.floor(((e.clientX - r.left - g.L) / g.pw) * g.n));
-  };
   bindRose();
   $('#playBtn').onclick = () => {
     slopePlayer.pause();

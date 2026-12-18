@@ -16,6 +16,7 @@ import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forc
 import { parseBRA, riskAt, hsAt, snowSeries } from '../js/forcing/bra.js';
 import { bounds, chartWindow, periods, rainTotals, recommend, sortStations } from '../js/ui/project.js';
 import { timeScale, weatherDomains, weatherSeries, weatherTicks } from '../js/ui/weatherSeries.js';
+import { heightScale, layerAtHeight, layerDepths, stratHour } from '../js/ui/snowProbe.js';
 
 // Extrait de BERA au format XML de Météo-France (structure du bulletin Aravis du 15/12/2026)
 const BRA_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -53,6 +54,29 @@ export const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 const assert = (c, msg) => { if (!c) throw new Error(msg); };
 const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg}: ${a} ≠ ${b} ± ${tol}`);
+
+test('Stratigraphie · sélectionner une heure ou le triangle de départ le plus proche', () => {
+  const g = { L: 42, T: 10, dx: 2, markers: [{ x: 53, i: 5 }, { x: 61, i: 9 }] };
+  assert(stratHour(g, 58, 5, 24) === 9, 'priorité au triangle le plus proche');
+  assert(stratHour(g, 58, 65, 24) === 8, 'sélection normale sous les triangles');
+  assert(stratHour(g, 0, 50, 24) === 0 && stratHour(g, 150, 50, 24) === 23, 'bords');
+  assert(stratHour({ ...g, markers: [] }, 150, 50, 1) === 0, 'une seule heure');
+});
+
+test('Profil · conversion hauteur et profondeur, couche critique fine, absence de neige', () => {
+  const layers = [{ z0: 0, z1: .25 }, { z0: .25, z1: .251 }, { z0: .251, z1: .8 }];
+  for (const limit of [1, 2.5]) {
+    const g = heightScale(22, 260, limit);
+    const hit = z => layerAtHeight(layers, g.z(g.y(z)), 1, g.z(0) - g.z(2));
+    assert(hit(0) === 0 && hit(.8) === 2, 'sol et surface');
+    assert(hit(.252) === 1, 'pointillé critique plus fin qu’un pixel');
+    assert(hit(.9) === -1 && hit(-.05) === -1, 'hors manteau');
+  }
+  assert(layerAtHeight([], 0, -1, 0) === -1, 'sol nu');
+  const [top, bottom] = layerDepths(layers, 1);
+  near(top, .549, 1e-8, 'profondeur à partir de la surface');
+  near(bottom - top, .001, 1e-8, 'épaisseur');
+});
 
 test('Météo · alignement du curseur et espacement des dates', () => {
   for (const width of [150, 280, 900]) {

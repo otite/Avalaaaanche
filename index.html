@@ -251,7 +251,7 @@
 
     <div class="view view-snow" data-view="snow" role="tabpanel">
       <section class="card stratPanel">
-        <h2><span data-i18n="panelStrat"></span><span data-hint="hintStrat"></span>
+        <h2><span id="stratTitle" data-i18n="panelStrat"></span><span data-hint="hintStrat"></span>
           <span class="tools">
             <label><span data-i18n="colorBy"></span>
               <select id="colorBy">
@@ -262,12 +262,38 @@
               </select></label>
           </span>
         </h2>
-        <canvas id="cvStrat" height="300"></canvas>
+        <div class="snow-plot">
+          <canvas id="cvStrat" height="300" tabindex="0" role="slider" aria-labelledby="stratTitle" aria-describedby="stratHelp"></canvas>
+          <div id="stratProbe" class="hidden"><i></i></div>
+        </div>
+        <div class="snow-readout">
+          <div><strong id="stratTime"></strong><span id="stratHS"></span></div>
+          <div><span id="stratGrain"></span><span id="stratValue"></span></div>
+          <button class="ghost hidden" id="stratRelease" data-i18n="seeRelease"></button>
+        </div>
         <div id="stratLegend" class="legend"></div>
+        <p id="stratHelp" class="help" data-i18n="stratHelp"></p>
       </section>
       <section class="card profilePanel">
-        <h2><span data-i18n="panelProfile"></span><span data-hint="hintProfile" data-hint-pos="down right"></span><span class="sub" id="profileTime"></span></h2>
-        <canvas id="cvProfile" height="300"></canvas>
+        <h2><span id="profileTitle" data-i18n="panelProfile"></span><span data-hint="hintProfile" data-hint-pos="down right"></span><span class="sub" id="profileTime"></span></h2>
+        <canvas id="cvProfile" height="300" tabindex="0" role="slider" aria-orientation="vertical" aria-labelledby="profileTitle" aria-describedby="profileHelp"></canvas>
+        <div class="profile-series">
+          <button data-curve="T" aria-pressed="true" data-i18n="cT"></button>
+          <button data-curve="rho" aria-pressed="true" data-i18n="cRho"></button>
+          <button data-curve="lwc" aria-pressed="true" data-i18n="cLwc"></button>
+        </div>
+        <div class="layer-tools">
+          <button id="layerUp">↑</button><button id="layerDown">↓</button>
+          <span id="layerNumber"></span>
+          <button id="layerCritical" data-i18n="critical"></button>
+        </div>
+        <div id="layerReadout" class="snow-readout">
+          <strong id="profileGrain"></strong>
+          <span id="profileDepth"></span>
+          <span id="profileValues"></span>
+          <span id="profileIndices"></span>
+        </div>
+        <p id="profileHelp" class="help" data-i18n="profileHelp"></p>
       </section>
     </div>
 

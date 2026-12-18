@@ -1,7 +1,9 @@
 // Rendu Canvas 2D : stratigraphie, profil et rose des expositions.
 import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
-import { clamp, lerp, fmtDay, displayOffset, rad } from '../core/util.js';
-import { decodeSnapshot, NF } from '../terrain/simulation.js';
+import { clamp, lerp, rad } from '../core/util.js';
+import { weatherTicks } from './weatherSeries.js';
+import { heightScale } from './snowProbe.js';
+import { NF } from '../terrain/simulation.js';
 
 // Palette des graphiques : lue dans les variables CSS --c-* du thème actif (css/app.css).
 // Les couleurs suivies d'un suffixe d'opacité (C.hs + '22') doivent être au format #rrggbb.
@@ -94,22 +96,6 @@ export function legendHTML(mode, t) {
 }
 
 // ---------- axes ----------
-function timeAxis(ctx, x0, x1, y, t0, t1) {
-  if (t0 === t1) return;
-  ctx.fillStyle = C.axis; ctx.strokeStyle = C.grid; ctx.textAlign = 'center';
-  const days = (t1 - t0) / 86400e3;
-  const step = days > 90 ? 14 : days > 40 ? 7 : days > 14 ? 3 : 1;
-  // graduations à minuit de l'heure affichée (heure de Paris en français, UTC sinon)
-  const off = displayOffset(t0);
-  const start = Math.ceil((t0 + off) / 86400e3) * 86400e3 - off;
-  for (let t = start; t <= t1; t += step * 86400e3) {
-    const x = x0 + ((t - t0) / (t1 - t0)) * (x1 - x0);
-    ctx.fillText(fmtDay(t), x, y + 11);
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 3); ctx.stroke();
-  }
-}
-
-
 function cursor(ctx, x, y0, y1) {
   ctx.strokeStyle = C.cursor; ctx.lineWidth = 1; ctx.setLineDash([2, 2]);
   ctx.beginPath(); ctx.moveTo(x + 0.5, y0); ctx.lineTo(x + 0.5, y1); ctx.stroke(); ctx.setLineDash([]);
@@ -118,7 +104,7 @@ function cursor(ctx, x, y0, y1) {
 // ---------- stratigraphie ----------
 const stratCache = { key: '', img: null };
 export function stratGeometry(cv, sim) {
-  const w = cv.clientWidth, h = parseFloat(cv.style.height) || Number(cv.getAttribute('height'));
+  const w = cv.clientWidth || 300, h = parseFloat(cv.style.height) || Number(cv.getAttribute('height'));
   const L = 42, R = 10, T = 10, B = 16;
   return { L, R, T, B, pw: w - L - R, ph: h - T - B, n: sim ? sim.recs.length : 1 };
 }
@@ -128,9 +114,13 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   const S = sim.snaps[ci];
   const g = stratGeometry(cv, sim);
   const hsMax = Math.max(0.5, ...sim.snaps.map((ss) => Math.max(...ss.map((s) => s.HS)))) * 1.05;
-  const key = [ci, mode, sim.t0, S.length, w, h, hsMax.toFixed(3)].join('|');
-  const Y = (z) => g.T + g.ph - (z / hsMax) * g.ph;
+  const key = [ci, mode, sim.t0, S.length, w, h, hsMax, paletteKey, cv.width, cv.height].join('|');
+  Object.assign(g, heightScale(g.T, g.ph, hsMax));
+  const Y = g.y;
   const dx = g.pw / g.n;
+  g.dx = dx;
+  g.x = i => g.L + (i + .5) * dx;
+  g.markers = [];
   if (stratCache.key !== key || stratCache.series !== S) {
     const off = document.createElement('canvas');
     const dpr = window.devicePixelRatio || 1;
@@ -161,7 +151,12 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
     ctx.save(); ctx.translate(9, g.T + g.ph / 2); ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center'; ctx.fillText(yLabel, 0, 0); ctx.restore();
   }
-  timeAxis(ctx, g.L, g.L + g.pw, h - g.B, sim.recs[0].t, sim.recs[sim.recs.length - 1].t);
+  ctx.textAlign = 'center';
+  for (const tick of weatherTicks(sim.t0, g.n, g.pw)) {
+    const x = g.x(tick.i), half = ctx.measureText(tick.label).width / 2;
+    ctx.fillText(tick.label, clamp(x, half, w - half), h - 4);
+    ctx.beginPath(); ctx.moveTo(x, h - g.B); ctx.lineTo(x, h - g.B + 3); ctx.stroke();
+  }
   // couche critique (pointillés rouges)
   ctx.fillStyle = C.danger + 'cc';
   const stp = Math.max(1, Math.floor(3 / dx));
@@ -173,25 +168,36 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   }
   // événements
   sim.events.filter((e) => e.aspect === sim.cols[ci].id).forEach((e) => {
-    const i = Math.round((e.t - sim.t0) / 3600e3), x = g.L + i * dx;
+    const i = Math.round((e.t - sim.t0) / 3600e3), x = g.x(i);
+    g.markers.push({ x, i });
     ctx.fillStyle = C.danger;
     ctx.beginPath(); ctx.moveTo(x - 5, g.T - 8); ctx.lineTo(x + 5, g.T - 8); ctx.lineTo(x, g.T); ctx.fill();
     ctx.strokeStyle = C.danger + '88'; ctx.setLineDash([1, 2]);
     ctx.beginPath(); ctx.moveTo(x, g.T); ctx.lineTo(x, Y(0)); ctx.stroke(); ctx.setLineDash([]);
   });
-  cursor(ctx, g.L + idx * dx, g.T, h - g.B);
+  cursor(ctx, g.x(idx), g.T, h - g.B);
+  return g;
 }
 
 // ---------- profil ----------
-export function drawProfile(cv, snap, t, critLabel) {
+export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
   const { ctx, w, h } = setup(cv);
   if (!snap) return;
-  const lay = decodeSnapshot(snap);
   const HS = lay.length ? lay[lay.length - 1].z1 : 0;
   const zMax = Math.max(0.5, HS * 1.12);
   const T = 22, B = 18, Lsym = 34, mid = Math.round(w * 0.56), R = 8;
   const ph = h - T - B;
-  const Y = (z) => T + ph - (z / zMax) * ph;
+  const scale = heightScale(T, ph, zMax);
+  const Y = scale.y;
+  const focus = lay[selected];
+  if (focus) {
+    const center = Y((focus.z0 + focus.z1) / 2);
+    const height = Math.max(4, Y(focus.z0) - Y(focus.z1));
+    ctx.fillStyle = C.hs + '35';
+    ctx.fillRect(Lsym, center - height / 2, w - R - Lsym, height);
+    ctx.fillStyle = C.cursor;
+    ctx.fillRect(mid - 4, center - height / 2, 4, height);
+  }
   // grille
   ctx.strokeStyle = C.grid; ctx.fillStyle = C.axis; ctx.textAlign = 'right';
   for (let z = 0; z <= zMax; z += zMax > 2 ? 0.5 : 0.2) {
@@ -225,18 +231,24 @@ export function drawProfile(cv, snap, t, critLabel) {
   const tMin = Math.min(-20, ...lay.map((l) => l.T)), XT = (v) => gx0 + ((v - tMin) / -tMin) * gw;
   const XR = (v) => gx0 + (v / 600) * gw;
   ctx.strokeStyle = C.grid; ctx.strokeRect(gx0, T, gw, ph);
-  ctx.fillStyle = C.temp; ctx.textAlign = 'left'; ctx.fillText(`T ${tMin.toFixed(0)}…0 °C`, gx0, T - 10);
-  ctx.fillStyle = C.snow; ctx.textAlign = 'right'; ctx.fillText('ρ 0…600', gx1, T - 10);
+  ctx.fillStyle = C.temp; ctx.textAlign = 'left';
+  if (!hidden.has('T')) ctx.fillText(`T ${tMin.toFixed(0)}…0 °C`, gx0, T - 10, gw / 2);
+  ctx.fillStyle = C.snow; ctx.textAlign = 'right';
+  if (!hidden.has('rho')) ctx.fillText('ρ 0…600', gx1, T - 10, gw / 2 - 4);
   const line = (fx, color) => {
     ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
     lay.forEach((l, i) => { const y = Y((l.z0 + l.z1) / 2); i ? ctx.lineTo(fx(l), y) : ctx.moveTo(fx(l), y); });
     ctx.stroke(); ctx.lineWidth = 1;
+    if (focus) {
+      ctx.beginPath(); ctx.arc(fx(focus), Y((focus.z0 + focus.z1) / 2), 3.5, 0, 2 * Math.PI);
+      ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = C.bg; ctx.stroke();
+    }
   };
   if (lay.length) {
-    line((l) => XT(l.T), C.temp);
-    line((l) => XR(l.rho), C.snow);
+    if (!hidden.has('T')) line((l) => XT(l.T), C.temp);
+    if (!hidden.has('rho')) line((l) => XR(l.rho), C.snow);
     // eau liquide : points
-    lay.forEach((l) => { if (l.lwc > 0.002) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(gx1 - 6, Y((l.z0 + l.z1) / 2), 2 + Math.min(4, l.lwc * 60), 0, 7); ctx.fill(); } });
+    if (!hidden.has('lwc')) lay.forEach((l) => { if (l.lwc > 0.002) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(gx1 - 6, Y((l.z0 + l.z1) / 2), 2 + Math.min(4, l.lwc * 60), 0, 7); ctx.fill(); } });
   }
   // couche critique
   if (snap.sum.weak >= 0) {
@@ -245,11 +257,13 @@ export function drawProfile(cv, snap, t, critLabel) {
     ctx.strokeStyle = C.danger; ctx.setLineDash([5, 3]); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(Lsym, y); ctx.lineTo(w - R, y); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
     ctx.fillStyle = C.danger; ctx.textAlign = 'left';
-    ctx.fillText(critLabel, Lsym + 4, y - 4);
+    // La marge de 12 % au-dessus de la neige laisse le libellé hors des courbes.
+    ctx.fillText(critLabel, Lsym, T + 15, w - Lsym - R);
   }
   ctx.fillStyle = C.axis; ctx.textAlign = 'left'; ctx.fillText(`HS ${(HS * 100).toFixed(0)} cm`, Lsym, 12);
   // unité de l'axe vertical (hauteur au-dessus du sol)
   ctx.textAlign = 'right'; ctx.fillText('m', Lsym - 18, 12);
+  return scale;
 }
 
 // ---------- rose des expositions ----------

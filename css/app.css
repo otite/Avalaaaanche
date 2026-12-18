@@ -371,6 +371,35 @@ canvas { width: 100%; display: block; }
 [data-theme="dark"] .viewtabs button[aria-selected="true"] { border-bottom-color: var(--accent); }
 .view { display: grid; gap: 28px; }
 .view-snow { grid-template-columns: minmax(0, 1fr) 340px; }
+.snow-plot { position: relative; }
+#cvStrat, #cvProfile { touch-action: pan-y; cursor: crosshair; }
+#stratProbe { position: absolute; width: 1px; pointer-events: none; }
+#stratProbe.preview { border-left: 1px dashed var(--c-cursor); }
+#stratProbe i { position: absolute; left: -5px; width: 9px; height: 9px; border-radius: 50%; transform: translateY(-50%);
+  background: var(--c-cursor); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--c-cursor); }
+.snow-readout { padding: 10px 12px; margin: 10px 0; border-radius: var(--radius-sm); background: var(--panel2);
+  font-size: 13px; font-variant-numeric: tabular-nums; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.snow-readout > div, .profile-series, .layer-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.snow-readout strong { font-weight: 600; }
+#stratHS, #profileIndices, #layerNumber { color: var(--muted); }
+#stratRelease { justify-self: start; color: var(--danger); }
+.view-snow .help { margin: 12px 0 0; }
+.profile-series { margin: 10px 0; gap: 2px 8px; }
+.profile-series button { display: flex; align-items: center; gap: 4px; font-size: 12px; padding: 5px 0; border: 0; background: transparent; }
+.profile-series button::before { content: ''; width: 10px; height: 3px; background: var(--c-temp); }
+.profile-series [data-curve="rho"]::before { background: var(--c-snow); }
+.profile-series [data-curve="lwc"]::before { width: 7px; height: 7px; border-radius: 50%; background: #ffb347; }
+.profile-series [aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.layer-tools { gap: 6px; font-size: 13px; }
+.layer-tools button { min-height: 34px; padding: 4px 8px; }
+#layerUp, #layerDown { min-width: 34px; font-size: 16px; }
+#layerCritical { margin-left: auto; }
+#layerCritical:enabled { color: var(--danger); }
+#layerCritical::first-letter { text-transform: uppercase; }
+#profileGrain::before, #stratGrain:not(:empty)::before { content: ''; display: inline-block; width: 10px; height: 10px;
+  margin-right: 6px; border-radius: 2px; background: var(--grain); border: 1px solid var(--c-outline); vertical-align: -1px; }
+#profileGrain.empty::before { display: none; }
+#layerReadout { min-height: 132px; align-content: start; }
 .view-details { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 @media (max-width: 1000px) { .view-snow, .view-details { grid-template-columns: 1fr; } }
 
