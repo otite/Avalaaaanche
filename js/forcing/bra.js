@@ -3,7 +3,7 @@
 // Un fichier par massif et par jour de rédaction (nom : « Massif_AAAAMMJJhhmmss.xml »),
 // mis en ligne avec environ un jour de décalage. Le bulletin rédigé le jour J vaut pour J+1.
 
-const BASE = 'https://files.data.gouv.fr/meteofrance/data/BULLETIN/BRA';
+const BASE = 'https://files.data.gouv.fr/meteofrance/data/BULLETIN/BRA/';
 const pad = (n) => String(n).padStart(2, '0');
 const dayPath = (iso) => iso.slice(0, 10).replaceAll('-', '/');
 const addDays = (iso, n) => { const d = new Date(Date.parse(iso.slice(0, 10) + 'T00:00:00Z') + n * 86400e3); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; };
