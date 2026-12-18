@@ -42,6 +42,18 @@ export function mergeLayers(a, b) {
   });
 }
 
+// Épaisseur sous laquelle une couche enfouie n'est plus qu'une pellicule (m).
+export const PELLICLE = 0.001;
+
+// La couche hôte reçoit la masse, l'eau et la chaleur de la pellicule. Elle garde son identité, ses
+// marqueurs et son historique de regel : la glace regelée d'une lentille ne compte pas dans le critère
+// de croûte de l'hôte (5 % de sa masse) : 0.2 mm de glace suffiraient sur une couche de 1.5 cm.
+function absorb(host, film) {
+  const ch = host.heatCap, cf = film.heatCap;
+  if (ch + cf > 0) host.T = (host.T * ch + film.T * cf) / (ch + cf);
+  host.M += film.M; host.W += film.W; host.h += film.h;
+}
+
 export function relayer(layers, p) {
   let drained = 0;
   // 1. suppression des couches vides (l'eau rejoint la couche inférieure)
@@ -52,6 +64,17 @@ export function relayer(layers, p) {
       else drained += l.W;
       layers.splice(j, 1);
     }
+  }
+  // 1 bis. Pellicules enfouies (< 1 mm, hors givre de surface) : résidus d'une fonte presque complète
+  // ou d'une heure de dépôt. Elles ne portent pas d'interface mécanique, mais leurs marqueurs (glace,
+  // croûte, plaque) les protégeaient de toute fusion. Absorbées par la couche du dessous, ou celle du
+  // dessus si elle manque ou si c'est du givre. La couche de surface reste libre de s'épaissir.
+  for (let j = layers.length - 2; j >= 0; j--) {
+    const film = layers[j];
+    if (film.sh || film.h >= PELLICLE) continue;
+    const host = j > 0 && !layers[j - 1].sh ? j - 1 : j + 1;
+    absorb(layers[host], film);
+    layers.splice(j, 1);
   }
   // 2. subdivision des couches trop épaisses (depuis la surface)
   let depth = 0;

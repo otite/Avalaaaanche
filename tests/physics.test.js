@@ -661,6 +661,24 @@ test('Chute ventée : la neige qui tombe rejoint la plaque sous le vent, sans pe
   assert(drift > 0 && slab > drift, 'la plaque contient la neige soufflée et la neige tombée');
 });
 
+test('Pellicule enfouie absorbée sans transmettre ses marqueurs ; givre et surface conservés', async () => {
+  const { relayer, PELLICLE } = await import('../js/physics/layering.js');
+  const host = new Layer({ M: 4, h: 0.02, T: -2, type: 'MF', born: 1 });
+  const ice = new Layer({ M: 0.045, W: 0.001, h: 0.00005, T: -1, type: 'IF', frozenCrust: true, refrozen: 0.045, born: 2 });
+  const hoar = new Layer({ M: 0.2, h: 0.0008, T: -6, type: 'SH', sh: true, born: 3 });
+  const slab = new Layer({ M: 3, h: 0.03, T: -5, type: 'PP', born: 4 });
+  const film = new Layer({ M: 0.02, h: 0.0002, T: -5, type: 'DF', windSlab: true, born: 5 });
+  const layers = [host, ice, hoar, slab, film];
+  const mass = layers.reduce((s, l) => s + l.swe, 0);
+  relayer(layers, DEFAULT_PARAMS);
+  assert(layers.length === 4 && !layers.includes(ice), 'lentille absorbée');
+  assert(layers[0] === host && host.id === 'snow@1' && !host.frozenCrust && host.refrozen === 0, 'marqueurs de l’hôte');
+  near(host.M, 4.045, 1e-12, 'glace'); near(host.W, 0.001, 1e-12, 'eau');
+  assert(host.T > -2 && host.T < -1, 'chaleur mélangée');
+  assert(layers.includes(hoar) && layers.at(-1) === film && film.h < PELLICLE, 'givre et surface conservés');
+  near(layers.reduce((s, l) => s + l.swe, 0), mass, 1e-12, 'masse');
+});
+
 test('Scénario « givre enfoui » : le nombre de couches reste sous la cible', () => {
   // Avant correction : 97 couches en E et SE pendant la tempête ventée, pour une cible de 60.
   const { start, segments } = presetSegments('buriedHoar');
