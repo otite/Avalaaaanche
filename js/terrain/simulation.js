@@ -139,12 +139,16 @@ export class Simulation {
           const ev = checkNaturalRelease(c, stab, met.t, p, c.flux.fall24, c.flux.load24);
           // Conserver aussi les heures où les critères restent réunis sans nouveau départ au journal.
           natural = ev;
-          // Mode diagnostic (par défaut) : le départ est journalisé une fois, quand les conditions
-          // apparaissent, et le manteau reste en place. Il n'est journalisé à nouveau que si les
-          // conditions disparaissent puis reviennent (nouvelle surcharge, après-midi chaud suivant…).
-          const sig = ev ? `${ev.kind}:${ev.weakBorn}` : null;
-          const isNew = ev && (p.releaseRemovesSnow || sig !== c.activeRelease);
-          if (!p.releaseRemovesSnow) c.activeRelease = sig;
+          // Mode diagnostic (par défaut) : un épisode est journalisé une fois, quand les conditions
+          // apparaissent, et le manteau reste en place. L'épisode se termine quand les conditions
+          // manquent pendant au moins releaseCooldownH heures : la nuit entre deux après-midi de fonte,
+          // pas une heure de répit. Une plaque est identifiée par sa couche fragile : une autre couche
+          // qui cède est un autre départ. Un départ humide ou sans cohésion ne l'est que par son type :
+          // le front d'humidité change de couche d'heure en heure au sein du même épisode.
+          const sig = ev ? (ev.kind === 'slab' ? `slab:${ev.weakBorn}` : ev.kind) : null;
+          const resumed = (met.t - c.releaseSeen) / 3600e3 > p.releaseCooldownH;
+          const isNew = ev && (p.releaseRemovesSnow || sig !== c.activeRelease || resumed);
+          if (ev && !p.releaseRemovesSnow) { c.activeRelease = sig; c.releaseSeen = met.t; }
           if (isNew) {
             const path = buildPath(p, c.slope);
             ev.flow = runVoellmy(path, ev.depth, p, ev.size);

@@ -398,6 +398,37 @@ test('Départs en mode diagnostic (défaut) : la neige reste en place, pas de do
   }
 });
 
+test('Journal des départs humides : un épisode par cycle de fonte, même quand l’eau change de couche', () => {
+  // Avant : chaque heure où le front d'humidité changeait de couche ajoutait un départ au journal,
+  // comme chaque répit d'une ou deux heures au milieu d'un après-midi.
+  const { start, segments } = presetSegments('springMelt');
+  const sim = new Simulation(generateScenario(start, segments, 42, DEFAULT_PARAMS), DEFAULT_PARAMS);
+  while (!sim.run(240));
+  const quietH = DEFAULT_PARAMS.releaseCooldownH;
+  let layerChanges = 0, wet = 0;
+  sim.cols.forEach((c, ci) => {
+    if (!ci) return;
+    const snaps = sim.snaps[ci];
+    const logged = sim.events.filter(e => e.aspect === c.id && e.kind === 'wet');
+    wet += logged.length;
+    snaps.forEach((s, i) => {
+      const prev = snaps[i - 1]?.natural;
+      if (s.natural?.kind !== 'wet' || prev?.kind !== 'wet') return;
+      if (prev.weakBorn !== s.natural.weakBorn) layerChanges++;
+      assert(!logged.some(e => e.t === s.t), `${c.id} : départ journalisé en plein épisode`);
+    });
+    for (let k = 1; k < logged.length; k++) {
+      let run = 0, longest = 0;
+      for (const s of snaps) if (s.t > logged[k - 1].t && s.t < logged[k].t) {
+        run = s.natural ? 0 : run + 1;
+        longest = Math.max(longest, run);
+      }
+      assert(longest >= quietH, `${c.id} : deux départs sans accalmie de ${quietH} h`);
+    }
+  });
+  assert(wet > 0 && layerChanges > 0, 'le scénario fait migrer l’eau de couche en couche');
+});
+
 test('Départs avec retrait (option) : la plaque est enlevée', () => {
   const p = { ...DEFAULT_PARAMS, slope: 38, releaseRemovesSnow: true };
   const { start, segments } = presetSegments('buriedHoar');

@@ -77,7 +77,7 @@ export const DEFAULT_PARAMS = {
   minSlabThickness: 0.10,  // m (évaluation skieur)
   naturalMinSlab: 0.20,    // m, épaisseur minimale d'une plaque à départ naturel
   minSlabRho: 100,         // kg m-3, cohésion minimale de plaque
-  releaseCooldownH: 6,     // h entre deux départs sur la même exposition
+  releaseCooldownH: 6,     // h entre deux départs sur la même exposition ; en mode diagnostic, accalmie qui clôt un épisode
   naturalRelease: true,
   // false : un départ simulé est un diagnostic, le manteau reste en place (la pente est un versant type,
   // l'avalanche peut ne pas avoir eu lieu). true : la plaque est retirée de la colonne.
