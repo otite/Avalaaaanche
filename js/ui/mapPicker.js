@@ -7,6 +7,24 @@ import { t } from './i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+let preview;
+export function showSiteMap(el, { latitude, longitude }, edit) {
+  const L = window.L;
+  if (!L) return;
+  el.classList.remove('hidden');
+  if (!preview) {
+    preview = L.map(el, { dragging: false, touchZoom: false, keyboard: false, doubleClickZoom: false,
+      zoomControl: false, scrollWheelZoom: false, boxZoom: false });
+    preview.attributionControl.setPrefix(false);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(preview);
+    preview.on('click', edit);
+  }
+  preview.invalidateSize();
+  preview.setView([latitude, longitude], 10, { animate: false });
+}
+
 export async function fetchElevation(lat, lon) {
   const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}`);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -53,7 +71,8 @@ export function createMapPicker({ el, lat, lon, onPick, getLang }) {
   return {
     map,
     pick,
-    setView(la, lo, zoom) { marker.setLatLng([la, lo]); map.setView([la, lo], zoom ?? map.getZoom()); },
+    setView(la, lo, zoom) { seq++; marker.setLatLng([la, lo]); map.setView([la, lo], zoom ?? map.getZoom()); },
+    cancel() { seq++; },
     refresh() { map.invalidateSize(); },
     getLang,
   };

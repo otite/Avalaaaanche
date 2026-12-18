@@ -15,13 +15,11 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">Avalaaaanche</div>
+    <div class="brand"><svg width="32" height="26" viewBox="0 0 42 32" aria-hidden="true"><path fill="currentColor" d="M1 29 16 3l7 12 6-9 12 23Z"/><path fill="var(--bg)" d="m9 20 7-12 5 9-5-3-3 5-1-2zM24 18l5-7 5 10-5-4-2 3Z"/></svg>Avalaaaanche</div>
     <div class="site-summary" id="siteSummary"></div>
     <div class="actions">
-      <span id="status" class="status" aria-live="polite"></span>
-      <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
-      <button id="settingsBtn" class="ghost" aria-controls="drawer" aria-expanded="false" data-i18n="settings"></button>
-      <button id="runBtn" class="primary" data-i18n="run"></button>
+      <button id="projectsBtn" class="ghost" data-i18n="projects"></button>
+      <button id="settingsBtn" class="ghost hidden" data-i18n="settings"></button>
       <details class="menu">
         <summary data-i18n="more"></summary>
         <div class="menu-body">
@@ -42,15 +40,32 @@
     </div>
   </header>
 
-  <div class="scrim hidden" id="scrim"></div>
-  <aside class="drawer" id="drawer" aria-labelledby="drawerTitle" aria-hidden="true">
-    <div class="drawer-head">
-      <h2 id="drawerTitle" data-i18n="settings"></h2>
-      <button id="drawerClose" class="icon" data-i18n-title="close" aria-label="Fermer">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+  <dialog id="projects" class="project-dialog" aria-labelledby="projectsTitle">
+    <div class="inline"><h2 id="projectsTitle" data-i18n="projects"></h2><form method="dialog"><button class="ghost" data-i18n="close"></button></form></div>
+    <p class="help" data-i18n="localProjects"></p>
+    <div id="savedProjects"></div>
+    <div class="inline">
+      <button id="newProject" data-i18n="newProject"></button>
+      <button id="openSession" data-i18n="importSession"></button>
+      <button id="saveProject" class="primary" data-i18n="saveProject"></button>
     </div>
-    <details open id="siteDetails"><summary data-i18n="secSite"></summary>
+    <p id="projectInfo" role="status"></p>
+  </dialog>
+  <div class="run-status" role="status">
+    <span id="status" class="status"></span>
+    <div id="progressBarBox" class="progress hidden" aria-hidden="true"><div id="progressBar"></div></div>
+  </div>
+  <section class="wizard" id="wizard" aria-labelledby="wizardTitle">
+    <nav class="stepper">
+      <button data-step="0"><b>1</b><span data-i18n="terrain"></span></button>
+      <i></i><button data-step="1"><b>2</b><span data-i18n="weatherStep"></span></button>
+      <i></i><button data-step="2"><b>3</b><span data-i18n="reviewStep"></span></button>
+    </nav>
+    <div class="inline wizard-heading">
+      <div><h1 id="wizardTitle" tabindex="-1"></h1><p class="help" id="wizardLead"></p></div>
+      <button id="cancelProject" class="ghost hidden" data-i18n="cancelChanges"></button>
+    </div>
+    <div class="card stage site-stage" id="siteDetails">
       <div class="mapbox">
         <div class="mapsearch">
           <input type="search" id="placeSearch" data-i18n-placeholder="searchPlace" autocomplete="off">
@@ -59,17 +74,20 @@
         <div id="map"></div>
         <p class="help" id="mapInfo" data-i18n="mapHelp"></p>
       </div>
-      <div id="pSite" class="params"></div>
-      <button id="dem" class="ghost" data-i18n="dem"></button>
-      <p class="help" id="demInfo"></p>
-      <p class="help">Copernicus GLO-90 · <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener">Open-Meteo</a></p>
-    </details>
-    <details open>
-      <summary data-i18n="secForcing"></summary>
+      <div class="site-fields">
+        <h2 data-i18n="secSite"></h2>
+        <div id="pSite" class="params"></div>
+        <label><span data-i18n="massifPicker"></span><select id="siteMassif"></select></label>
+        <button id="dem" class="ghost" data-i18n="dem"></button>
+        <p class="help" id="demInfo"></p>
+        <p class="help">Copernicus GLO-90 · <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener">Open-Meteo</a></p>
+      </div>
+    </div>
+    <div class="card stage hidden">
       <div class="tabs" id="srcTabs">
         <button data-src="scenario" class="on" data-i18n="srcScenario"></button>
-        <button data-src="file" data-i18n="srcFile"></button>
         <button data-src="api" data-i18n="srcApi"></button>
+        <button data-src="file" data-i18n="srcFile"></button>
       </div>
       <div class="src" data-src="scenario">
         <label><span data-i18n="preset"></span><select id="preset"></select></label>
@@ -88,28 +106,57 @@
       </div>
       <div class="src hidden" data-src="api">
         <p class="help" data-i18n="apiHelp"></p>
+        <div class="inline"><h2 data-i18n="simulationPeriod"></h2><strong id="periodCount"></strong></div>
+        <div class="period-options" id="periodOptions"></div>
         <div class="row2">
           <label><span data-i18n="start"></span><input type="text" id="apiStart" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
           <label><span data-i18n="end"></span><input type="text" id="apiEnd" class="datefield" inputmode="numeric" autocomplete="off" data-i18n-placeholder="datePh" maxlength="10"></label>
         </div>
-        <button id="apiFetch" class="ghost" data-i18n="fetch"></button>
-        <p id="apiInfo" class="help"></p>
-        <div id="pOM" class="params"></div>
+        <div class="inline"><button id="apiFetch" data-i18n="fetch"></button>
+        <p id="apiInfo" class="help" role="status"></p></div>
         <div class="mf">
-          <p class="mf-title"><span data-i18n="mfTitle"></span><span data-hint="mfHelp" data-hint-pos="down"></span></p>
-          <button id="mfSearch" class="ghost" data-i18n="mfSearch" disabled></button>
-          <select id="mfStation" class="hidden" aria-label="Station"></select>
+          <div class="inline">
+            <h2 class="mf-title"><span data-i18n="mfTitle"></span><span data-hint="mfHelp" data-hint-pos="down"></span></h2>
+            <button id="mfSearch" class="ghost" data-i18n="mfSearch"></button>
+          </div>
+          <div id="stationPicker" class="hidden">
+            <div class="station-actions">
+              <select id="mfStation" aria-label="Station"></select>
+              <label><span data-i18n="sortStations"></span><select id="stationSort">
+                <option value="dist" data-i18n="distSort"></option><option value="alt" data-i18n="altSort"></option>
+                <option value="delta" data-i18n="deltaSort"></option><option value="cover" data-i18n="coverSort"></option>
+              </select></label>
+            </div>
+            <div class="station-body"><div id="stationMap"></div><div id="stationList"></div></div>
+            <p class="help" data-i18n="stationHelp"></p>
+          </div>
           <label class="check"><input type="checkbox" id="multi"><span data-i18n="network"></span></label>
-          <p id="mfInfo" class="help"></p>
+          <p id="mfInfo" class="help" role="status"></p>
         </div>
       </div>
-    </details>
+      <details id="corrections" class="hidden"><summary data-i18n="corrections"></summary>
+        <div id="pOM" class="params"></div><p class="help" data-i18n="correctionHelp"></p>
+      </details>
+      <p id="rainPreview" class="help" aria-live="polite"></p>
+      <div id="initialWindow"></div>
+    </div>
+    <div class="card stage hidden">
+      <label><span data-i18n="projectName"></span><input id="projectName" type="text" maxlength="80"></label>
+      <div id="review"></div>
     <details><summary><span data-i18n="secModel"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pModel" class="params"></div></details>
     <details><summary><span data-i18n="secStab"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pStab" class="params"></div></details>
     <details><summary><span data-i18n="secFlow"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pFlow" class="params"></div></details>
-  </aside>
+    </div>
+    <div id="wizardError" role="alert"></div>
+    <div class="wizard-foot">
+      <button id="backBtn" class="ghost" data-i18n="back"></button>
+      <button id="quickExample" class="ghost" data-i18n="welcomeExample"></button>
+      <button id="nextBtn" class="primary" data-i18n="next"></button>
+      <button id="runBtn" class="primary hidden" data-i18n="run"></button>
+    </div>
+    <p class="disclaimer" data-i18n="disclaimer"></p>
+  </section>
 
-  <main class="main">
     <section class="card welcome hidden" id="welcome" aria-labelledby="welcomeTitle">
       <div class="welcome-text">
         <h2 id="welcomeTitle" data-i18n="welcomeTitle"></h2>
@@ -127,6 +174,18 @@
       </div>
     </section>
 
+  <main class="main hidden">
+    <div class="inline project-tools">
+      <div class="inline project-heading">
+        <div id="resultSiteMap" class="hidden"></div>
+        <div><h1 id="projectTitle"></h1><p id="projectWeather" class="help"></p></div>
+      </div>
+      <div class="inline">
+        <button data-edit="0" data-i18n="editSite"></button>
+        <button data-edit="1" data-i18n="editWeather"></button>
+        <button id="saveResult" class="ghost" data-i18n="saveProject"></button>
+      </div>
+    </div>
     <dialog id="braDialog" class="bra-dialog" aria-labelledby="braDlgTitle"></dialog>
     <div class="hero">
       <section class="card verdict" id="verdictPanel" aria-live="polite">
@@ -161,6 +220,7 @@
     </div>
 
     <section class="card timeline" id="meteoPanel">
+      <div id="resultWindow"></div>
       <h2 class="eyebrow"><span data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
       <canvas id="cvMeteo" height="200"></canvas>
       <div class="timebar">

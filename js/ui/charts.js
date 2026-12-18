@@ -95,6 +95,7 @@ export function legendHTML(mode, t) {
 
 // ---------- axes ----------
 function timeAxis(ctx, x0, x1, y, t0, t1) {
+  if (t0 === t1) return;
   ctx.fillStyle = C.axis; ctx.strokeStyle = C.grid; ctx.textAlign = 'center';
   const days = (t1 - t0) / 86400e3;
   const step = days > 90 ? 14 : days > 40 ? 7 : days > 14 ? 3 : 1;
@@ -212,10 +213,10 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   const S = sim.snaps[ci];
   const g = stratGeometry(cv, sim);
   const hsMax = Math.max(0.5, ...sim.snaps.map((ss) => Math.max(...ss.map((s) => s.HS)))) * 1.05;
-  const key = [ci, mode, S.length, w, h, hsMax.toFixed(3)].join('|');
+  const key = [ci, mode, sim.t0, S.length, w, h, hsMax.toFixed(3)].join('|');
   const Y = (z) => g.T + g.ph - (z / hsMax) * g.ph;
   const dx = g.pw / g.n;
-  if (stratCache.key !== key) {
+  if (stratCache.key !== key || stratCache.series !== S) {
     const off = document.createElement('canvas');
     const dpr = window.devicePixelRatio || 1;
     off.width = cv.width; off.height = cv.height;
@@ -232,7 +233,7 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
         z += hh;
       }
     }
-    stratCache.key = key; stratCache.img = off;
+    stratCache.key = key; stratCache.img = off; stratCache.series = S;
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stratCache.img, 0, 0); ctx.restore();
   // axes

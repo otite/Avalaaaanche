@@ -107,7 +107,7 @@ export async function loadDeptsHourly(deps, start, end, onProgress = () => {}) {
   const rows = [];
   for (const dep of deps) {
     const r = await loadDeptHourly(dep, start, end, (n) => onProgress(dep, rows.length + n));
-    rows.push(...r);
+    for (const row of r) rows.push(row);
   }
   return rows;
 }
@@ -138,7 +138,7 @@ export async function loadDeptHourly(dep, start, end, onProgress = () => {}) {
       if (++n % 50 === 0) onProgress(p.rows.length);
     }
     p.line(buf);
-    rows.push(...p.rows);
+    for (const row of p.rows) rows.push(row);
   }
   cache.set(k, rows);
   return rows;

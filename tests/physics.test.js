@@ -10,9 +10,10 @@ import { Column } from '../js/physics/model.js';
 import { generateScenario, presetSegments } from '../js/forcing/scenarios.js';
 import { Simulation } from '../js/terrain/simulation.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
-import { parseSMET, parseCSV, mergeStation } from '../js/forcing/importers.js';
+import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
 import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
 import { parseBRA, riskAt, hsAt, snowSeries } from '../js/forcing/bra.js';
+import { bounds, chartWindow, periods, rainTotals, recommend, sortStations } from '../js/ui/project.js';
 
 // Extrait de BERA au format XML de Météo-France (structure du bulletin Aravis du 15/12/2026)
 const BRA_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -50,6 +51,68 @@ export const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 const assert = (c, msg) => { if (!c) throw new Error(msg); };
 const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg}: ${a} ≠ ${b} ± ${tol}`);
+
+test('Projet · saisons et jours inclusifs', () => {
+  const winter = periods(Date.parse('2026-01-03T22:00Z'));
+  assert(winter.season.join() === '2025-11-01,2026-01-03', 'début en novembre');
+  assert(winter.previous.join() === '2024-11-01,2025-04-30', 'hiver précédent');
+  assert(winter[7].join() === '2025-12-28,2026-01-03', 'sept jours');
+  assert(periods(Date.parse('2026-11-01')).season[0] === '2026-11-01', 'changement de saison');
+});
+
+test('Projet · la fenêtre des graphiques préserve les couches et les événements antérieurs', () => {
+  const t0 = Date.parse('2024-02-20');
+  const recs = Array.from({ length: 240 }, (_, i) => ({ t: t0 + i * HOUR }));
+  const sim = { recs, snaps: [recs], metLog: recs, events: [recs[30], recs[73]], t0 };
+  const [a, b] = bounds(recs, { mode: '7' });
+  const partial = chartWindow(sim, a, b);
+  assert(a === 72 && b === 239 && partial.metLog.length === 168, 'fenêtre glissante');
+  assert(partial.snaps[0][0] === sim.snaps[0][72] && sim.snaps[0].length === 240, 'même instant, simulation intacte');
+  assert(partial.events.length === 1 && partial.events[0] === recs[73] && sim.events.length === 2, 'journal complet');
+  const view = { mode: 'custom', from: '2024-02-29', to: '2024-02-29' };
+  assert(bounds(recs, view).join() === '216,239', 'une journée bissextile');
+  assert(!bounds(recs, { ...view, to: '2024-02-28' }), 'dates inversées refusées');
+  assert(!bounds(recs, { ...view, to: '2024-03-01' }), 'date hors historique refusée');
+});
+
+test('Projet · aperçu des précipitations identique au moteur, mesures préservées', () => {
+  const forcing = { meta: { source: 'open-meteo-archive + Météo-France' },
+    records: [{ t: 0, TA: -5, PSUM: 8, PSUMobs: true }, { t: HOUR, TA: -5, PSUM: 10 }] };
+  const params = { ...DEFAULT_PARAMS, omPrecipCorrection: true, omPrecipFactor: 1.2 };
+  const totals = rainTotals(forcing, params);
+  const sim = new Simulation(forcing, params, { flatOnly: true });
+  sim.run(2);
+  assert(totals.raw === 18 && totals.observed === 8 && totals.corrected === 20, 'facteur hors mesures');
+  assert(sim.metLog.reduce((s, r) => s + r.PSUM, 0) === totals.corrected, 'aperçu fidèle');
+  assert(rainTotals({ ...forcing, meta: { source: 'csv' } }, params).corrected === 18, 'CSV inchangé');
+});
+
+test('Projet · tri des stations indépendant du choix et du réseau', () => {
+  const low = { alt: 1000, dist: 1, cover: { T: 0.6 } }, high = { alt: 1900, dist: 5, cover: { T: 1 } };
+  const stations = [low, high];
+  assert(recommend(stations, 1950) === high, 'station proche en altitude et mieux couverte');
+  for (const by of ['alt','delta','cover']) assert(sortStations(stations, 1950, by)[0] === high, by);
+  assert(sortStations(stations, 1950, 'dist')[0] === low && stations[0] === low, 'ordre de fusion préservé');
+});
+
+test('Projet · continuité horaire entre archive et prévision pour une longue saison', async () => {
+  const realFetch = globalThis.fetch;
+  const today = new Date().toISOString().slice(0, 10);
+  const start = new Date(Date.parse(today) - 120 * 24 * HOUR).toISOString().slice(0, 10);
+  try {
+    globalThis.fetch = async url => {
+      const params = new URL(url).searchParams;
+      const lo = Date.parse(params.get('start_date')), hi = Date.parse(params.get('end_date'));
+      const time = Array.from({length: (hi - lo) / HOUR + 24}, (_, i) => new Date(lo + i * HOUR).toISOString().slice(0, 16));
+      const hourly = { time };
+      for (const key of params.get('hourly').split(',')) hourly[key] = time.map(() => 1);
+      return { ok: true, json: async () => ({ hourly }) };
+    };
+    const f = await fetchOpenMeteo({ start, end: today, lat: 46, lon: 6, altitude: 1500 });
+    assert(f.meta.archiveUrl && f.records.length === 121 * 24, 'saison entière');
+    assert(f.records.every((r,i) => r.t === Date.parse(start) + i * HOUR), 'aucun trou ni doublon');
+  } finally { globalThis.fetch = realFetch; }
+});
 
 test('Thomas : système tridiagonal', () => {
   const x = solveTridiag([0, -1, -1], [2, 2, 2], [-1, -1, 0], [1, 0, 1]);

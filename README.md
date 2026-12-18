@@ -10,6 +10,16 @@ python -m http.server 8080
 ```
 Puis ouvrir http://localhost:8080.
 
+## Créer un projet
+
+1. **Terrain** — Choisis un point sur la carte ou saisis ses coordonnées, ajuste l’altitude et la pente, puis vérifie le massif du BERA. Le masque d’horizon reste facultatif. Le bouton d’exemple permet de tester un scénario sans télécharger de météo.
+2. **Météo** — Choisis un scénario, un fichier ou Open-Meteo. Pour ce dernier, la simulation commence par défaut le 1er novembre et se termine aujourd’hui en UTC. Les dates sont libres. « Chercher les stations proches » charge aussi les données Open-Meteo si nécessaire. Compare les stations sur la carte ou dans la liste. Une suggestion tient compte de la distance, du dénivelé et de la disponibilité des mesures. La fusion réseau reste facultative.
+3. **Validation** — Nomme le projet, vérifie les dates et les cumuls, ajuste les paramètres avancés puis lance la simulation.
+
+La période affichée cadre les graphiques météo et stratigraphie, le curseur et la lecture. Elle conserve toute la simulation pour les calculs, le journal et les exports de données. Le PNG reprend la stratigraphie affichée. Sélectionner un événement ou une journée du BERA hors de cette fenêtre réaffiche toute la période.
+
+Depuis les résultats, ouvre directement le terrain, la météo ou les réglages. « Annuler les modifications » ramène à la simulation précédente. « Enregistrer le résultat » ajoute une copie des entrées du projet dans le navigateur (IndexedDB). « Mes projets » permet de rouvrir cette copie et de relancer le calcul avec la météo enregistrée. Exporte la session JSON pour la transférer ou la conserver après suppression des données du navigateur.
+
 ## Ce que fait l'outil
 - **Modèle 1D multicouche** : neige fraîche, bilan d'énergie, conduction, tassement, métamorphose (Brun / Marbouty), givre de surface, eau liquide, croûtes.
 - **Ensemble de 9 colonnes** : une colonne à plat et 8 expositions à la pente choisie. Le rayonnement est projeté sur chaque pente et le vent redistribue la neige des versants au vent vers les versants sous le vent.

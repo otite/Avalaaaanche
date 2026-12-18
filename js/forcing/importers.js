@@ -149,10 +149,26 @@ export function parseSMET(text) {
 
 // Open-Meteo (API gratuite, sans clé). Archive ERA5 pour le passé, prévision pour le récent/futur.
 // L'option `elevation` fait la réduction statistique de la température à l'altitude du site.
-export async function fetchOpenMeteo({ lat, lon, start, end, altitude }) {
+export async function fetchOpenMeteo(site) {
+  const { start, end } = site;
+  const day = 86400e3, now = Date.now();
+  // Une saison qui se termine aujourd’hui peut dépasser la profondeur de l’API prévision.
+  if (Date.parse(end) >= now - 6 * day && Date.parse(start) < now - 90 * day) {
+    const split = Date.parse(new Date(now - 7 * day).toISOString().slice(0, 10));
+    const archive = await fetchPeriod({ ...site, end: new Date(split - day).toISOString().slice(0, 10) }, true);
+    const recent = await fetchPeriod({ ...site, start: new Date(split).toISOString().slice(0, 10) }, false);
+    if (recent.records[0].t - archive.records.at(-1).t !== HOUR) throw Error('Open-Meteo · UTC');
+    return {
+      records: archive.records.concat(recent.records),
+      meta: { ...recent.meta, source: 'open-meteo-archive + open-meteo-forecast',
+        archiveUrl: archive.meta.url, freeWind: archive.meta.freeWind || recent.meta.freeWind },
+    };
+  }
+  return fetchPeriod(site, Date.parse(end) < now - 6 * day);
+}
+
+async function fetchPeriod({ lat, lon, start, end, altitude }, useArchive) {
   const vars = 'temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,shortwave_radiation,cloud_cover,precipitation,surface_pressure';
-  const recentLimit = Date.now() - 6 * 86400e3;
-  const useArchive = Date.parse(end) < recentLimit;
   const base = useArchive ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
   const url = `${base}?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&hourly=${vars}`
     + `&wind_speed_unit=ms&timezone=GMT&elevation=${altitude}`;
