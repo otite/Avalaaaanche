@@ -1,6 +1,7 @@
 // Tests du moteur physique (exécutables dans Node et dans le navigateur via tests/tests.html).
 import { DEFAULT_PARAMS, PHYS, GRAIN, grainColor } from '../js/core/constants.js';
-import { layerColor } from '../js/ui/charts.js';
+import { layerColor, legendHTML } from '../js/ui/charts.js';
+import { grainSketch } from '../js/ui/grainSketch.js';
 import { solveTridiag, HOUR } from '../js/core/util.js';
 import { Layer } from '../js/physics/layer.js';
 import { heatStep, snowConductivity } from '../js/physics/heat.js';
@@ -499,6 +500,23 @@ test('Relecture spontanée pendant une instabilité persistante, sans doublon au
   assert(sim.events.length === count && !sim.snaps[ci][i].natural.flow, 'aucune mutation');
   const flat = releaseScene(sim, 0, i, 'natural');
   assert(!flat.triggered && !flat.flow && !flat.duration, 'aucun départ sur le plat');
+});
+
+test('Guide des grains · une fiche bilingue, une couleur et un schéma distinct par classe', async () => {
+  const drawings = new Set();
+  for (const language of ['fr','en']) {
+    const { default: dict } = await import('../locales/' + language + '.js');
+    const html = legendHTML('grain', key => key.split('.').reduce((d,k) => d[k],dict));
+    for (const [code, grain] of Object.entries(GRAIN)) {
+      const info = dict.grains[code];
+      assert(['n','shape','origin','d'].every(k => info[k]?.length), language + ' · ' + code);
+      assert(html.includes('data-grain="' + code + '"') && html.includes(grain.color), 'légende ' + code);
+      const drawing = grainSketch(code);
+      assert(drawing.startsWith('<svg') && !/NaN|undefined/.test(drawing), 'dessin ' + code);
+      drawings.add(drawing);
+    }
+  }
+  assert(drawings.size === Object.keys(GRAIN).length, 'un dessin par classe');
 });
 
 test('Coupe locale · couleurs identiques à la stratigraphie pour toutes les classes de grains', () => {

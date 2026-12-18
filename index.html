@@ -288,6 +288,37 @@
           <button class="ghost hidden" id="stratRelease" data-i18n="seeRelease"></button>
         </div>
         <div id="stratLegend" class="legend"></div>
+        <details id="grainGuide">
+          <summary>
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/>
+            </svg>
+            <span data-i18n="guide.title"></span>
+            <span id="grainCurrent" aria-live="polite"></span>
+          </summary>
+          <div class="grain-body">
+            <div class="grain-nav">
+              <button id="grainPrev" type="button">←</button>
+              <select id="grainPick"></select>
+              <button id="grainNext" type="button">→</button>
+            </div>
+            <div class="grain-entry">
+              <figure>
+                <div id="grainDrawing"></div>
+                <figcaption><strong id="grainCaption"></strong><span data-i18n="guide.sketch"></span></figcaption>
+              </figure>
+              <dl>
+                <dt data-i18n="guide.shape"></dt><dd id="grainShape"></dd>
+                <dt data-i18n="guide.origin"></dt><dd id="grainOrigin"></dd>
+                <dt data-i18n="guide.role"></dt><dd id="grainRole"></dd>
+              </dl>
+            </div>
+            <div class="grain-footer">
+              <button id="grainFollow" type="button" class="ghost"></button>
+              <a href="https://cryosphericsciences.org/publications/snow-classification/" target="_blank" rel="noopener noreferrer" data-i18n="guide.source"></a>
+            </div>
+          </div>
+        </details>
         <p id="stratHelp" class="help" data-i18n="stratHelp"></p>
       </section>
       <section class="card profilePanel">

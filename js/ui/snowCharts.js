@@ -4,6 +4,7 @@ import { decodeSnapshot } from '../terrain/simulation.js';
 import { getLang, t } from './i18n.js';
 import { drawStrat, drawProfile, legendHTML } from './charts.js';
 import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
+import { createGrainGuide } from './grainGuide.js';
 
 const $ = id => document.getElementById(id);
 const date = time => fmtDate(time) + t('tzSuffix');
@@ -19,6 +20,7 @@ function legend(mode) {
 }
 
 export function createSnowCharts(selectHour, replay) {
+  const guide = createGrainGuide();
   const strat = $('cvStrat'), profile = $('cvProfile'), probe = $('stratProbe');
   const up = $('layerUp'), down = $('layerDown'), critical = $('layerCritical');
   const hidden = new Set();
@@ -83,6 +85,7 @@ export function createSnowCharts(selectHour, replay) {
     down.disabled = !l || j <= 0;
     critical.disabled = s.weak < 0;
     if (!hover) {
+      guide.update(code, mode);
       strat.setAttribute('aria-valuenow', current);
       strat.setAttribute('aria-valuetext', time + ' · ' + $('stratHS').textContent);
       profile.setAttribute('aria-valuemax', Math.max(0, lay.length - 1));
@@ -109,12 +112,14 @@ export function createSnowCharts(selectHour, replay) {
   }
   function commit({ i, j }) {
     hover = null;
+    guide.follow();
     // selectHour recale aussi météo, rosace et analyse, puis appelle update.
     selectHour(i);
     if (j >= 0) { selected = j; paint(); }
   }
   function choose(j) {
     hover = null;
+    guide.follow();
     selected = j;
     paint();
   }

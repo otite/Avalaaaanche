@@ -77,8 +77,8 @@ export function legendHTML(mode, t) {
     // infobulle : nom IACS complet + description (Fierz et al. 2009), au survol ou au focus clavier
     return Object.entries(GRAIN).map(([k, v]) => {
       const name = t(`grains.${k}.n`), desc = t(`grains.${k}.d`);
-      return `<span class="tip" tabindex="0" aria-label="${k} : ${name}. ${desc}"><i style="background:${v.color}"></i>${k}`
-        + `<span class="tipbox" role="tooltip"><b>${k} · ${name}</b>${desc}</span></span>`;
+      return `<button type="button" class="tip" data-grain="${k}" aria-controls="grainGuide" aria-label="${t('guide.title')} · ${k} · ${name}"><i style="background:${v.color}"></i>${k}`
+        + `<span class="tipbox" role="tooltip"><b>${k} · ${name}</b>${desc}</span></button>`;
     }).join('');
   }
   const grad = (f, a, b, unit) => {

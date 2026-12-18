@@ -440,6 +440,51 @@ canvas { width: 100%; display: block; }
 .qmark:hover, .qmark:focus-visible { color: var(--accent-ink); border-color: var(--accent); background: var(--accent); }
 .lab { display: inline-flex; align-items: center; }
 
+/* Guide illustré dans la légende de la stratigraphie */
+#stratLegend button[data-grain] { min-height: 28px; cursor: pointer; color: var(--text); font: inherit;
+  background: transparent; padding: 2px 4px; border: 1px solid transparent; }
+#stratLegend button[data-grain]:hover, #stratLegend button[aria-pressed=true] {
+  border-color: var(--accent); background: var(--panel2); }
+#grainGuide { margin-top: 12px; font-size: 14px; container-type: inline-size;
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: var(--radius-sm); }
+#grainGuide summary { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; font-weight: 600; }
+#grainGuide summary::-webkit-details-marker { display: none; }
+#grainGuide summary svg { color: var(--accent); }
+#grainGuide summary::after { content: ''; width: 7px; height: 7px; border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); margin: 0 3px 4px 4px; }
+#grainGuide[open] summary::after { transform: rotate(225deg); margin: 4px 3px 0 4px; }
+#grainCurrent { margin-left: auto; font-size: 13px; }
+#grainCurrent::before { content: ''; display: inline-block; width: 10px; height: 10px; background: var(--grain);
+  border-radius: 2px; margin-right: 6px; border: 1px solid var(--c-outline); vertical-align: -1px; }
+.grain-body { padding: 0 14px 12px; }
+.grain-nav { display: grid; grid-template-columns: 38px minmax(0,1fr) 38px; gap: 6px; }
+.grain-nav button, .grain-nav select { background: var(--panel); min-height: 38px; font-weight: 600; font-size: 14px; }
+.grain-nav button { padding: 0; font-size: 18px; }
+.grain-entry { display: grid; grid-template-columns: minmax(140px,30%) 1fr; gap: 18px; align-items: center; margin: 12px 0; }
+.grain-entry figure, .grain-entry dl, .grain-entry dd { margin: 0; }
+#grainDrawing { max-width: 215px; margin: auto; }
+#grainDrawing svg { display: block; width: 100%; }
+.grain-entry figcaption { margin-top: 5px; font-size: 12px; text-align: center; color: var(--muted); }
+#grainCaption { display: none; }
+.grain-entry dt { color: var(--accent); font-size: 13px; font-weight: 600; }
+.grain-entry dd { line-height: 1.42; }
+.grain-entry dd + dt { margin-top: 8px; }
+.grain-footer { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center;
+  border-top: 1px solid var(--line2); padding-top: 9px; font-size: 12px; }
+.grain-footer a { margin-left: auto; color: var(--muted); text-underline-offset: 3px; }
+#grainFollow { padding: 5px 7px; font: inherit; color: var(--accent); }
+#grainFollow:disabled { border-color: transparent; color: var(--muted); padding-left: 0; opacity: 1; }
+@container (max-width: 460px) {
+  .grain-entry { grid-template-columns: 1fr; gap: 10px; }
+  #grainDrawing { max-width: 152px; }
+  #grainCaption { display: block; color: var(--text); font-size: 14px; }
+  .grain-nav { grid-template-columns: 34px minmax(0,1fr) 34px; }
+  .grain-body { padding-inline: 10px; }
+}
+@media (hover: none) {
+  #stratLegend button[data-grain] .tipbox { display: none; }
+}
+
 /* pente animée */
 .slopePanel { container-type: inline-size; font-variant-numeric: tabular-nums; }
 .slope-heading, .slope-actions, .slope-progress, .slope-transport {
