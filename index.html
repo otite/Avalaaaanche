@@ -221,8 +221,19 @@
 
     <section class="card timeline" id="meteoPanel">
       <div id="resultWindow"></div>
-      <h2 class="eyebrow"><span data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
-      <canvas id="cvMeteo" height="200"></canvas>
+      <div class="meteo-header">
+        <h2 class="eyebrow"><span id="meteoTitle" data-i18n="panelMeteo"></span><span data-hint="hintMeteo"></span><span class="sub" id="aspectLabel"></span></h2>
+        <div class="meteo-date"><span id="meteoMode"></span> <strong id="meteoTime"></strong></div>
+      </div>
+      <div class="meteo-tools">
+        <span id="meteoHelp" data-i18n="meteoHelp"></span>
+        <button id="meteoReset" class="ghost" data-i18n="meteoReset" disabled></button>
+      </div>
+      <div class="meteo-frame">
+        <div id="meteoLegend" aria-labelledby="meteoTitle" role="group"></div>
+        <canvas id="cvMeteo" height="400" tabindex="0" role="slider" aria-labelledby="meteoTitle" aria-describedby="meteoHelp"></canvas>
+      </div>
+      <div id="meteoNotes" class="help"></div>
       <div class="timebar">
         <button id="playBtn" class="icon" aria-label="Lecture">▶</button>
         <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
@@ -262,11 +273,47 @@
 
     <div class="view hidden" data-view="slope" role="tabpanel">
       <section class="card slopePanel">
-        <h2><span data-i18n="panelSlope"></span><span data-hint="hintSlope"></span>
-          <span class="tools"><button id="skierBtn" class="ghost" data-i18n="skierTest"></button><button id="replayBtn" class="ghost" data-i18n="replay"></button></span>
-        </h2>
-        <canvas id="cvSlope" height="280"></canvas>
+        <div class="slope-heading">
+          <h2><span data-i18n="panelSlope"></span><span data-hint="hintSlope"></span></h2>
+          <span id="slopeTime"></span>
+          <label><span data-i18n="aspect"></span><select id="slopeAspect"></select></label>
+        </div>
+        <div class="slope-actions">
+          <button id="skierBtn" class="primary" data-i18n="skierTest"></button>
+          <button id="naturalBtn" data-i18n="naturalTest" aria-describedby="naturalState"></button>
+          <label><span data-i18n="slopeReleases"></span><select id="slopeEvents"></select></label>
+        </div>
+        <p id="naturalState" class="help"></p>
+        <div class="slope-stage">
+          <div class="slope-film">
+            <canvas id="cvSlope" height="416" role="img"></canvas>
+            <div class="slope-transport">
+              <button id="slopePlay" class="ghost"></button>
+              <button id="replayBtn" class="ghost" data-i18n="replay"></button>
+              <input id="slopeScrub" type="range" min="0" max="1000" value="0" aria-labelledby="slopePhase">
+              <select id="slopeSpeed"><option value="0.25">×0,25</option><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
+            </div>
+          </div>
+          <div class="slope-detail">
+            <div class="slope-outcome" role="status">
+              <span id="slopeResult"></span>
+              <strong id="slopeDepth"></strong>
+              <span id="slopeWeak"></span>
+            </div>
+            <p class="help" data-i18n="slopeScale"></p>
+            <div class="pack-inspector">
+              <div id="packColumn" aria-hidden="true"></div>
+              <div>
+                <label><span data-i18n="layerInspect"></span><select id="packLayer"></select></label>
+                <div id="packDetails"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slope-progress"><strong id="slopePhase"></strong><span id="slopeSpeedInfo"></span></div>
+        <canvas id="cvRunout" height="166" role="img" data-i18n-title="runoutView"></canvas>
         <div id="slopeInfo" class="slopeinfo"></div>
+        <p class="help flow-note" data-i18n="flowNote"></p>
       </section>
     </div>
 

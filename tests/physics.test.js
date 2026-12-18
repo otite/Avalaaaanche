@@ -9,11 +9,13 @@ import { sunPosition } from '../js/physics/radiation.js';
 import { Column } from '../js/physics/model.js';
 import { generateScenario, presetSegments } from '../js/forcing/scenarios.js';
 import { Simulation } from '../js/terrain/simulation.js';
+import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
 import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
 import { parseBRA, riskAt, hsAt, snowSeries } from '../js/forcing/bra.js';
 import { bounds, chartWindow, periods, rainTotals, recommend, sortStations } from '../js/ui/project.js';
+import { timeScale, weatherDomains, weatherSeries, weatherTicks } from '../js/ui/weatherSeries.js';
 
 // Extrait de BERA au format XML de Météo-France (structure du bulletin Aravis du 15/12/2026)
 const BRA_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -51,6 +53,42 @@ export const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 const assert = (c, msg) => { if (!c) throw new Error(msg); };
 const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg}: ${a} ≠ ${b} ± ${tol}`);
+
+test('Météo · alignement du curseur et espacement des dates', () => {
+  for (const width of [150, 280, 900]) {
+    for (const count of [1, 2, 24, 168, 2160, 8760]) {
+      const { x, index } = timeScale(53, 53 + width, count);
+      for (const i of [0, Math.floor(count / 2), count - 1]) assert(index(x(i)) === i, 'aller-retour du pointeur');
+      assert(index(0) === 0 && index(5000) === count - 1, 'limites');
+      const ticks = weatherTicks(Date.parse('2026-03-28T00:00Z'), count, width);
+      assert(ticks.length > 0 && ticks.every(t => t.i >= 0 && t.i < count), 'dates dans la fenêtre');
+      for (let i = 1; i < ticks.length; i++) {
+        assert(x(ticks[i].i) - x(ticks[i - 1].i) >= 51.99, 'libellés distincts');
+      }
+    }
+  }
+});
+
+test('Météo · mesures ponctuelles, départs et précipitations mixtes', () => {
+  const sim = {
+    t0: HOUR, cols: [{id: 'FLAT'}, {id: 'N'}],
+    metLog: [{TA: -1, VW: 2, snow: 2, PSUM: 5}, {TA: 4, VW: 7, snow: 0, PSUM: 0}],
+    snaps: [[{HS: 0.6}, {HS: 0.5}], [{HS: 0.4}, {HS: 0.3}]],
+    events: [{t: HOUR, aspect: 'N'}, {t: HOUR, aspect: 'S'}, {t: 2 * HOUR, aspect: 'N'}],
+    forcing: { obsHS: [{t: 0, HS: 9}, {t: HOUR, HS: 0.8}] },
+  };
+  const series = weatherSeries(sim, 1, [{t: 2 * HOUR, HS: 1.8}]);
+  assert(series.hs(0) === 40 && series.flat(0) === 60, 'hauteurs en cm');
+  assert(series.obs.size === 1 && series.obs.get(0) === 80 && !series.obs.has(1), 'station sans extrapolation');
+  assert(!series.bra.has(0) && series.bra.get(1) === 180, 'BERA à son heure');
+  assert(series.here.size === 2 && series.other.size === 1, 'départs par versant');
+  assert(series.snow(0) === 2 && series.rain(0) === 3, 'deux phases simultanées');
+  const all = weatherDomains(series, 2, new Set());
+  const filtered = weatherDomains(series, 2, new Set(['bra', 'rain']));
+  assert(all.depth[1] >= 180 && filtered.depth[1] === 80, 'échelle ajustée aux observations visibles');
+  assert(all.precip[1] === 5 && filtered.precip[1] === 2, 'barres empilées et filtrées');
+  assert(all.temperature[0] < 0 && all.temperature[1] > 0 && all.wind[1] >= 7, 'axes indépendants');
+});
 
 test('Projet · saisons et jours inclusifs', () => {
   const winter = periods(Date.parse('2026-01-03T22:00Z'));
@@ -342,6 +380,54 @@ test('Départs avec retrait (option) : la plaque est enlevée', () => {
   const sim = new Simulation(generateScenario(start, segments, 7), p);
   sim.run(1e6);
   assert(sim.events.some((e) => e.removed && e.postHS < e.preHS), 'au moins une plaque retirée');
+  for (const e of sim.events) {
+    const ci = sim.cols.findIndex(c => c.id === e.aspect);
+    const i = sim.snaps[ci].findIndex(s => s.natural === e);
+    const scene = releaseScene(sim, ci, i, 'natural');
+    assert(e.before.t === e.t && scene.triggered && scene.flow === e.flow, 'départ daté et trajectoire du journal');
+    assert(scene.layers[scene.weak].grain === e.weakType, 'couche du départ');
+    near(scene.layers[scene.weak].top, e.depth, 1e-6, 'profondeur perpendiculaire');
+    near(scene.thickness, e.preHS * Math.cos(e.slope * Math.PI / 180), 1e-6, 'manteau avant retrait');
+    const post = releaseScene(sim, ci, i, 'skier');
+    // Le retrait peut aussi réduire le givre qui vient d'être exposé.
+    near(post.thickness, e.postHS * Math.cos(e.slope * Math.PI / 180), 1e-6, 'test skieur après retrait');
+  }
+});
+
+test('Relecture spontanée pendant une instabilité persistante, sans doublon au journal', () => {
+  const { start, segments } = presetSegments('buriedHoar');
+  const sim = new Simulation(generateScenario(start, segments, 7), { ...DEFAULT_PARAMS, slope: 38 });
+  sim.run(1e6);
+  const count = sim.events.length;
+  const ci = sim.snaps.findIndex(col => col.some(s => s.natural && !s.natural.flow));
+  assert(ci > 0, 'conditions réunies au-delà de la première heure');
+  const i = sim.snaps[ci].findIndex(s => s.natural && !s.natural.flow);
+  const natural = releaseScene(sim, ci, i, 'natural');
+  assert(natural.triggered && natural.flow && natural.event.t === sim.snaps[ci][i].t, 'heure du curseur');
+  const fracture = sceneFrame(natural, 1);
+  assert(fracture.crack > 0 && fracture.crack < 1 && fracture.travel === 0, 'rupture avant écoulement');
+  assert(sceneFrame(natural, 5).travel > 0, 'plaque en mouvement');
+  const end = sceneFrame(natural, natural.duration);
+  near(end.s, natural.flow.runout, 1e-6, 'distance finale');
+  assert(sim.events.length === count && !sim.snaps[ci][i].natural.flow, 'aucune mutation');
+  const flat = releaseScene(sim, 0, i, 'natural');
+  assert(!flat.triggered && !flat.flow && !flat.duration, 'aucun départ sur le plat');
+});
+
+test('Test skieur indépendant de l’option de départ spontané', () => {
+  const { start, segments } = presetSegments('buriedHoar');
+  const sim = new Simulation(generateScenario(start, segments, 7), { ...DEFAULT_PARAMS, slope: 38, naturalRelease: false });
+  sim.run(1e6);
+  assert(sim.snaps.every(col => col.every(s => !s.natural)), 'aucun départ naturel activé');
+  const ci = 1;
+  const i = sim.snaps[ci].findIndex((s, j) => s.sum.weak >= 0 && releaseScene(sim, ci, j, 'skier').triggered);
+  assert(i >= 0, 'déclenchement par un skieur');
+  const scene = releaseScene(sim, ci, i, 'skier');
+  near(scene.layers[scene.weak].top, scene.depth, 1e-6, 'interface du test skieur');
+  assert(sceneFrame(scene, 1.5).phase === 'fracture', 'rupture au passage du skieur');
+  const held = releaseScene(sim, ci, 0, 'skier');
+  assert(sceneFrame(held, held.duration).phase === 'held' && !held.flow, 'pas de rupture fictive');
+  assert(sim.events.length === 0, 'journal inchangé');
 });
 
 // Manteau ancien homogène de grains ronds (cas Aravis 17/12/2026) : pas de couche critique pour le skieur.

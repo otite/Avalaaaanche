@@ -134,8 +134,11 @@ export class Simulation {
         }
         c.flux.wind24 = wl24;
         let stab = stabilityProfile(c.layers, c.slope, p);
+        let natural = null;
         if (ci > 0) {
           const ev = checkNaturalRelease(c, stab, met.t, p, c.flux.fall24, c.flux.load24);
+          // Conserver aussi les heures où les critères restent réunis sans nouveau départ au journal.
+          natural = ev;
           // Mode diagnostic (par défaut) : le départ est journalisé une fois, quand les conditions
           // apparaissent, et le manteau reste en place. Il n'est journalisé à nouveau que si les
           // conditions disparaissent puis reviennent (nouvelle surcharge, après-midi chaud suivant…).
@@ -148,6 +151,10 @@ export class Simulation {
             ev.preHS = c.HS;
             ev.removed = !!p.releaseRemovesSnow;
             if (ev.removed) {
+              // La couche sollicitée et la neige détachée ne seront plus lisibles dans le
+              // profil après retrait. Conserver les données de coupe à cette heure exacte.
+              const { lay, n, HS, sum } = this.snapshot(c, met.t, stab, [], hn24, hn72, ns);
+              ev.before = { lay, n, HS, sum, t: met.t };
               c.truncateAbove(ev.weakIndex);
               c.lastRelease = met.t;
             }
@@ -158,7 +165,9 @@ export class Simulation {
         }
         c.flux.deltaHS = c.HS - initial[ci];
         const problems = avalancheProblem(c.layers, stab.summary, c.flux.fall72, wl24);
-        this.snaps[ci].push(this.snapshot(c, met.t, stab, problems, hn24, hn72, ns));
+        const snapshot = this.snapshot(c, met.t, stab, problems, hn24, hn72, ns);
+        if (natural) snapshot.natural = natural;
+        this.snaps[ci].push(snapshot);
       });
     }
     if (this.i >= this.recs.length) this.done = true;

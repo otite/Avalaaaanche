@@ -11,14 +11,14 @@ import { departementsAround, loadDeptsHourly, stationsNear, stationRecords } fro
 import { listMassifs, fetchBulletins, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, parisNoon, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
 import { braDialogHTML } from './ui/braDialog.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
-import { skierTestSnapshot } from './terrain/release.js';
+import { createSlopePlayer } from './ui/slopePlayer.js';
 import { verdictLevel } from './mechanics/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
-import { buildPath, runVoellmy } from './terrain/flow.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
 import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend } from './ui/project.js';
 import { showStations } from './ui/stationPicker.js';
-import { drawMeteo, drawStrat, drawProfile, drawRose, roseHit, drawSlope, legendHTML, stratGeometry } from './ui/charts.js';
+import { drawStrat, drawProfile, drawRose, roseHit, legendHTML, stratGeometry } from './ui/charts.js';
+import { createWeatherChart } from './ui/weatherChart.js';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -28,12 +28,17 @@ const state = {
   apiBase: null, apiRange: null, mfRows: null, mfStations: [], mfStationId: '', // Open-Meteo brut + station Météo-France
   bra: null, // { massif, bulletins, snow } : BERA chargés pour la période simulée
   sim: null, idx: 0, ci: 1, colorBy: 'grain',
-  anim: null, shownEvent: null, skier: null, playing: false,
+  playing: false,
   view: 'snow', placeLabel: '',
   stationChoice: '', window: { mode: '7' },
 };
 let step = 0, backup = null, version = 0, loading = false, picking = false;
 let visible = null, first = 0, last = 0;
+const weatherChart = createWeatherChart($('#cvMeteo'), selectHour);
+const slopePlayer = createSlopePlayer({
+  onEvent: selectEvent, stopTimeline,
+  onAspect(ci) { stopTimeline(); state.ci = ci; render(); },
+});
 const hide = (selector, hidden) => $(selector).classList.toggle('hidden', hidden);
 
 // ---------- formulaires de paramètres ----------
@@ -462,7 +467,6 @@ function applyWindow() {
   [first, last] = requested || [0, sim.recs.length - 1];
   visible = chartWindow(sim, first, last);
   state.idx = clamp(state.idx, first, last);
-  state.skier = null;
   Object.assign($('#timeSlider'), { min: first, max: last, value: state.idx });
   renderWindow($('#resultWindow'), [iso(sim.t0), iso(sim.recs.at(-1).t)]);
 }
@@ -496,7 +500,8 @@ function run(onDone) {
   for (const el of locked) el.disabled = true;
   state.playing = false;
   $('#playBtn').textContent = '▶';
-  state.sim = sim; state.idx = 0; state.anim = null; state.skier = null; state.shownEvent = null;
+  slopePlayer.reset();
+  state.sim = sim; state.idx = 0;
   $('#timeSlider').min = 0;
   $('#resultWindow').replaceChildren();
   status(t('running')); hide('#progressBarBox', false);
@@ -510,7 +515,7 @@ function run(onDone) {
     state.idx = sim.snaps[0].length - 1;
     $('#timeSlider').max = sim.recs.length - 1;
     $('#timeSlider').value = state.idx;
-    if (sim.i % 480 < 96 || done) render();
+    if ((sim.i === 96 && state.view === 'slope') || sim.i % 480 < 96 || done) render();
     if (!done) setTimeout(chunk, 0);
     else {
       for (const el of locked) el.disabled = false;
@@ -554,7 +559,7 @@ function bindRose() {
   };
   const select = ci => {
     if (ci < 0 || !state.sim) return;
-    state.ci = ci; state.skier = null; hovered = ci;
+    state.ci = ci; hovered = ci;
     render();
   };
   $('#roseMode').onchange = () => renderRose(state.sim, state.idx, state.ci);
@@ -582,14 +587,11 @@ function render() {
   const ci = state.ci;
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + sim.p.slope + '°' : ''}` : '';
-  const st = sim?.forcing?.meta?.station;
   // hauteurs de neige du BERA à l'altitude du site, pour l'orientation affichée (relevé du matin)
   const braPts = state.bra && sim ? state.bra.snow
     .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, sim.p.altitude, ci === 0 ? 'FLAT' : colId) }))
     .filter((p) => p.v != null).map((p) => ({ t: p.t, HS: p.v / 100 })) : [];
-  drawMeteo($('#cvMeteo'), visible || sim, ci, idx - first, [t('legHS'), t('legTA'), t('legP'), t('legVW'),
-    st ? `${t('mfObsHS')} (${st.nom}, ${Math.round(st.alt)} m)` : '',
-    state.bra ? fill(t('braLegHS'), { massif: state.bra.massif }) : ''], braPts);
+  weatherChart.update(visible || sim, ci, idx - first, state.bra, braPts);
   drawStrat($('#cvStrat'), visible || sim, ci, state.colorBy, idx - first, t('axisHeight'));
   // légende des repères dessinés par-dessus la stratigraphie
   const marks = `<span class="tip" tabindex="0"><i class="mk mk-rel"></i>${t('legRelease')}<span class="tipbox" role="tooltip"><b>${t('legRelease')}</b>${t('legReleaseD')}</span></span>`
@@ -606,7 +608,8 @@ function render() {
   renderAnalysis(sim, ci, idx);
   renderEvents();
   renderBraTable();
-  renderSlope(false);
+  if (state.view === 'slope') slopePlayer.update(sim, ci, idx);
+  else slopePlayer.pause();
 }
 
 // Confrontation jour par jour : BERA du jour (risque à l'altitude du site, pentes sensibles, hauteur de neige)
@@ -649,7 +652,7 @@ function renderBraTable() {
   el.innerHTML = `<table><thead><tr><th>${t('braDay')}</th><th>${t('braRisk')}</th><th>${t('braAspCol')}</th><th>${t('braSim')}</th><th>${t('braGap')}</th>`
     + `<th>${t('braHsB')}</th><th>${t('braHsS')}</th><th>${t('braTitle')}</th></tr></thead><tbody>${rows}</tbody></table>`;
   el.querySelectorAll('tbody tr').forEach((tr) => {
-    const go = () => { state.idx = +tr.dataset.i; revealIndex(); state.skier = null; render(); };
+    const go = () => { state.idx = +tr.dataset.i; revealIndex(); render(); };
     tr.onclick = go; tr.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   });
 }
@@ -772,7 +775,7 @@ function renderEvents() {
   if (!sim.events.length) { el.innerHTML = `<p class="help">${t('noEvents')}</p>`; return; }
   const kc = { slab: '#ff5d5d', wet: '#ffb347', loose: '#9ecbff' };
   el.innerHTML = `<table><thead><tr><th>${t('dateUTC')}</th><th>${t('aspect')}</th><th>Type</th><th>${t('size')}</th><th>${t('depth')}</th><th>${t('weak')}</th><th>${t('runout')}${hint(t('flowNote'), 'down left', t('runout'))}</th></tr></thead><tbody>${
-    sim.events.map((e, i) => `<tr data-i="${i}" class="${state.shownEvent === e ? 'sel' : ''}"><td class="mono">${fmtDate(e.t)}</td><td>${e.aspect}</td>
+    sim.events.map((e, i) => `<tr data-i="${i}" class="${sim.snaps[state.ci][state.idx]?.natural === e ? 'sel' : ''}"><td class="mono">${fmtDate(e.t)}</td><td>${e.aspect}</td>
       <td><span class="sw" style="background:${kc[e.kind]}"></span>${t('kinds.' + e.kind)} · ${t('problems.' + e.problem)}</td><td>${e.size}</td>
       <td>${(e.depth * 100).toFixed(0)} cm</td><td title="${t(`grains.${e.weakType}.n`)}"><span class="sw" style="background:${GRAIN[e.weakType]?.color}"></span>${t(`grains.${e.weakType}.n`)}</td><td>${e.flow.runout.toFixed(0)} m</td></tr>`).join('')
   }</tbody></table>`;
@@ -782,15 +785,17 @@ function renderEvents() {
     tr.onkeydown = (k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); selectEvent(+tr.dataset.i); } };
   });
 }
-// Va à l'instant juste avant un départ (manteau encore intact) et lance l'animation.
 function selectEvent(i) {
   const sim = state.sim, e = sim.events[i];
-  state.ci = sim.cols.findIndex((c) => c.id === e.aspect);
-  state.idx = Math.max(0, Math.round((e.t - sim.t0) / 3600e3) - 1);
+  if (!e) return;
+  stopTimeline();
+  state.ci = sim.cols.findIndex(c => c.id === e.aspect);
+  state.idx = sim.snaps[state.ci].findIndex(s => s.natural === e);
   revealIndex();
-  state.skier = null;
-  startAnim(e);
-  render();
+  const reveal = state.view !== 'slope';
+  showView('slope');
+  if (reveal) $('#cvSlope').scrollIntoView({ block: 'center' });
+  slopePlayer.start('natural');
 }
 
 // ---------- accueil ----------
@@ -810,65 +815,13 @@ function runExample() {
     // de préférence un départ sur le givre enfoui, sinon le premier départ sur une couche persistante
     const sh = evs.findIndex((e) => e.weakType === 'SH');
     const i = sh >= 0 ? sh : Math.max(0, evs.findIndex((e) => e.problem === 'persistent'));
-    showView('slope'); selectEvent(i);
-    $('#cvSlope').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    selectEvent(i);
   });
 }
 
-// ---------- versant ----------
-function eventAtCursor() {
-  const sim = state.sim;
-  if (!sim || state.ci === 0) return null;
-  const id = sim.cols[state.ci].id;
-  const t0 = sim.snaps[0][state.idx]?.t;
-  return sim.events.find((e) => e.aspect === id && e.t >= t0 && e.t - t0 <= 3600e3) || null;
-}
-function startAnim(ev) { state.anim = { ev, start: performance.now() }; state.shownEvent = ev; loopAnim(); }
-function loopAnim() {
-  if (!state.anim) return;
-  renderSlope(true);
-  const el = (performance.now() - state.anim.start) / 1000;
-  if (el < 12) requestAnimationFrame(loopAnim); else { state.anim = null; renderSlope(false); }
-}
-function renderSlope(animating) {
-  const sim = state.sim;
-  const cv = $('#cvSlope'), info = $('#slopeInfo');
-  const slope = state.ci === 0 ? state.p.slope : sim?.cols[state.ci].slope ?? state.p.slope;
-  const path = buildPath(sim?.p ?? state.p, slope);
-  const snap = sim?.snaps[state.ci][state.idx];
-  let ev = null, animT = 99;
-  if (animating && state.anim) { ev = state.anim.ev; animT = (performance.now() - state.anim.start) / 1000; }
-  else if (state.skier?.triggered) ev = state.skier.event;
-  else ev = eventAtCursor() || (state.shownEvent && Math.abs(state.shownEvent.t - (snap?.t ?? 0)) < 2 * 3600e3 ? state.shownEvent : null);
-  drawSlope(cv, path, snap, ev, ev ? animT : 0, { zone: '▲ ' + (getLang() === 'fr' ? 'zone de départ' : 'release zone') });
-  if (!snap) { info.innerHTML = ''; return; }
-  let html = '';
-  if (state.skier) {
-    html += state.skier.triggered ? `<span class="alert">${t('skierYes')}</span>` : `<span class="okmsg">${t('skierNo')}</span>`;
-    const e = state.skier.event;
-    if (e) html += `<span>SK <b>${fmt(e.SK)}</b></span><span>rc <b>${fmt(e.rc)} m</b></span><span>${t('weak')} <b>${t(`grains.${e.weakType}.n`)}</b></span><span>${t('depth')} <b>${(e.depth * 100).toFixed(0)} cm</b></span>`;
-  }
-  if (ev && ev.flow) {
-    const f = ev.flow;
-    html += `<span class="alert">${t('kinds.' + ev.kind)} (${ev.trigger === 'skier' ? t('evSkier') : t('evNatural')})</span>
-      <span>${t('size')} <b>${ev.size}</b></span><span>${t('depth')} <b>${(ev.depth * 100).toFixed(0)} cm</b></span>
-      <span>${t('weak')} <b>${t(`grains.${ev.weakType}.n`)}</b></span><span>${t('vmax')} <b>${f.vmax.toFixed(0)} m/s</b></span>
-      <span>${t('runout')} <b>${f.runout.toFixed(0)} m</b></span><span>${t('alpha')} <b>${f.alpha.toFixed(1)}°</b></span>
-      <span>${t('pressure')} <b>${f.pressure.toFixed(0)} kPa</b></span><span>μ <b>${f.mu.toFixed(2)}</b></span>
-      <span class="help flow-note">${t('flowNote')}</span>`;
-  } else if (!state.skier) html += `<span class="help">${t('noEvent')}</span>`;
-  info.innerHTML = html;
-}
-function skierTest() {
-  const sim = state.sim;
-  if (!sim) return;
-  if (state.ci === 0) { state.ci = 1; }
-  const snap = sim.snaps[state.ci][state.idx];
-  const lay = decodeSnapshot(snap);
-  const res = skierTestSnapshot(snap, lay, sim.cols[state.ci].slope, sim.cols[state.ci].id, sim.p);
-  if (res.event) res.event.flow = runVoellmy(buildPath(sim.p, sim.cols[state.ci].slope), res.event.depth, sim.p, res.event.size);
-  state.skier = res;
-  if (res.triggered) startAnim(res.event); else { state.anim = null; renderSlope(false); }
+function stopTimeline() {
+  state.playing = false;
+  $('#playBtn').textContent = '▶';
 }
 
 // ---------- exports ----------
@@ -974,6 +927,7 @@ function review() {
 }
 
 function showStep(index, focus = true) {
+  slopePlayer.pause();
   step = index;
   hide('.main', true); hide('#wizard', false); hide('#settingsBtn', true);
   hide('#cancelProject', !backup); hide('#quickExample', index !== 0 || !!backup);
@@ -1130,6 +1084,15 @@ function updateSiteSummary() {
   $('#siteSummary').innerHTML = parts.map((s) => `<span>${s.replace(/</g, '&lt;')}</span>`).join('');
 }
 
+function selectHour(relative) {
+  if (!state.sim?.metLog.length || step !== -1) return;
+  state.playing = false;
+  $('#playBtn').textContent = '▶';
+  state.idx = clamp(first + relative, first, Math.min(last, state.sim.metLog.length - 1));
+  $('#timeSlider').value = state.idx;
+  render();
+}
+
 function bind() {
   bindAnalysis(state);
   $('#multi').onchange = () => { useStation(state.mfStationId); updateWeather(); };
@@ -1249,25 +1212,22 @@ function bind() {
   $('#braDialog').addEventListener('click', (e) => { if (e.target.id === 'braDialog' || e.target.id === 'braDlgClose') $('#braDialog').close(); });
   $('#mfStation').onchange = (e) => selectStation(e.target.value);
   $('#colorBy').onchange = (e) => { state.colorBy = e.target.value; render(); };
-  $('#timeSlider').oninput = (e) => { state.idx = +e.target.value; state.skier = null; render(); };
+  $('#timeSlider').oninput = (e) => selectHour(+e.target.value - first);
   $('#cvStrat').onclick = (e) => {
     if (!state.sim) return;
     const g = stratGeometry($('#cvStrat'), visible || state.sim);
     const r = e.target.getBoundingClientRect();
-    state.idx = clamp(first + Math.floor(((e.clientX - r.left - g.L) / g.pw) * g.n), first, Math.min(last, state.sim.snaps[0].length - 1));
-    $('#timeSlider').value = state.idx; state.skier = null; render();
+    selectHour(Math.floor(((e.clientX - r.left - g.L) / g.pw) * g.n));
   };
   bindRose();
-  $('#skierBtn').onclick = skierTest;
-  $('#replayBtn').onclick = () => { const ev = state.skier?.triggered ? state.skier.event : eventAtCursor() || state.shownEvent; if (ev) startAnim(ev); };
   $('#playBtn').onclick = () => {
+    slopePlayer.pause();
     state.playing = !state.playing;
     $('#playBtn').textContent = state.playing ? '❚❚' : '▶';
     const step = () => {
       if (!state.playing || !state.sim) return;
       const n = Math.min(last + 1, state.sim.snaps[0].length) - first;
       state.idx = first + (state.idx - first + Math.max(1, Math.round(n / 400))) % n;
-      state.skier = null;
       $('#timeSlider').value = state.idx; render();
       setTimeout(step, 40);
     };
@@ -1287,7 +1247,7 @@ function bind() {
     if (e.key === 'ArrowRight') state.idx = Math.min(n - 1, state.idx + (e.shiftKey ? 24 : 1));
     else if (e.key === 'ArrowLeft') state.idx = Math.max(first, state.idx - (e.shiftKey ? 24 : 1));
     else return;
-    $('#timeSlider').value = state.idx; state.skier = null; render();
+    $('#timeSlider').value = state.idx; render();
   });
 }
 function loadSession(s, filename) {

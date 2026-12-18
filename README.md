@@ -18,6 +18,8 @@ Puis ouvrir http://localhost:8080.
 
 La période affichée cadre les graphiques météo et stratigraphie, le curseur et la lecture. Elle conserve toute la simulation pour les calculs, le journal et les exports de données. Le PNG reprend la stratigraphie affichée. Sélectionner un événement ou une journée du BERA hors de cette fenêtre réaffiche toute la période.
 
+Dans **Météo et hauteur de neige**, les légendes affichent les valeurs de l’heure survolée ou sélectionnée. Clique sur une légende pour masquer une série et sur **Tout afficher** pour les rétablir. Un clic ou un glissement sur le tracé déplace le curseur de toute l’analyse. Au clavier, utilise les flèches pour avancer ou reculer d’une heure, Maj + flèche pour 24 heures et Début/Fin pour les bornes. Les barres empilent les fractions de neige et de pluie en équivalent eau. Les mesures de la station et les hauteurs du BERA restent ponctuelles.
+
 Depuis les résultats, ouvre directement le terrain, la météo ou les réglages. « Annuler les modifications » ramène à la simulation précédente. « Enregistrer le résultat » ajoute une copie des entrées du projet dans le navigateur (IndexedDB). « Mes projets » permet de rouvrir cette copie et de relancer le calcul avec la météo enregistrée. Exporte la session JSON pour la transférer ou la conserver après suppression des données du navigateur.
 
 ## Ce que fait l'outil
@@ -34,6 +36,12 @@ Depuis les résultats, ouvre directement le terrain, la météo ou les réglages
 - **Exports** : CSV, PNG, CAAML v6, SMET, session JSON. Interface en français et en anglais.
 
 Tous les paramètres, les équations et leurs sources sont dans [docs/PARAMETRES.md](docs/PARAMETRES.md).
+
+## Pente et test skieur
+
+Sélectionne une exposition et une heure, puis lance **Test skieur**. Le trait pointillé situe l’interface étudiée. En cas de rupture, le trait devient rouge et la neige au-dessus se détache. Les profondeurs sont mesurées depuis la surface, perpendiculairement à la pente. La coupe agrandit la neige en conservant les proportions entre les couches. Clique sur la coupe ou utilise **Explorer les couches** pour lire le type de grain, l’épaisseur, la masse volumique sèche, la température et la teneur en eau liquide.
+
+**Départ spontané** s’active quand le moteur réunit les critères à l’heure et sur l’exposition choisies. Le **Journal des départs** permet de rejoindre directement un événement. Si le retrait de neige est activé, la relecture montre la coupe juste avant le départ et le test skieur porte sur la neige restante. La barre de lecture permet de ralentir ou de revoir la rupture. La vue du couloir illustre la trajectoire du centre de masse sur un profil idéalisé.
 
 ## Analyse et confrontation aux observations
 
