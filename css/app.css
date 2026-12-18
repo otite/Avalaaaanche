@@ -243,6 +243,16 @@ canvas { width: 100%; display: block; }
 .verdict-badge.v-low { color: var(--v-low); } .verdict-badge.v-mid { color: var(--v-mid); }
 .verdict-badge.v-high { color: var(--v-high); } .verdict-badge.v-release { color: var(--v-release); }
 .verdict-text { margin: 0; font-size: 20px; line-height: 1.45; max-width: 46ch; text-wrap: pretty; }
+.verdict-badge.v-none { font-size: clamp(32px, 4vw, 48px); }
+.trigger-summary { border-block: 1px solid var(--line2); font-variant-numeric: tabular-nums; }
+.trigger-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; }
+.trigger-row + .trigger-row { border-top: 1px solid var(--line); }
+.trigger-row > div { flex: 1 1 230px; }
+.trigger-row span { display: block; color: var(--muted); font-size: 13px; }
+.trigger-row strong { display: block; font-size: 15px; font-weight: 500; }
+.trigger-row strong.active { color: var(--v-high); font-weight: 600; }
+.trigger-row strong.logged { color: var(--v-release); font-weight: 600; }
+.trigger-row button { font-size: 14px; min-height: 38px; color: var(--accent); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty { display: none; }
 .chip { display: inline-block; padding: 2px 10px; border-radius: 12px; border: 1px solid var(--line2); color: var(--text); font-size: 13px; }

@@ -192,6 +192,22 @@
         <div class="eyebrow verdict-head"><span id="verdictWhere"></span><span data-hint="hintVerdict" data-hint-pos="down"></span></div>
         <div class="verdict-badge" id="verdictBadge"></div>
         <p id="verdictText" class="verdict-text"></p>
+        <div id="triggerSummary" class="trigger-summary hidden">
+          <div class="trigger-row">
+            <div>
+              <span data-i18n="naturalTest"></span>
+              <strong id="naturalResult"></strong>
+            </div>
+            <button type="button" class="ghost" id="verdictNatural"></button>
+          </div>
+          <div class="trigger-row">
+            <div>
+              <span data-i18n="skierTrigger"></span>
+              <strong id="skierResult"></strong>
+            </div>
+            <button type="button" class="ghost" id="verdictSkier" data-i18n="skierTest"></button>
+          </div>
+        </div>
         <div id="verdictChips" class="chips"></div>
         <div class="bra-block">
           <p id="verdictBra" class="verdict-bra hidden"></p>

@@ -696,24 +696,53 @@ function renderIndices(snap) {
 function renderVerdict(snap) {
   const sim = state.sim;
   const badge = $('#verdictBadge'), text = $('#verdictText'), where = $('#verdictWhere'), chips = $('#verdictChips');
+  hide('#triggerSummary', !snap);
   if (!snap) { badge.className = 'verdict-badge'; badge.textContent = '…'; where.textContent = ''; text.textContent = t('noData'); chips.innerHTML = ''; return; }
   const col = sim.cols[state.ci];
   const aspect = state.ci === 0 ? t('FLAT') : `${t('aspect')} ${col.id} · ${col.slope}°`;
   where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect });
-  const { level, msg } = formatVerdict(sectors[state.ci]?.verdict ?? verdictLevel(sim, state.ci, snap, sim.p));
+  const verdict = sectors[state.ci]?.verdict ?? verdictLevel(sim, state.ci, snap, sim.p);
+  const { level, msg } = formatVerdict(verdict);
   badge.className = `verdict-badge v-${level}`;
   badge.textContent = t('vLevel.' + level);
   text.textContent = msg;
+  renderTriggers(verdict);
   chips.innerHTML = snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('');
   renderBraLine(snap, level);
+}
+
+function renderTriggers({ natural, skier }) {
+  const ev = natural.event, test = skier?.event;
+  const logged = natural.state === 'logged';
+  const naturalInfo = [t('trigger.' + natural.state)];
+  if (ev?.kind === 'slab') naturalInfo.push('Sn ' + fmt(ev.Sn));
+  const result = $('#naturalResult');
+  result.textContent = naturalInfo.join(' · ');
+  result.className = logged ? 'logged' : ev ? 'active' : '';
+  hide('#verdictNatural', !ev);
+  $('#verdictNatural').textContent = t(logged ? 'seeRelease' : 'simulateNatural');
+
+  const skierState = !skier ? 'trigger.unavailable' : skier.triggered ? 'trigger.triggered' :
+    skier.reason === 'noWeak' ? 'rose.noLayer' : 'trigger.held';
+  const skierInfo = [t(skierState)];
+  if (skier?.reason === 'slope') skierInfo.push(t('trigger.minSlope') + ' ' + skier.minSlope + '°');
+  if (test) {
+    skierInfo.push('SK ' + fmt(test.SK));
+    if (test.rc < 9) skierInfo.push('rc ' + Math.round(test.rc * 100) + ' cm');
+    if (skier.triggered && ev) skierInfo.push(t('depth') + ' ' + Math.round(test.depth * 100) + ' cm');
+  }
+  if (ev?.removed && skier) skierInfo.push(t('remainingSnow'));
+  $('#skierResult').textContent = skierInfo.join(' · ');
+  $('#skierResult').classList.toggle('active', !!skier?.triggered);
+  hide('#verdictSkier', !skier);
 }
 
 // Message commun au bandeau et aux infobulles de la rose.
 function formatVerdict(v) {
   const vars = v.vars || {};
-  if (v.key === 'vRelease') {
+  if (v.ev) {
     const ev = v.ev;
-    return { level: v.level, msg: fill(t('vRelease'), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) }) };
+    return { level: v.level, msg: fill(t(v.key), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) }) };
   }
   if (v.key === 'vWetSurf' || v.key === 'vWetPond') return { level: v.level, msg: fill(t(v.key), vars) };
   if (v.key === 'vNewSnow') return { level: v.level, msg: fill(t(v.level === 'high' ? 'vNewSnowHigh' : 'vNewSnow'), { hn: vars.hn, crit: vars.crit, cond: t('nsCond.' + vars.cls) }) };
@@ -783,14 +812,17 @@ function renderEvents() {
 function selectEvent(i) {
   const sim = state.sim, e = sim.events[i];
   if (!e) return;
-  stopTimeline();
   state.ci = sim.cols.findIndex(c => c.id === e.aspect);
   state.idx = sim.snaps[state.ci].findIndex(s => s.natural === e);
   revealIndex();
-  const reveal = state.view !== 'slope';
+  playTrigger('natural', state.view !== 'slope');
+}
+
+function playTrigger(mode, reveal = true) {
+  stopTimeline();
   showView('slope');
   if (reveal) $('#cvSlope').scrollIntoView({ block: 'center' });
-  slopePlayer.start('natural');
+  slopePlayer.start(mode);
 }
 
 // ---------- accueil ----------
@@ -1093,6 +1125,8 @@ const demText = (h) => fill(t('demInfo'), { slope: Math.round(h.plane.slope), as
 
 function bind() {
   bindAnalysis(state);
+  $('#verdictNatural').onclick = () => playTrigger('natural');
+  $('#verdictSkier').onclick = () => playTrigger('skier');
   $('#multi').onchange = () => { useStation(state.mfStationId); updateWeather(); };
   $('#dem').onclick = async () => {
     const btn = $('#dem'), out = $('#demInfo');

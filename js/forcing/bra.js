@@ -173,7 +173,8 @@ export async function fetchBulletins(massif, start, end, onProgress = () => {}) 
 
 // ---------- confrontation avec la simulation ----------
 // Indices de risque compatibles avec chaque niveau du verdict simulé (échelle européenne 1–5).
-const BAND = { none: [1, 1], low: [1, 2], mid: [2, 3], high: [3, 5], release: [3, 5] };
+// Une simulation non évaluable ne donne pas un niveau à comparer au bulletin.
+const BAND = { low: [1, 2], mid: [2, 3], high: [3, 5], release: [3, 5] };
 // 'agree' : le risque du BERA est dans la fourchette du verdict ; 'more' : l'outil est plus alarmiste ;
 // 'less' : l'outil est plus rassurant.
 export function compareLevel(level, risk) {

@@ -37,6 +37,12 @@ Depuis les résultats, ouvre directement le terrain, la météo ou les réglages
 
 Tous les paramètres, les équations et leurs sources sont dans [docs/PARAMETRES.md](docs/PARAMETRES.md).
 
+## Lire le verdict
+
+Le bandeau et la rosace utilisent le même diagnostic horaire. **Avalanche** signale un départ simulé inscrit au journal. **Instable** reste le niveau minimal à chaque heure où les critères de départ spontané sont réunis ou le test skieur déclenche une plaque. Les alertes liées au chargement, à la neige fraîche et à l’eau liquide peuvent aussi relever le verdict.
+
+Les deux lignes du bandeau distinguent les mécanismes. Lance une simulation directement à l’heure et sur l’exposition choisies. Les deux tests peuvent désigner des couches différentes. Si le retrait de neige est activé, le test skieur porte sur la neige restante.
+
 ## Stratigraphie et profil
 
 Survole la **Stratigraphie** pour prévisualiser le profil d’une heure. Clique ou fais glisser puis relâche pour valider l’heure et la couche. Les flèches gauche et droite changent l’heure, avec Maj pour avancer ou reculer de 24 heures. Sélectionne un triangle rouge puis **Revoir le départ** pour lancer le simulateur sur cet événement.

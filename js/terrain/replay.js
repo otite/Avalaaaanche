@@ -1,7 +1,7 @@
 import { clamp, lerp, rad } from '../core/util.js';
 import { GRAIN_BY_CODE } from '../core/constants.js';
 import { decodeSnapshot } from './simulation.js';
-import { skierTestSnapshot } from './release.js';
+import { naturalAt, skierTestSnapshot } from './release.js';
 import { buildPath, runVoellmy } from './flow.js';
 
 // La colonne mesure des hauteurs verticales. La profondeur d'un départ se mesure
@@ -23,7 +23,7 @@ export function sectionLayers(snapshot, slope) {
 // Aucun recalcul des seuils naturels dans l'interface et aucune modification du journal.
 export function releaseScene(sim, ci, index, mode = 'inspect') {
   const snap = sim.snaps[ci][index], col = sim.cols[ci];
-  const natural = snap.natural;
+  const { event: natural, state: naturalState } = naturalAt(sim, ci, snap);
   if (mode === 'natural' && !natural) mode = 'inspect';
   const profile = mode === 'skier' ? snap : natural?.before ?? snap;
   const layers = sectionLayers(profile, col.slope);
@@ -35,7 +35,7 @@ export function releaseScene(sim, ci, index, mode = 'inspect') {
   const path = col.slope > 0 ? buildPath(sim.p, col.slope) : null;
   const flow = triggered ? event.flow ?? runVoellmy(path, depth, sim.p, event.size) : null;
   return {
-    mode, natural, event, triggered, weak, layers, depth, path, flow,
+    mode, natural, naturalState, test, event, triggered, weak, layers, depth, path, flow,
     thickness: layers[0]?.bottom ?? 0, slope: col.slope, aspect: col.id,
     duration: mode === 'inspect' ? 0 : triggered ? 9 : 2.4,
   };

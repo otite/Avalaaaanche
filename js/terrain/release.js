@@ -1,5 +1,7 @@
 import { PERSISTENT, GRAIN_BY_CODE } from '../core/constants.js';
 
+const MIN_RELEASE_SLOPE = 28;
+
 // Taille d'avalanche à partir de la masse (classes canadiennes / EAWS : taille 1 ≈ 10 t … taille 5 ≈ 1e5 t,
 // McClung & Schaerer). Interpolée et arrondie à la demi-classe.
 export function avalancheSize(massT) {
@@ -41,7 +43,7 @@ function makeEvent(col, j, kind, trigger, stab, t, p) {
 
 // Évalue les critères de départ naturel pour une colonne. Renvoie un événement ou null.
 export function checkNaturalRelease(col, stab, t, p, newSnow24, load24 = newSnow24 * 100) {
-  if (!p.naturalRelease || col.slope < 28) return null;
+  if (!p.naturalRelease || col.slope < MIN_RELEASE_SLOPE) return null;
   if (t - col.lastRelease < p.releaseCooldownH * 3600e3) return null;
   const L = col.layers;
   if (L.length < 2) return null;
@@ -89,13 +91,27 @@ export function checkNaturalRelease(col, stab, t, p, newSnow24, load24 = newSnow
   return null;
 }
 
+// Le journal date le début de l'épisode. Le diagnostic horaire reste disponible
+// entre deux entrées du journal, sans créer un nouvel événement ni rejouer le calcul.
+export function naturalAt(sim, ci, snap, p = sim.p) {
+  const aspect = sim.cols[ci].id;
+  const logged = sim.events.find(e => e.aspect === aspect && e.t === snap.t);
+  if (logged) return { state: 'logged', event: logged };
+  if (snap.natural) return { state: 'possible', event: snap.natural };
+  if (!p.naturalRelease) return { state: 'off' };
+  if (!ci || sim.cols[ci].slope === 0 || !snap.n) return { state: 'unavailable' };
+  if (p.releaseRemovesSnow && sim.events.some(e => e.aspect === aspect && e.removed &&
+      e.t < snap.t && snap.t - e.t < p.releaseCooldownH * 3600e3)) return { state: 'cooldown' };
+  return { state: 'inactive' };
+}
+
 // Test de déclenchement par un skieur sur un instantané (ne modifie pas la simulation).
 // lay : couches décodées (decodeSnapshot), snap.sum : couche critique.
 // Critère : SK < seuil (Föhn 1987, Jamieson & Johnston 1998) et fissure courte (rc, Gaume et al. 2017),
 // couche fragile à portée du skieur (≤ 1.5 m) sous une plaque cohésive.
 export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
   const s = snap.sum;
-  if (s.weak < 0 || slope < 1) return { triggered: false, reason: 'noWeak' };
+  if (!lay[s.weak] || slope < 1) return { triggered: false, reason: 'noWeak' };
   let primary;
   for (const j of s.candidates ?? [s.weak]) {
     const result = evaluateSkier(snap, lay, slope, aspectId, p, j);
@@ -111,7 +127,7 @@ function evaluateSkier(snap, lay, slope, aspectId, p, j) {
   for (let k = j + 1; k < lay.length; k++) { D += lay[k].h; W += lay[k].h * lay[k].rho + (lay[k].water ?? 0); }
   const rhoSlab = D > 0 ? W / D : 0;
   const Dn = D * Math.cos((slope * Math.PI) / 180);
-  const triggered = slope >= 28 && wl.SK < p.sk38Threshold && wl.rc < p.rcThreshold * 1.6 && D <= 1.5
+  const triggered = slope >= MIN_RELEASE_SLOPE && wl.SK < p.sk38Threshold && wl.rc < p.rcThreshold * 1.6 && D <= 1.5
     && rhoSlab >= p.minSlabRho * 0.8;
   const massT = (p.releaseWidth * p.releaseLength * Dn * rhoSlab) / 1000;
   const event = {
@@ -120,5 +136,6 @@ function evaluateSkier(snap, lay, slope, aspectId, p, j) {
     depth: Dn, slabRho: rhoSlab, weakType: GRAIN_BY_CODE[wl.type], weakIndex: j,
     SK: wl.SK, rc: wl.rc, Sn: wl.Sn, massT, size: avalancheSize(massT),
   };
+  if (slope < MIN_RELEASE_SLOPE) return { triggered, event, reason: 'slope', minSlope: MIN_RELEASE_SLOPE };
   return { triggered, event };
 }

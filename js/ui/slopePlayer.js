@@ -90,16 +90,17 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
     $('slopeTime').textContent = date(snap.t);
     $('skierBtn').disabled = !scene.slope || !snap.n;
     $('naturalBtn').disabled = !natural;
-    const status = !sim.p.naturalRelease ? 'naturalOff' : !ci ? 'chooseAspect' :
-      !natural ? 'naturalUnavailable' : natural.removed && mode !== 'skier' ? 'beforeRelease' :
-      natural.removed ? 'afterRelease' : 'naturalAvailable';
+    const status = natural?.removed ? (mode === 'skier' ? 'afterRelease' : 'beforeRelease') :
+      ({ off: 'naturalOff', cooldown: 'naturalCooldown', inactive: 'naturalUnavailable',
+        unavailable: !ci ? 'chooseAspect' : 'naturalUnavailable' })[scene.naturalState] ?? 'naturalAvailable';
     $('naturalState').textContent = t(status);
     const result = mode === 'skier' ? (triggered ? 'skierYes' : 'skierNo') :
       triggered ? 'naturalShown' : natural ? 'naturalReady' : !layers.length ? 'emptySlope' : weak >= 0 ? 'candidateLayer' : 'packThickness';
     $('slopeResult').textContent = t(result);
     $('slopeDepth').textContent = mode === 'skier' && !event ? '—' : cm(depth ?? scene.thickness);
     $('slopeDepth').classList.toggle('released', triggered);
-    $('slopeWeak').textContent = [mode === 'skier' && !triggered && event && t('candidateLayer'),
+    $('slopeWeak').textContent = [scene.test?.reason === 'slope' && t('trigger.minSlope') + ' ' + scene.test.minSlope + '°',
+      scene.test?.reason === 'noWeak' && t('rose.noLayer'), mode === 'skier' && !triggered && event && t('candidateLayer'),
       event && (triggered || mode === 'inspect') && t('kinds.' + event.kind),
       layers[weak] && grain(layers[weak])].filter(Boolean).join(' · ');
     canvas.setAttribute('aria-label', [t('panelSlope'), t(result), $('slopeDepth').textContent, $('slopeWeak').textContent].join(' '));

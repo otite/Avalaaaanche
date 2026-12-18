@@ -13,7 +13,7 @@ import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
 import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
-import { parseBRA, riskAt, hsAt, snowSeries } from '../js/forcing/bra.js';
+import { parseBRA, riskAt, hsAt, snowSeries, compareLevel } from '../js/forcing/bra.js';
 import { bounds, chartWindow, periods, rainTotals, recommend, sortStations } from '../js/ui/project.js';
 import { timeScale, weatherDomains, weatherSeries, weatherTicks } from '../js/ui/weatherSeries.js';
 import { heightScale, layerAtHeight, layerDepths, stratHour } from '../js/ui/snowProbe.js';
@@ -453,7 +453,8 @@ test('Journal des départs humides : un épisode par cycle de fonte, même quand
   assert(wet > 0 && layerChanges > 0, 'le scénario fait migrer l’eau de couche en couche');
 });
 
-test('Départs avec retrait (option) : la plaque est enlevée', () => {
+test('Départs avec retrait (option) : la plaque est enlevée', async () => {
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
   const p = { ...DEFAULT_PARAMS, slope: 38, releaseRemovesSnow: true };
   const { start, segments } = presetSegments('buriedHoar');
   const sim = new Simulation(generateScenario(start, segments, 7), p);
@@ -468,6 +469,11 @@ test('Départs avec retrait (option) : la plaque est enlevée', () => {
     near(scene.layers[scene.weak].top, e.depth, 1e-6, 'profondeur perpendiculaire');
     near(scene.thickness, e.preHS * Math.cos(e.slope * Math.PI / 180), 1e-6, 'manteau avant retrait');
     const post = releaseScene(sim, ci, i, 'skier');
+    const verdict = verdictLevel(sim, ci, sim.snaps[ci][i]);
+    assert(verdict.level === 'release' && verdict.ev === e, 'priorité au départ journalisé');
+    assert(!!verdict.skier?.triggered === post.triggered, 'test skieur sur les couches restantes');
+    const next = sim.snaps[ci][i + 1];
+    if (next?.n) assert(verdictLevel(sim, ci, next).natural.state === 'cooldown', 'délai après retrait');
     // Le retrait peut aussi réduire le givre qui vient d'être exposé.
     near(post.thickness, e.postHS * Math.cos(e.slope * Math.PI / 180), 1e-6, 'test skieur après retrait');
   }
@@ -819,6 +825,75 @@ test('Le verdict ignore les départs futurs et le test skieur essaie toutes les 
   const lay = [{SK:0.5, rc:2, type:3},{SK:0.8,rc:0.1,type:3,h:0.1,rho:200},{h:0.5,rho:200}];
   const res = skierTestSnapshot({t:0,sum:{weak:0,candidates:[0,1]}},lay,38,'N',DEFAULT_PARAMS);
   assert(res.triggered && res.event.weakIndex === 1,'seconde interface');
+});
+
+test('Verdict · déclenchement skieur sur la seconde interface et seuils réglables', async () => {
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
+  const { NF, LAYER_FIELDS } = await import('../js/terrain/simulation.js');
+  const p = { ...DEFAULT_PARAMS, naturalRelease: false };
+  const lay = new Float32Array(3 * NF);
+  const set = (j, field, value) => { lay[j * NF + LAYER_FIELDS.indexOf(field)] = value; };
+  for (let j = 0; j < 3; j++) {
+    set(j, 'h', .2); set(j, 'rho', 200); set(j, 'type', 3);
+    set(j, 'SK', .5 + .3 * j); set(j, 'rc', j === 0 ? 2 : .7);
+  }
+  const snap = { t: 0, n: 3, HS: .6, lay, sum: { weak: 0, candidates: [0,1], SK: .5, rc: 2, snWeak: -1 } };
+  const sim = { cols: [{}, { id: 'E', slope: 38 }], snaps: [[], [snap]], events: [], p };
+  const v = verdictLevel(sim, 1, snap);
+  const scene = releaseScene(sim, 1, 0, 'skier');
+  assert(v.natural.state === 'off' && v.level === 'high' && v.key === 'vHigh', 'le test positif impose Instable');
+  assert(v.skier.triggered && v.ev.weakIndex === 1 && scene.triggered, 'seconde candidate retenue');
+  near(v.ev.depth, scene.depth, 1e-8, 'même profondeur dans la coupe');
+  const limited = verdictLevel(sim, 1, snap, { ...p, rcThreshold: .4 });
+  assert(limited.level === 'mid' && !limited.skier.triggered, 'propagation limitée');
+  sim.cols[1].slope = 25;
+  const gentle = verdictLevel(sim, 1, snap);
+  assert(gentle.level === 'mid' && gentle.skier.reason === 'slope' && gentle.skier.minSlope === 28, 'pente sous le seuil');
+  assert(releaseScene(sim, 1, 0, 'skier').test.reason === 'slope', 'explication commune au simulateur');
+  assert(compareLevel('none', 3) === null, 'aucune comparaison sans verdict');
+});
+
+test('Verdict · cinq scénarios sur huit expositions à 25°, 38° et 44°', async () => {
+  const { verdictLevel } = await import('../js/mechanics/verdict.js');
+  const { roseSectors } = await import('../js/ui/rose.js');
+  const { default: fr } = await import('../locales/fr.js');
+  const t = key => key.split('.').reduce((obj, k) => obj[k], fr);
+  const kinds = new Set();
+  let regression = false, skierOnly = false;
+  for (const name of ['season', 'buriedHoar', 'windSlab', 'earlyFacets', 'springMelt']) {
+    const { start, segments } = presetSegments(name);
+    const forcing = generateScenario(start, segments, 42, DEFAULT_PARAMS);
+    for (const slope of [25, 38, 44]) {
+      const sim = new Simulation(forcing, { ...DEFAULT_PARAMS, slope });
+      sim.run(1e6);
+      const logged = new Set(sim.events);
+      for (let i = 0; i < sim.recs.length; i++) {
+        const sectors = roseSectors(sim, i, 'overall', t);
+        for (let ci = 1; ci <= 8; ci++) {
+          const snap = sim.snaps[ci][i], ev = snap.natural, v = sectors[ci].verdict;
+          const where = name + ' ' + slope + '° ' + sim.cols[ci].id + ' h' + i;
+          assert(v.natural.event === ev, 'diagnostic horaire ' + where);
+          if (ev) {
+            kinds.add(ev.kind);
+            assert(v.level === (logged.has(ev) ? 'release' : 'high'), 'départ spontané ' + where);
+          } else if (v.skier?.triggered) {
+            assert(v.level === 'high' && v.ev === v.skier.event, 'test skieur positif ' + where);
+            skierOnly = true;
+          }
+          if (name === 'season' && slope === 44 && sim.cols[ci].id === 'E' && snap.t === Date.UTC(2026, 0, 5, 16)) {
+            const direct = verdictLevel(sim, ci, snap);
+            const scene = releaseScene(sim, ci, i, 'natural');
+            assert(direct.key === 'vOngoing' && direct.level === 'high' && sectors[ci].label === 'Instable', 'cas E, 17 h Paris');
+            assert(scene.triggered && scene.event === direct.ev && !logged.has(scene.event), 'relecture hors journal');
+            assert(direct.skier.reason === 'noWeak' && snap.load72 < 5, 'absence de couche skieur et faible surcharge');
+            regression = true;
+          }
+        }
+      }
+      assert(sim.events.length === logged.size, 'journal inchangé');
+    }
+  }
+  assert(regression && skierOnly && kinds.has('slab') && kinds.has('wet'), 'cas de référence couverts');
 });
 
 test('Qualité Météo-France, cumuls distincts et température humide', async () => {

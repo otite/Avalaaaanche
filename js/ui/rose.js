@@ -80,7 +80,12 @@ export function roseTip(sector, msg, t) {
   const s = snap.sum, v = verdict.vars;
   let reason;
   switch (verdict.key) {
-    case 'vHigh': case 'vMid':
+    case 'vHigh':
+      reason = `SK ${verdict.ev.SK.toFixed(2)} · rc ${Math.round(verdict.ev.rc * 100)} cm`; break;
+    case 'vOngoing':
+      if (verdict.ev.kind === 'slab') reason = 'Sn ' + verdict.ev.Sn.toFixed(2);
+      break;
+    case 'vMid':
       reason = `SK ${v.SK.toFixed(2)} · rc ${Math.round(v.rc * 100)} cm`; break;
     case 'vHighNat':
       reason = `Sn ${s.Sn.toFixed(2)} · +${snap.load72.toFixed(1)} kg/m² / 72 h`; break;
