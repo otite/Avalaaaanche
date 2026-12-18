@@ -8,7 +8,7 @@ import { compact } from '../js/physics/compaction.js';
 import { sunPosition } from '../js/physics/radiation.js';
 import { Column } from '../js/physics/model.js';
 import { generateScenario, presetSegments } from '../js/forcing/scenarios.js';
-import { Simulation } from '../js/terrain/simulation.js';
+import { Simulation, decodeSnapshot, NF } from '../js/terrain/simulation.js';
 import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
@@ -233,7 +233,7 @@ test('Scénario « givre enfoui » : formation de SH, puis départ naturel sur u
   const { start, segments } = presetSegments('buriedHoar');
   const sim = new Simulation(generateScenario(start, segments, 7), p);
   sim.run(1e6);
-  const hasSH = sim.snaps.some((col) => col.some((s) => { for (let j = 0; j < s.n; j++) if (s.lay[j * 14 + 5] === 5) return true; return false; }));
+  const hasSH = sim.snaps.some((col) => col.some((s) => { for (let j = 0; j < s.n; j++) if (s.lay[j * NF + 5] === 5) return true; return false; }));
   assert(hasSH, 'givre de surface formé');
   assert(sim.events.length > 0, 'au moins un départ');
 });
@@ -720,6 +720,88 @@ test('Chute ventée : la neige qui tombe rejoint la plaque sous le vent, sans pe
   const drift = sim.snaps[i].reduce((s, x) => s + x.windIn, 0);
   const slab = lee.layers.filter(l => l.windSlab).reduce((s, l) => s + l.swe, 0);
   assert(drift > 0 && slab > drift, 'la plaque contient la neige soufflée et la neige tombée');
+});
+
+test('Vent · surplus inclus dans la chute et neige calme distincte du dépôt précédent', () => {
+  const records = Array.from({ length: 7 }, (_, i) => ({
+    t: Date.UTC(2026, 0, 10, i), TA: -6, RH: 90, VW: i === 1 ? 8 : 1, DW: 270, PSUM: 1, CC: 1,
+  }));
+  const sim = new Simulation({ records }, { ...DEFAULT_PARAMS, ridgeWind: false });
+  sim.run(records.length);
+  const east = sim.snaps[sim.cols.findIndex(c => c.id === 'E')];
+  const s = east[1], mixed = decodeSnapshot(s).at(-1);
+  assert(s.windIn > 0 && s.windSnow > 0, 'les deux apports sont présents');
+  near(s.windSnow, s.snowfall - 1, 1e-10, 'surplus de la chute locale');
+  near(s.load24, 1 + s.snowfall + s.windIn, 1e-10, 'aucun double compte');
+  near(s.wind24, s.windIn, 1e-10, 'dépôt issu de l’érosion');
+  near(mixed.windFraction, (s.windIn + s.windSnow) / (s.windIn + s.snowfall), 1e-6, 'part du transport');
+  const layers = decodeSnapshot(east.at(-1)), j = layers.findIndex(l => l.windSlab);
+  assert(j >= 0 && j < layers.length - 1, 'dépôt enfoui');
+  near(layers[j].h * layers[j].rho, mixed.h * mixed.rho, 1e-5, 'masse de la couche sous la neige fraîche');
+  assert(layers.slice(j + 1).every(l => l.windFraction === 0), 'aucune contribution du vent après accalmie');
+  assert(decodeSnapshot(sim.snaps[0].at(-1)).every(l => l.windFraction === 0), 'témoin à plat');
+});
+
+test('Vent · une chute redistribuée sur sol nu ne crée aucun dépôt issu de l’érosion', async () => {
+  const { indicators } = await import('../js/analysis/ensemble.js');
+  const records = [{ t: 0, TA: -6, RH: 90, VW: 8, DW: 270, PSUM: 1, CC: 1 }];
+  for (const windTransport of [true, false]) {
+    const sim = new Simulation({ records }, { ...DEFAULT_PARAMS, ridgeWind: false, windTransport });
+    sim.run(1);
+    const s = sim.snaps[sim.cols.findIndex(c => c.id === 'E')][0];
+    assert(s.windIn === 0 && s.wind24 === 0, 'aucune neige à éroder');
+    assert(windTransport ? s.windSnow > 0 : s.windSnow === 0, 'redistribution de la chute');
+    // La sublimation retire le mélange initial, puis le dépôt de vapeur le dilue.
+    const transported = s.windSnow * (1 - s.subl / s.snowfall);
+    near(indicators(s).drift, 100 * s.HS * transported / s.SWE, 1e-6, 'épaisseur équivalente');
+  }
+});
+
+test('Vent · conservation du traceur, subdivision, érosion, regel et reprise du transport', async () => {
+  const { mergeLayers, relayer } = await import('../js/physics/layering.js');
+  const { deposit, erode } = await import('../js/physics/wind.js');
+  const { refreeze } = await import('../js/physics/water.js');
+  const drift = layers => layers.reduce((m, l) => m + l.windFraction * l.M, 0);
+  const layers = [mergeLayers(new Layer({ M: 6, h: .03, windSlab: true }),
+    new Layer({ M: 9, W: 1, h: .06 }))];
+  near(layers[0].windFraction, .4, 1e-12, 'pondération hors eau liquide');
+  refreeze(layers[0], PHYS.Lf);
+  near(layers[0].windFraction, 6 / 16, 1e-12, 'glace de regel sans origine éolienne');
+  relayer(layers, DEFAULT_PARAMS);
+  assert(layers.length > 1, 'subdivision');
+  near(drift(layers), 6, 1e-12, 'masse transportée après subdivision');
+  erode(layers, 2);
+  near(drift(layers), 6 * 14 / 16, 1e-12, 'retrait proportionnel');
+  const film = [new Layer({ M: 5, h: .02 }), new Layer({ M: .1, h: .0005, windSlab: true }),
+    new Layer({ M: 4, h: .02 })];
+  relayer(film, DEFAULT_PARAMS);
+  assert(film.length === 2 && !film[0].windSlab, 'absorption sans protéger une nouvelle interface');
+  near(drift(film), .1, 1e-12, 'masse du film préservée');
+  const deposits = [];
+  for (const hour of [0, 1, 3]) deposit(deposits, 1, -6, hour * HOUR, 250);
+  relayer(deposits, DEFAULT_PARAMS);
+  assert(deposits.length === 2 && deposits[0].M === 2, 'deux épisodes distincts après remaillage');
+});
+
+test('Vent · même part massique et même problème pour une plaque spontanée ou déclenchée', async () => {
+  const { checkNaturalRelease, skierTestSnapshot } = await import('../js/terrain/release.js');
+  const r = { Sn: .5, SK: .5, rc: .1, depth: .3, rhoSlab: 170 };
+  const stab = { layers: [r], summary: { lwcIdx: 0, weak: 0 } };
+  const sim = new Simulation({ records: [{ t: 0 }] }, DEFAULT_PARAMS);
+  const col = sim.cols.find(c => c.id === 'E');
+  for (const [type, fraction, problem] of [['RG', .8, 'wind'], ['RG', 2/3, 'new'], ['FC', .8, 'persistent']]) {
+    col.layers = [new Layer({ type, h: .04, M: 8 }), new Layer({ h: .1, M: 30, windSlab: true, windFraction: fraction }),
+      new Layer({ h: .2, M: 20, W: 1 })];
+    const natural = checkNaturalRelease(col, stab, 0, DEFAULT_PARAMS, 0);
+    const snap = sim.snapshot(col, 0, stab, [], 0);
+    const skier = skierTestSnapshot(snap, decodeSnapshot(snap), col.slope, col.id, DEFAULT_PARAMS);
+    assert(skier.triggered && natural, 'deux départs simulés');
+    for (const e of [natural, skier.event]) {
+      near(e.windFraction, 30 * fraction / 50, 1e-6, 'part sur toute la plaque');
+      near(e.slabRho, 51 / .3, 1e-4, 'eau comprise dans la densité totale');
+      assert(e.problem === problem, e.trigger + ' : ' + e.problem + ' au lieu de ' + problem);
+    }
+  }
 });
 
 test('Pellicule enfouie absorbée sans transmettre ses marqueurs ; givre et surface conservés', async () => {

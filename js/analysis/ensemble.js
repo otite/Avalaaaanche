@@ -19,7 +19,7 @@ export function indicators(s) {
   const layers = decodeSnapshot(s);
   const hoar = layers.reverse().find(l => l.type === 5 && s.HS - l.z1 > 0.001);
   return { HS: s.HS * 100, SWE: s.SWE, depthSH: hoar ? (s.HS - hoar.z1) * 100 : null,
-    drift: layers.reduce((a,l) => a + (l.windSlab ? l.h * 100 : 0), 0), wet: s.sum.lwcSurf >= 2/3 ? 1 : 0,
+    drift: layers.reduce((a,l) => a + l.windFraction * l.h * 100, 0), wet: s.sum.lwcSurf >= 2/3 ? 1 : 0,
     SK: s.sum.weak >= 0 ? s.sum.SK : null };
 }
 

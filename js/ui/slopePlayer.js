@@ -61,7 +61,8 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
     const l = scene.layers[j];
     for (const bar of column.children) bar.classList.toggle('chosen', Number(bar.dataset.index) === j);
     $('packDetails').textContent = l ? [grain(l), cm(l.bottom - l.top), Math.round(l.rho) + ' kg/m³',
-      l.T.toFixed(1) + ' °C', t('liquidWater') + ' ' + (l.lwc * 100).toFixed(1) + ' %'].join(' · ') : '';
+      l.T.toFixed(1) + ' °C', t('liquidWater') + ' ' + (l.lwc * 100).toFixed(1) + ' %',
+      t('windShare') + ' ' + Math.round(l.windFraction * 100) + ' %'].join(' · ') : '';
   }
   function buildInspector() {
     column.replaceChildren();
@@ -118,6 +119,7 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
       info.append(item);
     }
     if (event) {
+      if (event.kind === 'slab') metric(t('slabWindShare'), Math.round(event.windFraction * 100) + ' %');
       for (const key of ['Sn', 'SK', 'rc']) {
         const value = event[key];
         if (Number.isFinite(value) && value < 9) metric(key, value.toFixed(2) + (key === 'rc' ? ' m' : ''));

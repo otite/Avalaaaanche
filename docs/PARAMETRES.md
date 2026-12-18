@@ -67,7 +67,9 @@ Pas de temps horaire, comme le recommande la documentation SNOWPACK.
 | `dopt`, `ssa` | mm, m²/kg | diamètre optique (Crocus) ; SSA = 6/(ρ_glace·d_opt) |
 | `type` | code | classe IACS : PP, DF, RG, RGwp, FC, DH, SH, MF, MFcr, IF (✅ Fierz et al. 2009) |
 | `age`, `born` | h, date | âge et date de dépôt |
-| `wetHist`, `frozenCrust`, `windSlab`, `sh` | booléens | historique utilisé pour la classification |
+| `wetHist`, `frozenCrust`, `windSlab`, `sh` | booléens | historique de la couche et protection des interfaces au remaillage |
+| `windFraction` | 0 à 1 | fraction de la masse solide attribuée au transport par le vent |
+| `lastDrift` | date | heure du dernier dépôt de neige érodée dans la couche |
 
 ## D. Processus physiques
 
@@ -128,7 +130,7 @@ Taux par jour, T en K, G = gradient de température (K/m), c = e^(−6000/T). Ne
 **Classification** (⚙️, cohérente avec Fierz 2009) :
 - IF si ρ > 700 ; SH (givre) ; MF / MFcr si la couche a été humide ;
 - PP si d > 0.75 et âge < 48 h ; DF si d > 0 ;
-- DH si s < 0.1 et gs > 1.5 mm ; FC si s < 0.4 ; RGwp si plaque à vent ; sinon RG.
+- Les grains non dendritiques sont classés DH si s < 0.1 et gs > 1.5 mm, puis FC si s < 0.4. Parmi les grains arrondis, le modèle distingue RGwp quand la part éolienne dépasse 40 % et RG dans les autres cas.
 
 **Givre de surface** (📚 Föhn 2001 ; Hachikubo & Akitaya 1997) : il se forme par dépôt de vapeur (LE > 0) quand le vent est inférieur à 4 m/s, que Ts < −0.5 °C, que le ciel est dégagé (CC < 0.5) et qu'il ne précipite pas.
 - Densité 100 kg/m³ ; gs = 1 + 25·M mm.
@@ -151,7 +153,10 @@ Taux par jour, T en K, G = gradient de température (K/m), c = e^(−6000/T). Ne
 - **Vent de crête** (`ridgeWind`, coché par défaut ; `ridgeWindFactor` = **0.6**) : le transport utilise 0.6 × le vent libre interpolé à l'altitude du site entre 850 et 700 hPa (vitesse et direction, Open-Meteo, prévisions passées ou récentes ; l'archive ERA5 n'a pas ces niveaux). Le bilan d'énergie, la densité de la neige fraîche et le tassement par le vent gardent le vent à 10 m. ⚙️ Calé du 01/11 au 16/12/2026 sur 10 stations de haute montagne (Nivôse Aiguilles Rouges, Couvercle, Grande Parei, Chevril, Bonneval, Rochilles ; La Masse, Mont Cenis, Mont Arbois, Val d'Isère) : biais +0.05 m/s, écart quadratique 2.29 m/s, 630 h au-dessus de 7 m/s pour 933 mesurées. Le vent ERA5 à 10 m : biais −1.82 m/s, 15 h au-dessus de 7 m/s.
 - Redistribution : érosion sur les expositions au vent (cos(aspect − DW) > 0.3), dépôt proportionnel sous le vent ; 20 % perdus par sublimation. ⚙️ inspiré de ✅ SnowTran-3D (Liston et al. 2007).
 - La neige en cours de chute est redistribuée au-dessus de 5 m/s, indépendamment de la disponibilité de neige ancienne. Le dépôt forme une plaque à vent : ρ = `windSlabRho` = 260 kg/m³, grains fragmentés.
-- Une plaque reste ouverte 6 h après son premier dépôt. La neige soufflée et la neige qui tombe pendant ce temps s'y ajoutent : dendricité, sphéricité, taille de grain et âge sont moyennés selon la masse, la température selon la capacité calorifique. ⚙️ Avant, chaque heure de chute ventée empilait une pellicule soufflée, puis une couche de neige tombée. La protection des limites de plaque (D9) empêchait leur fusion. Résultat : 48 couches sous le vent après 24 h de neige par vent de 8 m/s, jusqu'à 144 en SE sur le scénario « saison » et 97 sur « givre enfoui », pour une cible de 60. Ces pellicules de moins d'un dixième de millimètre pouvaient porter seules un verdict : au sud, sur « plaque à vent » le 06/02 à 13 h, une pellicule à 7.7 % d'eau donnait « Instable ».
+- Le modèle regroupe jusqu'à six heures consécutives de dépôt de neige érodée. La neige qui tombe rejoint le dépôt de la même heure. Dès la première heure sans dépôt, la neige fraîche forme une couche distincte au-dessus de la plaque. Les propriétés des grains et l'âge sont pondérés par la masse, la température par la capacité calorifique. Les règles de remaillage de D9 s'appliquent ensuite, notamment pour les pellicules enfouies de moins de 1 mm.
+- ⚙️ La **part éolienne** estime la proportion de neige transportée dans la masse solide. À chaque heure, le modèle compte le dépôt de neige érodée (`windIn`) et le surplus local de neige en cours de chute (`windSnow`). Ce dernier est déjà inclus dans la chute locale. La charge totale vaut donc `snowfall + windIn`. La rosace des dépôts sur 24 h (`wind24`) cumule uniquement les redépôts issus de l'érosion.
+- Le mélange conserve la masse solide transportée. Le tassement et la subdivision conservent sa proportion. La fonte, la sublimation et l'érosion enlèvent une fraction homogène de la couche. Le modèle ne suit plus l'origine de l'eau liquide. Le regel et les dépôts de vapeur ajoutent de la glace sans origine éolienne. Dans l'analyse de sensibilité, la hauteur équivalente est la somme des épaisseurs multipliées par la part éolienne de chaque couche.
+- Pour la comparaison à ESNEIGE, le modèle retient une surface soufflée si la part éolienne de la couche supérieure dépasse 40 %. Ce seuil est une convention de classement du modèle.
 
 ### D9. Gestion des couches (`layering.js`)
 - Épaisseur maximale selon la profondeur : 3 cm (< 30 cm), 8 cm (< 1 m), 20 cm (< 2 m), 40 cm au-delà.
@@ -195,7 +200,7 @@ Taux par jour, T en K, G = gradient de température (K/m), c = e^(−6000/T). Ne
    - Sn < seuil × (1 + 0.3·min(1, charge brute sur 24 h / (30 kg/m²))). Le seuil est relevé pendant un chargement rapide ⚙️ ; l'effet de la vitesse de chargement est décrit qualitativement dans 📚 Schweizer et al. 2003.
    - Plaque ≥ `naturalMinSlab` (20 cm) avec ρ ≥ 100 kg/m³ (cohésion requise pour propager, 📚 Reuter & Schweizer 2018).
    - rc < 2 × `rcThreshold`.
-   - Le problème est classé « persistant », « neige soufflée » (plaque à plus de 40 % éolienne) ou « neige fraîche ».
+   - Les départs spontanés de plaque et les tests skieur privilégient le problème « persistant » si la couche fragile est de type FC, DH ou SH. Sinon, le classement est « neige soufflée » si plus de 40 % de la masse solide au-dessus de la rupture provient du transport par le vent, et « neige fraîche » dans les autres cas. Ce seuil ne décide pas du déclenchement.
 2. **Neige humide** : indice LWC ≥ seuil et pente ≥ 30°. Le plan de rupture est la plus basse interface où l'eau arrive sur une couche plus sèche, à plus gros grains, sur une croûte ou sur un type persistant. Si l'indice dépasse 1.5 × le seuil, la rupture se fait dans les 30 cm supérieurs. 📚 Mitterer et al. 2011 ; Wever et al. 2016.
 3. **Avalanche de neige sèche sans cohésion** : pente ≥ 40°, HN24 ≥ 25 cm, neige fraîche de densité < 110 kg/m³. ⚙️
 4. En mode de retrait uniquement, après un départ, les couches au-dessus du plan de rupture sont retirées de l'exposition. Le givre restant est divisé par deux. On respecte un délai de 6 h avant un nouveau départ.

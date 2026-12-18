@@ -62,6 +62,7 @@ export function layerColor(mode, a, o, t0Days = 0) {
   switch (mode) {
     case 'grain': return GRAIN[GRAIN_BY_CODE[a[o + 5]]]?.color ?? '#999';
     case 'rho': return seqBlue((a[o + 1] - 50) / 500);
+    case 'wind': return seqBlue(a[o + 18]);
     case 'T': return a[o + 3] > 0.001 ? '#ff9f43' : cold((a[o + 2] + 20) / 20);
     case 'lwc': return a[o + 3] <= 0.0005 ? C.empty : seqBlue(0.15 + a[o + 3] / 0.08);
     case 'SK': return a[o + 8] >= 9 ? C.empty : stab(a[o + 8] / 1.5);
@@ -86,6 +87,7 @@ export function legendHTML(mode, t) {
   };
   switch (mode) {
     case 'rho': return grad(seqBlue, 50, 550, 'kg/m³');
+    case 'wind': return grad(seqBlue, 0, 100, '%');
     case 'T': return grad(cold, -20, 0, '°C') + '<span><i style="background:#ff9f43"></i>0 °C + eau</span>';
     case 'lwc': return grad((x) => seqBlue(0.15 + x * 0.85), 0, 8, '%');
     case 'SK': return grad(stab, '0', '≥1.5', '');

@@ -65,11 +65,12 @@ export function createSnowCharts(selectHour, replay) {
       const props = {
         rho: Math.round(l.rho) + ' kg/m³', T: number.format(l.T) + ' °C',
         lwc: t('cLwc') + ' ' + number.format(l.lwc * 100) + ' %',
+        wind: t('windShare') + ' ' + number.format(l.windFraction * 100) + ' %',
         SK: 'SK ' + score(l.SK), rc: 'rc ' + (l.rc < 9 ? score(l.rc) + ' m' : '—'),
         born: t('cAge') + ' · ' + date(start + Math.round(l.born * 24) * HOUR),
       };
       const hardness = HARDNESS_LABELS[clamp(Math.round(l.hh), 1, 6)];
-      values = [props.T, props.rho, props.lwc, t('legendHH') + ' ' + hardness].join(' · ');
+      values = [props.T, props.rho, props.lwc, props.wind, t('legendHH') + ' ' + hardness].join(' · ');
       indices = [props.SK, props.rc, 'Sn ' + score(l.Sn)].join(' · ');
       detail = [depths, mode === 'grain' ? props.T + ' · ' + props.rho : props[mode]].join(' · ');
     }

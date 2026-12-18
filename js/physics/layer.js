@@ -1,5 +1,16 @@
 import { PHYS } from '../core/constants.js';
 
+// Seuil de classement de la plaque, également appliqué aux couches mixtes.
+// Les instantanés sont stockés en Float32. Garder la même comparaison à 40 %.
+export const isWindSlab = fraction => Math.fround(fraction) > Math.fround(0.4);
+
+// Fraction de la masse solide issue du transport. Un retrait homogène (fonte,
+// sublimation, érosion) ou une subdivision ne change pas cette proportion.
+export function mixedWindFraction(a, mass, fraction = 0) {
+  const total = a.M + mass;
+  return total > 0 ? (a.M * a.windFraction + mass * fraction) / total : 0;
+}
+
 // Une couche de neige. Coordonnées verticales (épaisseur mesurée à la verticale,
 // masses par m² horizontal), comme la hauteur de neige HS mesurée.
 // Variables microstructurales de Brun et al. (1992) / Vionnet et al. (2012) :
@@ -22,9 +33,15 @@ export class Layer {
     this.type = o.type ?? 'PP';
     this.wetHist = o.wetHist ?? false; // a été humide
     this.frozenCrust = o.frozenCrust ?? false;
-    this.windSlab = o.windSlab ?? false;
+    this.windSlab = o.windSlab ?? false; // interface de dépôt à préserver lors du remaillage
+    this.windFraction = o.windFraction ?? (this.windSlab ? 1 : 0);
+    this.lastDrift = o.lastDrift ?? (this.windSlab ? this.born : -Infinity);
     this.sh = o.sh ?? false;    // givre de surface
     this.origin = o.origin ?? 'snow'; // snow | rain | wind | hoar
+  }
+  addIce(mass, fraction = 0) {
+    this.windFraction = mixedWindFraction(this, mass, fraction);
+    this.M += mass;
   }
   get rho() { return this.h > 0 ? (this.M + this.W) / this.h : 0; }
   get rhoDry() { return this.h > 0 ? this.M / this.h : 0; }

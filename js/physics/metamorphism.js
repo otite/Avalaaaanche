@@ -1,6 +1,6 @@
 import { PHYS } from '../core/constants.js';
 import { clamp } from '../core/util.js';
-import { Layer } from './layer.js';
+import { Layer, isWindSlab } from './layer.js';
 import { snowConductivity } from './heat.js';
 
 // Gradient de température (K m-1) de chaque couche, à partir des températures d'interface.
@@ -97,7 +97,7 @@ export function classify(l, G = 0) {
   if (l.d > 0) return 'DF';
   if (l.s < 0.1 && l.gs > 1.5) return 'DH';
   if (l.s < 0.4) return 'FC';
-  if (l.windSlab) return 'RGwp';
+  if (isWindSlab(l.windFraction)) return 'RGwp';
   return 'RG';
 }
 
@@ -113,12 +113,12 @@ export function surfaceHoar(col, depo, met, t) {
   // conditions de formation : vent faible, ciel dégagé (refroidissement radiatif), pas de précipitations.
   // Sinon, le dépôt de vapeur s'ajoute simplement à la couche de surface (bilan de masse fermé).
   if (met.VW > 4 || col.Ts > -0.5 || met.PSUM > 0.02 || met.CC > 0.5) {
-    top.M += depo; top.h += depo / Math.max(top.rhoDry, 100);
+    top.addIce(depo); top.h += depo / Math.max(top.rhoDry, 100);
     return;
   }
   const rhoSH = 100;
   if (top.sh) {
-    top.M += depo; top.h += depo / rhoSH;
+    top.addIce(depo); top.h += depo / rhoSH;
     top.gs = clamp(1 + 25 * top.M, 1, 10);
   } else {
     L.push(new Layer({ M: depo, h: depo / rhoSH, T: col.Ts, d: 0, s: 0, gs: 1, born: t, sh: true, type: 'SH', origin: 'hoar' }));

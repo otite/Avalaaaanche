@@ -11,7 +11,7 @@ import { handHardness } from '../mechanics/strength.js';
 import { checkNaturalRelease } from './release.js';
 import { buildPath, runVoellmy } from './flow.js';
 
-export const LAYER_FIELDS = ['h', 'rho', 'T', 'lwc', 'gs', 'type', 'hh', 'born', 'SK', 'rc', 'Sn', 'd', 's', 'rta', 'cycles', 'water', 'age', 'windSlab'];
+export const LAYER_FIELDS = ['h', 'rho', 'T', 'lwc', 'gs', 'type', 'hh', 'born', 'SK', 'rc', 'Sn', 'd', 's', 'rta', 'cycles', 'water', 'age', 'windSlab', 'windFraction'];
 export const NF = LAYER_FIELDS.length;
 
 // Simulation d'ensemble : une colonne de référence à plat + 8 expositions sur la pente choisie.
@@ -108,15 +108,17 @@ export class Simulation {
         const lw = met.ILWR != null ? met.ILWR : incomingLW(met.TA, met.RH, met.CC, svf);
         // la neige qui tombe par vent fort est elle aussi redistribuée
         const fSnow = ci === 0 ? 1 : Math.max(0.2, 1 - 0.6 * windFactor * exps[ci]);
+        // Le surplus sous le vent est déjà compris dans la chute locale.
+        const snowfall = snowTot * fSnow, windSnow = Math.max(0, snowfall - snowTot);
         const depo = leeSum > 0 ? (pool * leeW[ci]) / leeSum : 0;
         if (depo > 0) deposit(c.layers, depo, met.TA, met.t, p.windSlabRho);
         c.windIn = depo; c.windOut = eroded[ci];
         const deposited = depo / p.windSlabRho;
-        c.step(met, met.t, dt, { snow: snowTot * fSnow, rain: rainTot, sw, lw }, p);
+        c.step(met, met.t, dt, { snow: snowfall, windSnow, rain: rainTot, sw, lw }, p);
         const H = this.hist[ci];
-        H.push({ fall: c.fresh, hn: c.fresh + deposited, wind: depo, load: snowTot * fSnow + depo, net: snowTot * fSnow + depo - eroded[ci] });
+        H.push({ fall: c.fresh, hn: c.fresh + deposited, wind: depo, load: snowfall + depo, net: snowfall + depo - eroded[ci] });
         if (H.length > 72) H.shift();
-        c.flux = { fresh: c.fresh, snowfall: snowTot * fSnow, deposited, settled: c.settled,
+        c.flux = { fresh: c.fresh, snowfall, windSnow, deposited, settled: c.settled,
           subl: c.diag.subl, rain: rainTot, drainage: c.diag.drainage };
         // Une seule lecture de chaque fenêtre, y compris au début de la série.
         let hn24 = 0, hn72 = 0, wl24 = 0;
@@ -188,6 +190,7 @@ export class Simulation {
       arr[o + 5] = GRAIN[l.type]?.code ?? 2; arr[o + 6] = r.hh ?? handHardness(l);
       arr[o + 7] = (l.born - this.t0) / 86400e3; arr[o + 8] = r.SK ?? 9; arr[o + 9] = r.rc ?? 9;
       arr[o + 14] = l.cycles; arr[o + 15] = l.W; arr[o + 16] = l.age; arr[o + 17] = +l.windSlab;
+      arr[o + 18] = l.windFraction;
       arr[o + 10] = r.Sn ?? 9; arr[o + 11] = l.d; arr[o + 12] = l.s; arr[o + 13] = r.rta ?? 0;
     }
     const d = c.diag;

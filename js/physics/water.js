@@ -16,7 +16,8 @@ export function retentionCapacity(l) {
 export function refreeze(l, cold) {
   if (l.W <= 0 || cold <= 0) return;
   const dm = Math.min(l.W, cold / PHYS.Lf);
-  l.M += dm; l.W -= dm;
+  // Le traceur suit la neige transportée encore solide, pas l'eau qui a percolé.
+  l.addIce(dm); l.W -= dm;
   l.T = Math.min(0, (dm * PHYS.Lf - cold) / l.heatCap);
   l.refrozen += dm;
   if (l.refrozen >= 0.05 * l.M && l.rhoDry > 250) l.frozenCrust = true;

@@ -47,6 +47,8 @@ Les deux lignes du bandeau distinguent les mécanismes. Lance une simulation dir
 
 Survole la **Stratigraphie** pour prévisualiser le profil d’une heure. Clique ou fais glisser puis relâche pour valider l’heure et la couche. Les flèches gauche et droite changent l’heure, avec Maj pour avancer ou reculer de 24 heures. Sélectionne un triangle rouge puis **Revoir le départ** pour lancer le simulateur sur cet événement.
 
+Choisis **Part éolienne** pour voir quelle proportion de la masse solide de chaque couche le modèle attribue au transport par le vent. Le **Profil** et le simulateur indiquent le pourcentage de la couche sélectionnée. Pour une rupture de plaque, le simulateur donne aussi la proportion sur toute la neige au-dessus de la rupture. Ce calcul inclut le surplus de neige redistribuée pendant la chute et la neige arrachée aux autres versants.
+
 Dans **Profil**, les flèches haut et bas parcourent les couches, y compris les plus fines. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe. Les profondeurs indiquées ici sont verticales, mesurées depuis la surface. Les boutons de légende affichent ou masquent les courbes et les points d’eau liquide.
 
 ## Pente et test skieur

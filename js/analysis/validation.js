@@ -1,6 +1,7 @@
 import { parseStamp } from '../core/util.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
 import { GRAIN_BY_CODE } from '../core/constants.js';
+import { isWindSlab } from '../physics/layer.js';
 
 // Appariement aux horodatages exacts. Aucune valeur simulée ne comble une observation absente.
 export class Scores {
@@ -38,7 +39,7 @@ export class Scores {
       const top = decodeSnapshot(s).at(-1);
       this.detect('SH', top?.type === 5, obs.ESNEIGE === 1);
       this.detect('crust', top?.type === 8, [7, 8].includes(obs.ESNEIGE));
-      this.detect('wind', !!top?.windSlab, [3, 4].includes(obs.ESNEIGE));
+      this.detect('wind', isWindSlab(top?.windFraction ?? 0), [3, 4].includes(obs.ESNEIGE));
     }
   }
   pit(s, pit) {

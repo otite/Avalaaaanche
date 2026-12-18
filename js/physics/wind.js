@@ -1,5 +1,6 @@
-import { clamp } from '../core/util.js';
+import { clamp, HOUR } from '../core/util.js';
 import { Layer } from './layer.js';
+import { mergeLayers } from './layering.js';
 
 // Vitesse seuil du vent à 10 m pour le transport de neige sèche (Li & Pomeroy 1997) :
 // U10t = 9.43 + 0.18 T + 0.0033 T² (m s-1). La neige fraîche peu liée part plus tôt (~4–6 m s-1).
@@ -46,22 +47,20 @@ export function erode(layers, mass) {
   return mass - rem;
 }
 
-// Une plaque à vent reste ouverte 6 h après son premier dépôt : elle reçoit la neige soufflée
-// et la neige qui tombe pendant ce temps (voir Column.step). Une seule couche par épisode et non
-// une alternance de pellicules soufflées et de neige tombée, heure par heure.
-export const DRIFT_WINDOW = 6 * 3600 * 1000;
+// Regrouper au plus six heures de dépôts consécutifs sur une même exposition.
+export const DRIFT_WINDOW = 6 * HOUR;
 
 // Dépôt d'une plaque à vent (grains fragmentés, densité élevée).
 export function deposit(layers, mass, TA, t, rho) {
   if (mass <= 0) return;
   const top = layers[layers.length - 1];
-  if (top && top.windSlab && t - top.born < DRIFT_WINDOW) {
-    top.M += mass; top.h += mass / rho; return;
-  }
-  layers.push(new Layer({
+  const drift = new Layer({
     M: mass, h: mass / rho, T: Math.min(TA, 0), d: 0.15, s: 0.6, gs: 0.25,
     born: t, type: 'DF', windSlab: true, origin: 'wind',
-  }));
+  });
+  if (top?.windSlab && t - top.lastDrift <= HOUR && t - top.born < DRIFT_WINDOW) {
+    layers[layers.length - 1] = mergeLayers(top, drift);
+  } else layers.push(drift);
 }
 
 // Flux de saltation (Pomeroy & Gray 1990, sous la forme de Liston & Sturm 1998, éq. 2, 5 et 6,

@@ -1,4 +1,5 @@
 import { PERSISTENT, GRAIN_BY_CODE } from '../core/constants.js';
+import { isWindSlab } from '../physics/layer.js';
 
 const MIN_RELEASE_SLOPE = 28;
 
@@ -10,14 +11,22 @@ export function avalancheSize(massT) {
 }
 
 function slabInfo(layers, j) {
-  let W = 0, D = 0, wind = 0, newS = 0;
+  let W = 0, D = 0, wind = 0, solid = 0;
   for (let k = j + 1; k < layers.length; k++) {
     const l = layers[k];
-    W += l.swe; D += l.h;
-    if (l.windSlab) wind += l.h;
-    if (l.type === 'PP' || l.type === 'DF') newS += l.h;
+    // Couche physique au départ naturel, couche décodée lors du test skieur.
+    const ice = l.M ?? l.h * l.rho;
+    solid += ice;
+    wind += ice * (l.windFraction ?? 0);
+    W += ice + (l.W ?? l.water ?? 0);
+    D += l.h;
   }
-  return { W, D, rho: D > 0 ? W / D : 0, windFrac: D > 0 ? wind / D : 0, newFrac: D > 0 ? newS / D : 0 };
+  return { D, rho: D > 0 ? W / D : 0, windFraction: solid > 0 ? wind / solid : 0 };
+}
+
+function slabProblem(weakType, fraction) {
+  if (PERSISTENT.has(weakType)) return 'persistent';
+  return isWindSlab(fraction) ? 'wind' : 'new';
 }
 
 function makeEvent(col, j, kind, trigger, stab, t, p) {
@@ -28,14 +37,9 @@ function makeEvent(col, j, kind, trigger, stab, t, p) {
   const massT = (area * Dn * slab.rho) / 1000;
   const wl = L[j];
   const r = stab.layers[j] || {};
-  let problem = kind;
-  if (kind === 'slab') {
-    if (PERSISTENT.has(wl.type)) problem = 'persistent';
-    else if (slab.windFrac > 0.4) problem = 'wind';
-    else problem = 'new';
-  }
+  const problem = kind === 'slab' ? slabProblem(wl.type, slab.windFraction) : kind;
   return {
-    t, aspect: col.id, slope: col.slope, kind, trigger, problem,
+    t, aspect: col.id, slope: col.slope, kind, trigger, problem, windFraction: slab.windFraction,
     depth: Dn, slabRho: slab.rho, weakType: wl.type, weakBorn: wl.born, weakIndex: j,
     Sn: r.Sn, SK: r.SK, rc: r.rc, lwcIdx: stab.summary.lwcIdx, massT, size: avalancheSize(massT),
   };
@@ -123,16 +127,14 @@ export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
 
 function evaluateSkier(snap, lay, slope, aspectId, p, j) {
   const wl = lay[j];
-  let D = 0, W = 0;
-  for (let k = j + 1; k < lay.length; k++) { D += lay[k].h; W += lay[k].h * lay[k].rho + (lay[k].water ?? 0); }
-  const rhoSlab = D > 0 ? W / D : 0;
+  const { D, rho: rhoSlab, windFraction } = slabInfo(lay, j);
   const Dn = D * Math.cos((slope * Math.PI) / 180);
   const triggered = slope >= MIN_RELEASE_SLOPE && wl.SK < p.sk38Threshold && wl.rc < p.rcThreshold * 1.6 && D <= 1.5
     && rhoSlab >= p.minSlabRho * 0.8;
   const massT = (p.releaseWidth * p.releaseLength * Dn * rhoSlab) / 1000;
   const event = {
     t: snap.t, aspect: aspectId, slope, kind: 'slab', trigger: 'skier',
-    problem: PERSISTENT.has(GRAIN_BY_CODE[wl.type]) ? 'persistent' : 'new',
+    problem: slabProblem(GRAIN_BY_CODE[wl.type], windFraction), windFraction,
     depth: Dn, slabRho: rhoSlab, weakType: GRAIN_BY_CODE[wl.type], weakIndex: j,
     SK: wl.SK, rc: wl.rc, Sn: wl.Sn, massT, size: avalancheSize(massT),
   };

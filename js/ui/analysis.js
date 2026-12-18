@@ -52,7 +52,7 @@ export function renderAnalysis(sim, ci, idx) {
     [n + ' h' + (idx + 1 < n ? '*' : ''), fmt(100 * s['fall' + n]), fmt(s['load' + n]), fmt(s['net' + n])]));
   if (idx < 71) note(box, '* ' + t('partial'));
   note(box, t('reportHour') + ' · ΔHS ' + fmt(s.deltaHS * 100) + ' cm · ' + t('compaction') + ' ' + fmt(s.settled * 100) + ' cm');
-  note(box, [[t('windDeposit'),s.windIn],[t('erosion'),s.windOut],[t('meltLabel'),s.eb.melt],['Sublimation',s.subl],[t('drain'),s.drainage]]
+  note(box, [[t('windDeposit'),s.windIn],[t('windSnow'),s.windSnow],[t('erosion'),s.windOut],[t('meltLabel'),s.eb.melt],['Sublimation',s.subl],[t('drain'),s.drainage]]
     .map(([k,v]) => k + ' ' + fmt(v)).join(' · ') + ' kg/m²');
   const layers = decodeSnapshot(s);
   note(candidates, fmtDate(s.t) + ' · ' + sim.cols[ci].id + ' · ' + sim.p.phaseLaw + ' · ' + layers.length + '/' + sim.p.maxLayers);

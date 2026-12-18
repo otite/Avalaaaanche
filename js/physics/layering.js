@@ -1,4 +1,5 @@
-import { Layer } from './layer.js';
+import { Layer, mixedWindFraction } from './layer.js';
+import { HOUR } from '../core/util.js';
 
 // Gestion des couches : suppression, subdivision et fusion
 // (approche inspirée de SNOWPACK : "join similar layers").
@@ -12,6 +13,8 @@ function maxThick(depth) {
 // Une limite de résolution ne doit pas supprimer une discontinuité mécanique.
 function protectedEdge(a, b) {
   if (a.sh || b.sh || a.frozenCrust !== b.frozenCrust || a.windSlab !== b.windSlab) return true;
+  // Ne pas ressouder deux épisodes que le dépôt a séparés après une accalmie.
+  if (a.windSlab && (a.born > b.lastDrift + HOUR || b.born > a.lastDrift + HOUR)) return true;
   if (['FC', 'DH', 'MFcr', 'IF'].some(type => a.type === type || b.type === type))
     return a.type !== b.type || a.id !== b.id;
   return Math.abs(a.rhoDry - b.rhoDry) > 100 || Math.abs(a.gs - b.gs) >= 0.75;
@@ -38,6 +41,7 @@ export function mergeLayers(a, b) {
     age: a.age * wa + b.age * wb, born: Math.min(a.born, b.born),
     type: wa >= wb ? a.type : b.type,
     wetHist: a.wetHist || b.wetHist, frozenCrust: a.frozenCrust || b.frozenCrust,
+    windFraction: mixedWindFraction(a, b.M, b.windFraction), lastDrift: Math.max(a.lastDrift, b.lastDrift),
     windSlab: a.windSlab || b.windSlab, sh: a.sh && b.sh, origin: wa >= wb ? a.origin : b.origin,
   });
 }
@@ -51,7 +55,7 @@ export const PELLICLE = 0.001;
 function absorb(host, film) {
   const ch = host.heatCap, cf = film.heatCap;
   if (ch + cf > 0) host.T = (host.T * ch + film.T * cf) / (ch + cf);
-  host.M += film.M; host.W += film.W; host.h += film.h;
+  host.addIce(film.M, film.windFraction); host.W += film.W; host.h += film.h;
 }
 
 export function relayer(layers, p) {
