@@ -14,6 +14,56 @@ import { layerData, packHistory } from '../js/terrain/history.js';
 import { appendBatch, runSimulation } from '../js/terrain/runSimulation.js';
 import { simulationCSV } from '../js/analysis/export.js';
 
+test('Carte · validation anticipée, point remplacé, erreur et nouvel essai', async t => {
+  const nodes = {};
+  const getElementById = id => nodes[id] ??= { setAttribute() {}, toggleAttribute() {} };
+  for (const [name, value] of Object.entries({ document: { getElementById }, localStorage: { getItem: () => 'fr' } })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  }
+  const { createQuickStart } = await import('../js/ui/quickStart.js');
+  const pending = [];
+  let launches = 0;
+  const quick = createQuickStart({
+    state: { p: { latitude: 45, longitude: 6, slope: 38, altitude: 1900 }, apiForcing: { meta: {} } },
+    range: () => ({ start: '2026-11-01', end: '2026-12-19' }),
+    prepare: () => new Promise(resolve => pending.push(resolve)),
+    launch: () => launches++,
+  });
+  t.after(() => quick.close());
+  const button = nodes.analyzeBtn;
+  quick.paint();
+  assert.ok(button.disabled);
+  quick.picked(true);
+  button.onclick();
+  assert.equal(pending.length, 0);
+  quick.picked(false, 1900);
+  button.onclick();
+  assert.equal(pending.length, 1);
+  quick.picked(true);
+  pending.shift()(true);
+  await Promise.resolve();
+  assert.equal(launches, 0);
+  quick.picked(false, null);
+  assert.ok(button.disabled);
+  quick.picked(true);
+  quick.picked(false, 1800);
+  button.onclick();
+  pending.shift()(false);
+  await Promise.resolve();
+  assert.equal(launches, 0);
+  assert.ok(!button.disabled);
+  button.onclick();
+  pending.shift()(true);
+  await Promise.resolve();
+  assert.equal(launches, 1);
+  assert.equal(nodes.quickWeather.textContent, 'Open-Meteo seul');
+});
+
 const query = { start: '2026-01-31', end: '2026-02-01', near: { lat: 45.9, lon: 6.5, km: 40 } };
 const base = 'https://test.invalid/mf/';
 const source = 'https://test.invalid/H_74_2025-2026.csv.gz';

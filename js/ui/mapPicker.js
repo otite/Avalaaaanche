@@ -25,8 +25,8 @@ export function showSiteMap(el, { latitude, longitude }, edit) {
   preview.setView([latitude, longitude], 10, { animate: false });
 }
 
-export async function fetchElevation(lat, lon) {
-  const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}`);
+export async function fetchElevation(lat, lon, signal) {
+  const r = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(5)}&longitude=${lon.toFixed(5)}`, { signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = await r.json();
   const z = j.elevation?.[0];
@@ -56,23 +56,33 @@ export function createMapPicker({ el, lat, lon, onPick, getLang }) {
   L.control.scale({ imperial: false }).addTo(map);
   const marker = L.marker([lat, lon], { draggable: true }).addTo(map);
 
-  let seq = 0;
+  let seq = 0, request;
+  function cancel() {
+    seq++;
+    request?.abort();
+  }
   const pick = async (la, lo, label = '') => {
     marker.setLatLng([la, lo]);
-    const my = ++seq;
+    cancel();
+    const my = seq;
+    const controller = new AbortController();
+    request = controller;
+    const timeout = setTimeout(() => controller.abort(), 12000);
     onPick({ lat: la, lon: lo, altitude: null, label, pending: true });
     let altitude = null;
-    try { altitude = await fetchElevation(la, lo); } catch { altitude = null; }
+    try { altitude = await fetchElevation(la, lo, controller.signal); } catch { altitude = null; }
+    finally { clearTimeout(timeout); }
     if (my === seq) onPick({ lat: la, lon: lo, altitude, label, pending: false });
   };
   map.on('click', (e) => pick(e.latlng.lat, e.latlng.lng));
+  marker.on('click', () => { const p = marker.getLatLng(); pick(p.lat, p.lng); });
   marker.on('dragend', () => { const p = marker.getLatLng(); pick(p.lat, p.lng); });
 
   return {
     map,
     pick,
-    setView(la, lo, zoom) { seq++; marker.setLatLng([la, lo]); map.setView([la, lo], zoom ?? map.getZoom()); },
-    cancel() { seq++; },
+    setView(la, lo, zoom) { cancel(); marker.setLatLng([la, lo]); map.setView([la, lo], zoom ?? map.getZoom()); },
+    cancel,
     refresh() { map.invalidateSize(); },
     getLang,
   };

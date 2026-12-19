@@ -24,6 +24,16 @@ Le navigateur peut conserver jusqu’à 128 blocs mensuels compressés de 128 Ki
 
 ## Créer un projet
 
+Sélectionne un point sur la carte ou cherche un lieu, puis appuie sur **Analyser le manteau**. Tu peux valider dès la sélection, pendant le chargement. Choisir un autre point annule le lancement précédent.
+
+L’altitude est recherchée automatiquement. Open-Meteo et la recherche de stations Météo-France démarrent en parallèle. Le simulateur retient la station recommandée en fonction de la distance, du dénivelé et de la couverture des observations. Si aucune station ne convient ou si la recherche dépasse 15 secondes, l’analyse utilise Open-Meteo seul et l’indique à l’écran.
+
+La stratigraphie s’ouvre sur toute la saison, du 1er novembre à aujourd’hui en UTC, avec le curseur à la dernière heure de la série, qui peut être une prévision. La pente initiale est de 38° pour les huit orientations. Elle reste réglable indépendamment de l’altitude du point.
+
+### Personnaliser l’analyse
+
+Ouvre **Personnaliser l’analyse** avant le calcul ou **Réglages** depuis les résultats (dans **Plus** sur mobile) pour accéder à l’assistant.
+
 1. **Terrain** — Choisis un point sur la carte ou saisis ses coordonnées, ajuste l’altitude et la pente, puis vérifie le massif du BERA. Le masque d’horizon reste facultatif. Le bouton d’exemple permet de tester un scénario sans télécharger de météo.
 2. **Météo** — Choisis un scénario, un fichier ou Open-Meteo. Pour ce dernier, la simulation commence par défaut le 1er novembre et se termine aujourd’hui en UTC. Les dates sont libres. « Chercher les stations proches » charge aussi les données Open-Meteo si nécessaire. Compare les stations sur la carte ou dans la liste. Une suggestion tient compte de la distance, du dénivelé et de la disponibilité des mesures. La fusion réseau reste facultative.
 3. **Validation** — Nomme le projet, vérifie les dates et les cumuls, ajuste les paramètres avancés puis lance la simulation.

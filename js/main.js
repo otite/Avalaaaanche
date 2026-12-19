@@ -14,6 +14,7 @@ import { braDialogHTML } from './ui/braDialog.js';
 import { runSimulation } from './terrain/runSimulation.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { createSlopePlayer } from './ui/slopePlayer.js';
+import { createQuickStart, weatherLabel } from './ui/quickStart.js';
 import { createMobileNavigation } from './ui/mobile.js';
 import { verdictLevel } from './mechanics/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
@@ -34,7 +35,7 @@ const state = {
   sim: null, idx: 0, ci: 1, colorBy: 'grain',
   playing: false,
   view: 'snow', placeLabel: '',
-  stationChoice: '', window: { mode: '7' },
+  stationChoice: '', window: { mode: 'all' },
 };
 let step = 0, backup = null, version = 0, loading = false, picking = false;
 let visible = null, first = 0, last = 0;
@@ -47,6 +48,26 @@ const mobile = createMobileNavigation({
   navigate: showView, changeAspect, redraw: render,
   shiftHour(delta) { selectHour(state.idx - first + delta); },
   stop() { stopTimeline(); slopePlayer.pause(); },
+});
+const quick = createQuickStart({
+  state, range,
+  prepare: () => downloadWeather(true, false, true),
+  launch() {
+    state.window = { mode: 'all' };
+    state.ci = 1;
+    run(() => {
+      // Sur ordinateur, la rosace et la météo précèdent la stratigraphie.
+      if (mobile.active || state.view !== 'snow' || window.scrollY > 0) return;
+      const top = $('.timebar').getBoundingClientRect().top - $('.topbar').offsetHeight;
+      window.scrollTo(0, top);
+      $('#viewTabs [data-view="snow"]').focus({ preventScroll: true });
+    });
+  },
+  customize() {
+    quick.close();
+    if (loading) invalidateWeather();
+    showStep(0);
+  },
 });
 const hide = (selector, hidden) => $(selector).classList.toggle('hidden', hidden);
 
@@ -184,18 +205,17 @@ function resetStation() {
   $('#mfInfo').textContent = '';
   if (state.apiBase) state.apiForcing = state.apiBase;
 }
-async function searchStations(token) {
-  const { start, end } = state.apiRange;
-  const { signal } = weatherRequest;
+async function findStations(token, { start, end }, signal) {
   const near = { lat: state.p.latitude, lon: state.p.longitude, km: 40 };
+  const deps = await departementsAround(near.lat, near.lon, near.km, signal);
+  signal.throwIfAborted();
+  return searchHourly(deps, { near, start, end }, signal, (dep, n) => {
+    if (token === version) $('#mfInfo').textContent = fill(t('mfLoading'), { dep: `${dep} (${deps.join(', ')})`, n });
+  });
+}
+async function applyStations(token, source, signal) {
   try {
-    const deps = await departementsAround(near.lat, near.lon, near.km, signal);
-    if (token !== version) return;
-    $('#mfInfo').textContent = fill(t('mfLoading'), { dep: deps.join(', '), n: 0 });
-    const source = await searchHourly(deps, { near, start, end }, signal, (dep, n) => {
-      if (token === version) $('#mfInfo').textContent = fill(t('mfLoading'), { dep: `${dep} (${deps.join(', ')})`, n });
-    });
-    if (token !== version) return;
+    if (source.error) throw source.error;
     state.mfSource = source;
     state.mfStations = source.stations;
     if (!state.mfStations.length) {
@@ -205,7 +225,7 @@ async function searchStations(token) {
     }
     const id = state.stationChoice;
     const missing = id && id !== 'auto' && !state.mfStations.some(s => s.id === id);
-    await selectStation(missing ? '' : id, false, token);
+    await selectStation(missing ? '' : id, false, token, signal);
     if (token === version && missing) $('#mfInfo').textContent = t('missingStation');
   } catch (err) {
     if (token !== version) return;
@@ -214,8 +234,7 @@ async function searchStations(token) {
     $('#mfInfo').textContent = `${t('loadErr')} : ${msg}`;
   }
 }
-async function selectStation(choice, focus, token = cancelWeather()) {
-  const { signal } = weatherRequest;
+async function selectStation(choice, focus, token = cancelWeather(), signal = weatherRequest.signal) {
   const id = choice === 'auto' ? recommend(state.mfStations, state.p.altitude)?.id || '' : choice;
   state.stationChoice = choice;
   state.mfStationId = '';
@@ -266,10 +285,11 @@ function onSitePick({ lat, lon, altitude, label, pending }) {
   state.p.longitude = +lon.toFixed(4);
   if (altitude != null) state.p.altitude = Math.round(altitude);
   if (label) state.placeLabel = label.split(',')[0];
-  else if (!pending) state.placeLabel = '';
+  else { state.placeLabel = ''; $('#placeSearch').value = ''; }
   siteChanged();
   picking = pending;
-  if (!pending) error('');
+  error('');
+  quick.picked(pending, altitude);
   buildParams();
   updateSiteSummary();
   const where = `${label ? label + ' · ' : ''}${state.p.latitude.toFixed(4)}°, ${state.p.longitude.toFixed(4)}°`;
@@ -383,35 +403,52 @@ function range() {
   return start && end && start <= end ? { start, end } : null;
 }
 
-async function downloadWeather(withStations, force = false) {
+async function downloadWeather(withStations, force = false, automatic = false) {
   const dates = range();
   if (!dates) { $('#apiInfo').textContent = t('dateRangeErr'); return false; }
   const token = cancelWeather();
+  const { signal } = weatherRequest;
+  // Une panne de la station ne doit pas bloquer le premier affichage.
+  const stations = new AbortController();
+  signal.addEventListener('abort', () => stations.abort(), { once: true });
+  const timeout = automatic ? setTimeout(() => stations.abort(), 15000) : null;
   busy(true);
   $('#wizardError').textContent = '';
   try {
+    const nearby = withStations
+      ? findStations(token, dates, stations.signal).catch(error => ({ error })) : null;
     if (!state.apiBase || !withStations || force) {
       $('#apiInfo').textContent = '…';
       const { latitude: lat, longitude: lon, altitude } = state.p;
-      const f = await fetchOpenMeteo({ lat, lon, ...dates, altitude, signal: weatherRequest.signal });
+      const f = await fetchOpenMeteo({ lat, lon, ...dates, altitude, signal });
       if (token !== version) return false;
       state.apiForcing = state.apiBase = f;
       state.apiRange = dates;
-      if (!withStations) resetStation();
       $('#apiInfo').textContent = `${f.records.length} h · ${f.meta.source} · ${f.meta.altitude} m${f.meta.freeWind ? ' · ' + t('freeWindOk') : ''}`;
     }
+    resetStation();
     if (withStations) {
-      resetStation();
       if (!state.stationChoice) state.stationChoice = 'auto';
-      await searchStations(token);
+      if (automatic) quick.paint();
+      const source = await nearby;
+      if (token !== version) return false;
+      await applyStations(token, source, stations.signal);
+      if (token !== version) return false;
+      if (automatic && !state.mfStationId) state.stationChoice = '';
     }
-    if (token !== version) return false;
     updateWeather();
     return true;
   } catch (err) {
-    if (token === version) $('#apiInfo').textContent = t('loadErr') + ' · ' + err.message;
+    stations.abort();
+    if (token === version) {
+      $('#apiInfo').textContent = t('loadErr') + ' · ' + err.message;
+      if (automatic) error($('#apiInfo').textContent);
+    }
     return false;
-  } finally { if (token === version) busy(false); }
+  } finally {
+    clearTimeout(timeout);
+    if (token === version) busy(false);
+  }
 }
 
 function presetPeriod(key) {
@@ -426,7 +463,7 @@ function presetPeriod(key) {
   }
 }
 function datesChanged() {
-  if (state.window.mode === 'custom') state.window = { mode: '7' };
+  if (state.window.mode === 'custom') state.window = { mode: 'all' };
   invalidateWeather();
 }
 
@@ -530,6 +567,7 @@ function run(onDone) {
   }
   if (!forcing.records.length) { error(t('loadErr')); return; }
   if (state.p.omPrecipCorrection && !(state.p.omPrecipFactor > 0)) { error(t('invalidFactor')); return; }
+  quick.close();
   const sim = new Simulation(forcing, state.p);
   sim.session = { src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: structuredClone(state.segments),
     name: projectName(), place: state.placeLabel, massif: $('#siteMassif').value, multi: $('#multi').checked };
@@ -901,6 +939,12 @@ function showWelcome(show) {
 }
 // Cadrer la stratigraphie sur le départ sans lancer sa relecture.
 function runExample() {
+  if (quick.active) {
+    quick.close();
+    picker?.cancel();
+    picking = false;
+    invalidateWeather();
+  }
   if (picking || $('#dem').disabled || loading) { error(t('waitingTerrain')); return; }
   showWelcome(false);
   state.window = { mode: 'all' };
@@ -1024,6 +1068,8 @@ function review() {
 }
 
 function showStep(index, focus = true) {
+  if (index !== 0) quick.close();
+  $('#wizard').classList.toggle('quick', quick.active);
   slopePlayer.pause();
   mobile.layout(false, state.view);
   step = index;
@@ -1038,8 +1084,9 @@ function showStep(index, focus = true) {
     else b.removeAttribute('aria-current');
     b.querySelector('b').textContent = i < step ? '✓' : i + 1;
   });
-  $('#wizardTitle').textContent = t(['terrainTitle', 'weatherTitle', 'reviewTitle'][step]);
-  $('#wizardLead').textContent = t(['terrainLead', 'weatherLead', 'reviewLead'][step]);
+  if (quick.active) quick.paint();
+  $('#wizardTitle').textContent = quick.active ? t('quick.title') : t(['terrainTitle', 'weatherTitle', 'reviewTitle'][step]);
+  $('#wizardLead').textContent = quick.active ? '' : t(['terrainLead', 'weatherLead', 'reviewLead'][step]);
   error(''); status('');
   updateSiteSummary();
   if (step === 0) picker?.refresh();
@@ -1053,9 +1100,18 @@ function showResults() {
   hide('.main', false); hide('#wizard', true); hide('#settingsBtn', false);
   layoutView(state.view, true);
   $('#projectTitle').textContent = state.sim.session.name;
-  const meta = state.sim.forcing.meta;
-  $('#projectWeather').textContent = [meta.source, meta.station?.nom].filter(Boolean).join(' · ');
+  updateProjectWeather();
   window.scrollTo(0, 0);
+}
+function updateProjectWeather() {
+  const { forcing: { meta }, recs } = state.sim;
+  const api = /^open-meteo/.test(meta.source);
+  const label = api ? weatherLabel(meta) : meta.source;
+  $('#projectWeather').textContent = [meta.source, meta.station?.nom].filter(Boolean).join(' · ');
+  const mobileSource = $('#mobileSource');
+  mobileSource.textContent = api
+    ? [fmtDayISO(iso(recs[0].t)) + ' → ' + fmtDayISO(iso(recs.at(-1).t)) + ' UTC', label].join(' · ') : '';
+  mobileSource.title = t('quick.edit');
 }
 function beginEdit() {
   if (backup || !state.sim?.done) return;
@@ -1071,6 +1127,7 @@ function beginEdit() {
 }
 function cancelEdit() {
   if (!backup) return;
+  quick.close();
   cancelWeather(); picking = false; busy(false);
   Object.assign(state, backup.state);
   for (const [id, value] of Object.entries(backup.values)) {
@@ -1146,9 +1203,10 @@ async function saveResult() {
 }
 function newProject() {
   beginEdit();
+  quick.open();
   if (backup) backup.creating = true;
   state.p = { ...DEFAULT_PARAMS };
-  state.placeLabel = ''; state.fileForcing = null; state.seed = 42; state.window = { mode: '7' };
+  state.placeLabel = ''; state.fileForcing = null; state.seed = 42; state.window = { mode: 'all' };
   for (const id of ['projectName','fileAlt','fileInfo','placeSearch','forcingFile']) {
     const el = $('#' + id);
     if (el.tagName === 'INPUT') el.value = ''; else el.textContent = '';
@@ -1189,6 +1247,7 @@ function updateSiteSummary() {
   const place = state.placeLabel || `${p.latitude.toFixed(3)}°, ${p.longitude.toFixed(3)}°`;
   const parts = [`${place} · ${p.altitude} m · ${t('slopeShort')} ${p.slope}°`];
   if (sim?.recs.length) parts.push(`${fmtDay(sim.recs[0].t)} → ${fmtDay(sim.recs[sim.recs.length - 1].t)}`);
+  if (sim && /^open-meteo/.test(sim.forcing.meta.source)) parts.push(weatherLabel(sim.forcing.meta));
   $('#siteSummary').innerHTML = parts.map((s) => `<span>${s.replace(/</g, '&lt;')}</span>`).join('');
 }
 
@@ -1226,6 +1285,7 @@ function bind() {
     finally { btn.disabled = false; error(''); }
   };
   $('#settingsBtn').onclick = () => { beginEdit(); showStep(2); };
+  $('#overviewBtn').onclick = () => { window.scrollTo(0, 0); $('#settingsBtn').focus({ preventScroll: true }); };
   $('#projectsBtn').onclick = projects;
   $('#saveProject').onclick = $('#saveResult').onclick = saveResult;
   $('#openSession').onclick = () => { $('#projects').close(); $('#sessionFile').click(); };
@@ -1254,7 +1314,7 @@ function bind() {
     b.onclick = () => {
       if (state.src === b.dataset.src) return;
       cancelWeather(); busy(false);
-      state.window = { mode: b.dataset.src === 'api' ? '7' : 'all' };
+      state.window = { mode: 'all' };
       setSource(b.dataset.src); error('');
     };
   });
@@ -1371,6 +1431,8 @@ function loadSession(s, filename) {
   if (records && (!Array.isArray(records) || records.some((r, i) => !Number.isFinite(r.TA) ||
     !Number.isFinite(new Date(r.t).getTime()) || !Number.isFinite(r.t) || (i && r.t - records[i - 1].t !== 3600000)))) throw Error('UTC / TA');
   beginEdit();
+  quick.close();
+  picker?.cancel();
   if (backup) backup.creating = true;
   siteChanged();
   state.p = { ...DEFAULT_PARAMS, ...s.params };
@@ -1422,6 +1484,7 @@ function refreshLang() {
   updateThemeBtn();
   if (step !== -1) showStep(step, false);
   else if (state.sim?.done) {
+    updateProjectWeather();
     status(`${t('done')} · ${state.sim.events.length} ${t('events')}`, false, true);
     renderWindow($('#resultWindow'), [iso(state.sim.t0), iso(state.sim.recs.at(-1).t)]);
   }

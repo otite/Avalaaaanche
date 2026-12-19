@@ -56,7 +56,7 @@
     <span id="status" class="status"></span>
     <div id="progressBarBox" class="progress hidden" aria-hidden="true"><div id="progressBar"></div></div>
   </div>
-  <section class="wizard" id="wizard" aria-labelledby="wizardTitle">
+  <section class="wizard quick" id="wizard" aria-labelledby="wizardTitle">
     <nav class="stepper">
       <button data-step="0"><b>1</b><span data-i18n="terrain"></span></button>
       <i></i><button data-step="1"><b>2</b><span data-i18n="weatherStep"></span></button>
@@ -74,6 +74,22 @@
         </div>
         <div id="map"></div>
         <p class="help" id="mapInfo" data-i18n="mapHelp"></p>
+      </div>
+      <div id="quickPanel">
+        <div class="quick-site">
+          <h2 id="quickLocation"></h2>
+          <div id="quickTerrain"></div>
+        </div>
+        <div class="quick-detail">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h4m2 0h4"/></svg>
+          <div><span data-i18n="quick.season"></span><strong id="quickPeriod"></strong></div>
+        </div>
+        <div class="quick-detail">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15a5 5 0 0 1 .6-10A6 6 0 0 1 18 7a4 4 0 0 1 0 8M7 19h.1M12 16h.1M12 21h.1M17 19h.1"/></svg>
+          <div><span data-i18n="quick.weather"></span><strong id="quickWeather" role="status"></strong></div>
+        </div>
+        <button id="analyzeBtn" class="primary" disabled></button>
+        <button id="customizeBtn" class="ghost" data-i18n="quick.customize"></button>
       </div>
       <div class="site-fields">
         <h2 data-i18n="secSite"></h2>
@@ -195,6 +211,7 @@
       <h2 id="mobileTitle"></h2>
       <button id="mobileVerdict" data-screen="summary"></button>
     </div>
+    <button class="mobile" id="mobileSource" data-edit="1"></button>
     <div class="mobile mobile-sections">
       <button data-section="strat" aria-pressed="true" data-i18n="panelStrat"></button>
       <button data-section="profile" aria-pressed="false" data-i18n="panelProfile"></button>
@@ -285,6 +302,7 @@
       </div>
       <div id="meteoNotes" class="help"></div>
       <div class="timebar">
+        <button id="overviewBtn" class="ghost" data-i18n="quick.overview"></button>
         <button class="mobile" id="prevHour">‹</button>
         <button id="playBtn" class="icon" aria-label="Lecture">▶</button>
         <input type="range" id="timeSlider" min="0" max="0" value="0" aria-label="Instant affiché">
