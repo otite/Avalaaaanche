@@ -4,14 +4,16 @@ import { isWindSlab } from '../physics/layer.js';
 // Tolérances d'affichage uniquement. Comparer toute l'étendue du groupe évite
 // de masquer un gradient par une suite de petits écarts entre voisins.
 const limits = Object.entries({
-  rho: 25, gs: .25, hh: .5, d: .2, s: .2, T: 2, lwc: .01, windFraction: .2, age: 24,
+  rho: 65, gs: .5, hh: 1, d: .4, s: .4, T: 5, lwc: .02, windFraction: .3, age: 72,
 });
 const separate = new Set([GRAIN.SH.code, GRAIN.IF.code, GRAIN.MFcr.code]);
 
 function compatible(a, b) {
   if (a.type !== b.type || separate.has(a.type)) return false;
-  if (a.windSlab !== b.windSlab || isWindSlab(a.windFraction) !== isWindSlab(b.windFraction)) return false;
-  if (a.cycles !== b.cycles || (a.lwc > .002) !== (b.lwc > .002)) return false;
+  // Le marqueur de dépôt peut subsister pour une trace de neige transportée.
+  // Afficher le contraste de part éolienne et le passage au premier regel.
+  if (isWindSlab(a.windFraction) !== isWindSlab(b.windFraction)) return false;
+  if ((a.cycles > 0) !== (b.cycles > 0) || (a.lwc > .002) !== (b.lwc > .002)) return false;
   if ((a.type === GRAIN.FC.code || a.type === GRAIN.DH.code) && a.born !== b.born) return false;
   return true;
 }
@@ -38,9 +40,11 @@ function aggregate(layers, first, last) {
 }
 
 // Les indices des interfaces restent ceux de la simulation, du sol vers la surface.
-export function groupProfileLayers(snap, layers) {
+export function groupProfileLayers(snap, layers, skierRelease = -1) {
   const s = snap.sum;
-  const protectedLayers = new Set([s.weak, s.snWeak, ...(s.candidates ?? [])]);
+  // Les candidates secondaires peuvent appartenir à un groupe. Conserver la
+  // rupture effective du test skieur si elle diffère de la couche critique.
+  const protectedLayers = new Set([s.weak, s.snWeak, skierRelease]);
   if (snap.natural && !snap.natural.removed) protectedLayers.add(snap.natural.weakIndex);
   const groups = [];
   for (let first = 0; first < layers.length;) {

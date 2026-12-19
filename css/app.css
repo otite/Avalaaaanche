@@ -483,6 +483,7 @@ canvas { width: 100%; display: block; }
 .profile-mode button span:last-child { font-variant-numeric: tabular-nums; margin-left: 4px; font-weight: 600; }
 #profileAverage { color: var(--accent); font-weight: 600; }
 .profile-series { margin: 10px 0; gap: 2px 8px; }
+#profileCurves.hidden + .layer-tools { margin-top: 10px; }
 .profile-series button { display: flex; align-items: center; gap: 4px; font-size: 12px; padding: 5px 0; border: 0; background: transparent; }
 .profile-series button::before { content: ''; width: 10px; height: 3px; background: var(--c-temp); }
 .profile-series [data-curve="rho"]::before { background: var(--c-snow); }

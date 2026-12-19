@@ -3,7 +3,7 @@ export default {
     simple: 'Simplified', detailed: 'Detailed',
     average: 'Weighted averages across {n} layers',
     indices: 'Indices at a depth of {depth}',
-    help: 'The simplified profile groups similar adjacent layers. Curves and indices retain the original resolution.',
+    help: 'Bars show the hardness of each group. Select a bar to see its values or switch to Detailed for individual layers and curves.',
   },
   zoom: {
     time: 'Time', height: 'Height', reset: 'Restore full view',
@@ -219,7 +219,7 @@ export default {
   meteoSnow: 'Snow', meteoRain: 'Rain', meteoHere: 'Releases here', meteoOther: 'Other aspects',
   meteoWater: 'Snow and rain in water equivalent', meteoMasked: 'Hidden',
   hintStrat: 'Each vertical column is the snowpack at one hour, from the ground (bottom) to the surface (top). Each coloured band is a layer: you see snowfalls pile up, settle and transform. Click to pick the time.',
-  hintProfile: 'Bar width indicates layer hardness, from F (fist) to I (ice). The orange curve shows temperature and the blue curve shows density. Red dashes mark the critical layer even when the skier test simulates no release.',
+  hintProfile: 'Bar width indicates layer hardness, from F (fist) to I (ice). In Detailed mode, the orange curve shows temperature and the blue curve shows density. Red dashes mark the critical layer even when the skier test simulates no release.',
   stratHelp: 'Use the wheel or + and − keys to zoom. Hold Shift and drag to pan. Press 0 to reset the view. Click or drag to select an hour and layer. Use ← → to step by one hour or hold Shift to step by 24 hours.',
   profileHelp: 'Click a legend item to hide its series. Use ↑ ↓ to browse layers and Escape to return to the critical layer or the surface.',
   belowSurface: 'below surface (vertical)', shallower: 'Layer above', deeper: 'Layer below', seeRelease: 'Replay release',

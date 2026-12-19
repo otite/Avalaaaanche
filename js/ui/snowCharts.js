@@ -1,6 +1,7 @@
 import { grainColor, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
 import { clamp, fmtDate, HOUR } from '../core/util.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
+import { skierTestSnapshot } from '../terrain/release.js';
 import { getLang, t } from './i18n.js';
 import { drawStrat, drawProfile, legendHTML } from './charts.js';
 import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
@@ -34,7 +35,9 @@ export function createSnowCharts(selectHour, replay) {
   function layers(snap) {
     if (snap !== lastSnap) {
       decoded = decodeSnapshot(snap);
-      groups = groupProfileLayers(snap, decoded);
+      const test = snap.sum.candidates?.length > 1
+        ? skierTestSnapshot(snap, decoded, column.slope, column.id, params) : null;
+      groups = groupProfileLayers(snap, decoded, test?.triggered ? test.event.weakIndex : -1);
       lastSnap = snap;
     }
     return decoded;
@@ -188,6 +191,9 @@ export function createSnowCharts(selectHour, replay) {
     $('profileSimple').setAttribute('aria-pressed', String(simple));
     $('profileDetailed').setAttribute('aria-pressed', String(!simple));
     $('profileModeHelp').hidden = !simple;
+    $('profileHelp').hidden = simple;
+    $('profileCurves').classList.toggle('hidden', simple);
+    profile.setAttribute('aria-describedby', simple ? 'profileModeHelp' : 'profileHelp');
     hover = null;
     if (series) paint();
   }

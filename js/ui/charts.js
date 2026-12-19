@@ -209,12 +209,14 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
   const rows = groups ?? lay;
   const active = groups ? groups.find(row => row.first <= selected && selected <= row.last) : lay[selected];
   // En mode simplifié, garder la place d'un code par groupe, même pour le givre très fin.
-  cv.style.height = Math.max(300, (groups?.length ?? 0) * 11 + 42) + 'px';
+  const gap = 13;
+  cv.style.height = Math.max(300, (groups?.length ?? 0) * gap + 42) + 'px';
   const { ctx, w, h } = setup(cv);
   if (!snap) return;
   const HS = lay.length ? lay[lay.length - 1].z1 : 0;
   const zMax = Math.max(0.5, HS * 1.12);
-  const T = 22, B = 18, mid = Math.round(w * 0.56), R = 8;
+  const T = 22, B = 18, R = 8;
+  const mid = groups ? w - R : Math.round(w * 0.56);
   const ph = h - T - B;
   const scale = heightScale(T, ph, zMax);
   const Y = scale.y;
@@ -222,12 +224,11 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
   const ticks = [], dz = zMax > 2 ? 0.5 : 0.2;
   for (let z = 0; z <= zMax; z += dz) ticks.push({ z, label: z.toFixed(1) });
   const axisRight = 4 + Math.ceil(Math.max(ctx.measureText('m').width, ...ticks.map(t => ctx.measureText(t.label).width)));
-  const grainFont = '10px "Segoe UI", system-ui';
+  const grainFont = groups ? '11px "Segoe UI", system-ui' : '10px "Segoe UI", system-ui';
   ctx.font = grainFont;
   const grainWidth = Math.ceil(Math.max(...Object.keys(GRAIN).map(code => ctx.measureText(code).width)));
   ctx.font = FONT;
   const grainX = axisRight + 4 + grainWidth / 2, Lsym = axisRight + 8 + grainWidth + (groups ? 10 : 0);
-  const focus = lay[selected];
   if (active) {
     const center = Y((active.z0 + active.z1) / 2);
     const height = Math.max(4, Y(active.z0) - Y(active.z1));
@@ -242,7 +243,7 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
     ctx.beginPath(); ctx.moveTo(Lsym, Y(z)); ctx.lineTo(w - R, Y(z)); ctx.stroke();
     ctx.fillText(label, axisRight, Y(z) + 3);
   }
-  // dureté (barres alignées à droite de la zone gauche : convention des profils)
+  // dureté (barres alignées à droite : convention des profils)
   const hx0 = Lsym, hx1 = mid - 6, hw = hx1 - hx0;
   rows.forEach((l) => {
     const width = (l.hh / 6) * hw;
@@ -256,7 +257,6 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
   const labels = rows.map(l => Y((l.z0 + l.z1) / 2));
   if (groups) {
     // Répartir le décalage de part et d'autre d'une succession de couches fines.
-    const gap = 11;
     let top = T + 5;
     for (let i = labels.length - 1; i >= 0; i--) {
       labels[i] = Math.max(labels[i], top);
@@ -279,10 +279,14 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
     const y1 = Y(l.z1), y0 = Y(l.z0);
     if (!groups && y0 - y1 < 7) return;
     const code = GRAIN_BY_CODE[l.type];
-    if (groups && Math.abs(labels[i] - (y0 + y1) / 2) > 1) {
-      ctx.strokeStyle = C.axis; ctx.lineWidth = .7;
-      ctx.beginPath(); ctx.moveTo(Lsym - 12, labels[i]); ctx.lineTo(Lsym - 1, (y0 + y1) / 2); ctx.stroke();
-      ctx.lineWidth = 1;
+    if (groups) {
+      // Relier le code à sa barre, même pour les couches fines et peu dures.
+      const y = (y0 + y1) / 2, left = hx1 - (l.hh / 6) * hw;
+      ctx.strokeStyle = l === active ? C.accent : C.axis;
+      ctx.globalAlpha = l === active ? .85 : .45;
+      ctx.beginPath(); ctx.moveTo(Lsym - 12, labels[i]); ctx.lineTo(Lsym - 1, y);
+      if (left > Lsym + 4) ctx.lineTo(left - 4, y);
+      ctx.stroke(); ctx.globalAlpha = 1;
     }
     ctx.fillStyle = groups ? (l === active ? C.accent : C.text) : grainColor(l.type);
     ctx.fillText(code, grainX, labels[i] + 3);
@@ -291,29 +295,31 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
   // axe de dureté
   ctx.fillStyle = C.axis; ctx.textAlign = 'center';
   for (let k = 1; k <= 6; k++) ctx.fillText(HARDNESS_LABELS[k], hx1 - (k / 6) * hw, h - 5);
-  // Les courbes et le repère critique gardent la résolution physique dans les deux vues.
-  const gx0 = mid + 4, gx1 = w - R, gw = gx1 - gx0;
-  const tMin = Math.min(-20, ...lay.map((l) => l.T)), XT = (v) => gx0 + ((v - tMin) / -tMin) * gw;
-  const XR = (v) => gx0 + (v / 600) * gw;
-  ctx.strokeStyle = C.grid; ctx.strokeRect(gx0, T, gw, ph);
-  ctx.fillStyle = C.temp; ctx.textAlign = 'left';
-  if (!hidden.has('T')) ctx.fillText(`T ${tMin.toFixed(0)}…0 °C`, gx0, T - 10, gw / 2);
-  ctx.fillStyle = C.snow; ctx.textAlign = 'right';
-  if (!hidden.has('rho')) ctx.fillText('ρ 0…600', gx1, T - 10, gw / 2 - 4);
-  const line = (fx, color) => {
-    ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
-    lay.forEach((l, i) => { const y = Y((l.z0 + l.z1) / 2); i ? ctx.lineTo(fx(l), y) : ctx.moveTo(fx(l), y); });
-    ctx.stroke(); ctx.lineWidth = 1;
-    if (focus) {
-      ctx.beginPath(); ctx.arc(fx(focus), Y((focus.z0 + focus.z1) / 2), 3.5, 0, 2 * Math.PI);
-      ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = C.bg; ctx.stroke();
+  if (!groups) {
+    const focus = lay[selected];
+    const gx0 = mid + 4, gx1 = w - R, gw = gx1 - gx0;
+    const tMin = Math.min(-20, ...lay.map((l) => l.T)), XT = (v) => gx0 + ((v - tMin) / -tMin) * gw;
+    const XR = (v) => gx0 + (v / 600) * gw;
+    ctx.strokeStyle = C.grid; ctx.strokeRect(gx0, T, gw, ph);
+    ctx.fillStyle = C.temp; ctx.textAlign = 'left';
+    if (!hidden.has('T')) ctx.fillText(`T ${tMin.toFixed(0)}…0 °C`, gx0, T - 10, gw / 2);
+    ctx.fillStyle = C.snow; ctx.textAlign = 'right';
+    if (!hidden.has('rho')) ctx.fillText('ρ 0…600', gx1, T - 10, gw / 2 - 4);
+    const line = (fx, color) => {
+      ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath();
+      lay.forEach((l, i) => { const y = Y((l.z0 + l.z1) / 2); i ? ctx.lineTo(fx(l), y) : ctx.moveTo(fx(l), y); });
+      ctx.stroke(); ctx.lineWidth = 1;
+      if (focus) {
+        ctx.beginPath(); ctx.arc(fx(focus), Y((focus.z0 + focus.z1) / 2), 3.5, 0, 2 * Math.PI);
+        ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = C.bg; ctx.stroke();
+      }
+    };
+    if (lay.length) {
+      if (!hidden.has('T')) line((l) => XT(l.T), C.temp);
+      if (!hidden.has('rho')) line((l) => XR(l.rho), C.snow);
+      // eau liquide : points
+      if (!hidden.has('lwc')) lay.forEach((l) => { if (l.lwc > 0.002) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(gx1 - 6, Y((l.z0 + l.z1) / 2), 2 + Math.min(4, l.lwc * 60), 0, 7); ctx.fill(); } });
     }
-  };
-  if (lay.length) {
-    if (!hidden.has('T')) line((l) => XT(l.T), C.temp);
-    if (!hidden.has('rho')) line((l) => XR(l.rho), C.snow);
-    // eau liquide : points
-    if (!hidden.has('lwc')) lay.forEach((l) => { if (l.lwc > 0.002) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(gx1 - 6, Y((l.z0 + l.z1) / 2), 2 + Math.min(4, l.lwc * 60), 0, 7); ctx.fill(); } });
   }
   // couche critique
   if (snap.sum.weak >= 0) {

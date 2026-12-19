@@ -429,8 +429,8 @@
             <span data-i18n="profileMode.detailed"></span> <span id="detailedCount"></span>
           </button>
         </div>
-        <canvas id="cvProfile" height="300" tabindex="0" role="slider" aria-orientation="vertical" aria-labelledby="profileTitle" aria-describedby="profileModeHelp profileHelp"></canvas>
-        <div class="profile-series">
+        <canvas id="cvProfile" height="300" tabindex="0" role="slider" aria-orientation="vertical" aria-labelledby="profileTitle" aria-describedby="profileModeHelp"></canvas>
+        <div id="profileCurves" class="profile-series hidden">
           <button data-curve="T" aria-pressed="true" data-i18n="cT"></button>
           <button data-curve="rho" aria-pressed="true" data-i18n="cRho"></button>
           <button data-curve="lwc" aria-pressed="true" data-i18n="cLwc"></button>
@@ -447,7 +447,7 @@
           <span id="profileValues"></span>
           <span id="profileIndices"></span>
         </div>
-        <p class="help"><span id="profileModeHelp" data-i18n="profileMode.help"></span> <span id="profileHelp" data-i18n="profileHelp"></span></p>
+        <p class="help"><span id="profileModeHelp" data-i18n="profileMode.help"></span> <span id="profileHelp" data-i18n="profileHelp" hidden></span></p>
       </section>
     </div>
 

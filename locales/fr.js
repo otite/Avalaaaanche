@@ -3,7 +3,7 @@ export default {
     simple: 'Simplifié', detailed: 'Détaillé',
     average: 'Moyennes pondérées sur {n} couches',
     indices: 'Indices à {depth} de profondeur',
-    help: 'Le profil simplifié regroupe les couches voisines similaires. Les courbes et les indices conservent le détail du calcul.',
+    help: 'Les barres indiquent la dureté des groupes de neige. Sélectionnez une barre pour lire ses valeurs ou passez en mode détaillé pour voir chaque couche et les courbes.',
   },
   zoom: {
     time: 'Temps', height: 'Hauteur', reset: 'Rétablir la vue complète',
@@ -222,7 +222,7 @@ export default {
   meteoSnow: 'Neige', meteoRain: 'Pluie', meteoHere: 'Départs ici', meteoOther: 'Autres versants',
   meteoWater: 'Neige et pluie en équivalent eau', meteoMasked: 'Masqué',
   hintStrat: 'Chaque colonne verticale est le manteau neigeux à une heure donnée, du sol (en bas) à la surface (en haut). Chaque bande colorée est une couche. On voit les chutes de neige s’empiler, se tasser et se transformer. Cliquez pour choisir l’instant.',
-  hintProfile: 'Les barres indiquent la dureté de chaque couche, de F (poing) à I (glace). La courbe orange indique la température et la bleue la densité. Les pointillés rouges repèrent la couche critique, même si le test skieur ne simule aucun départ.',
+  hintProfile: 'Les barres indiquent la dureté de chaque couche, de F (poing) à I (glace). En mode détaillé, la courbe orange indique la température et la bleue la densité. Les pointillés rouges repèrent la couche critique, même si le test skieur ne simule aucun départ.',
   stratHelp: 'Zoomez à la molette ou avec les touches + et −. Maintenez Maj et faites glisser pour déplacer la vue. La touche 0 rétablit la vue complète. Cliquez ou faites glisser pour sélectionner une heure et une couche. ← → pour avancer ou reculer, Maj pour sauter 24 h.',
   profileHelp: 'Cliquez sur une courbe dans la légende pour la masquer. Utilisez ↑ ↓ pour parcourir les couches et Échap pour revenir à la couche critique ou à la surface.',
   belowSurface: 'sous la surface (verticale)', shallower: 'Couche au-dessus', deeper: 'Couche en dessous', seeRelease: 'Revoir le départ',

@@ -125,15 +125,23 @@ test('Profil simplifié · pondération physique et conservation des couches de 
   assert(r.SK === undefined && r.rc === undefined && r.Sn === undefined, 'aucun indice moyen artificiel');
 });
 
-test('Profil simplifié · protection des interfaces et des contrastes sur toute l’épaisseur', () => {
+test('Profil simplifié · regroupement des candidates secondaires sauf en cas de rupture', () => {
   const layers = profileFixture([{}, {}, {}, {}, {}, {}, {}, {}]);
-  const snap = { sum: { weak: 1, snWeak: 3, candidates: [1, 2] }, natural: { weakIndex: 4 } };
-  const rows = groupProfileLayers(snap, layers);
+  const snap = { sum: { weak: 1, snWeak: 3, candidates: [1, 2, 6] }, natural: { weakIndex: 4 } };
+  const rows = groupProfileLayers(snap, layers, 2);
   for (const i of [1, 2, 3, 4]) assert(rows.some(r => r.first === i && r.last === i), 'interface ' + i);
   assert(rows.at(-1).first === 5 && rows.at(-1).last === 7, 'voisines homogènes regroupées');
+  const other = groupProfileLayers(snap, layers, 6);
+  assert(other.some(r => r.first === 6 && r.last === 6), 'départ skieur hors couche critique isolé');
+});
+
+test('Profil simplifié · tolérances visuelles et contrastes sur toute l’épaisseur', () => {
   const count = changes => groupProfileLayers({ sum: { weak: -1 } }, profileFixture(changes)).length;
-  assert(count([{ rho: 200 }, { rho: 220 }, { rho: 240 }]) === 2, 'pas de dérive par petits écarts');
-  for (const patch of [{ rho: 225 }, { gs: .9 }, { hh: 2.5 }, { T: 0 }, { windSlab: 1 }, { age: 72 },
+  assert(count([{ rho: 200 }, { rho: 220 }, { rho: 240, hh: 2.6, T: -5, windSlab: 1, windFraction: .01 }]) === 1,
+    'variations modérées et trace de transport regroupées');
+  assert(count([{ rho: 200 }, { rho: 240 }, { rho: 280 }]) === 2, 'pas de dérive par petits écarts');
+  assert(count([{ windFraction: .35 }, { windFraction: .45 }]) === 2, 'plaque éolienne préservée');
+  for (const patch of [{ rho: 265 }, { gs: 1.2 }, { hh: 3 }, { T: -7 }, { windFraction: .5 }, { age: 120 },
     { cycles: 1 }, { water: .5 }, { type: GRAIN.DF.code }]) {
     assert(count([{}, patch]) === 2, 'contraste conservé ' + JSON.stringify(patch));
   }
