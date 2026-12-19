@@ -15,7 +15,7 @@ import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
 import { buildPath, runVoellmy } from '../js/terrain/flow.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { explainCriticalLayer } from '../js/ui/criticalLayer.js';
-import { groupProfileLayers } from '../js/ui/profileLayers.js';
+import { groupProfileLayers, LABEL_GAP, profileLabels } from '../js/ui/profileLayers.js';
 import french from '../locales/fr.js';
 import english from '../locales/en.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
@@ -149,6 +149,40 @@ test('Profil simplifié · tolérances visuelles et contrastes sur toute l’ép
     const type = GRAIN[code].code;
     assert(count([{ type }, { type, born: .25 }]) === 2, 'dépôts distincts ' + code);
   }
+});
+
+test('Profil simplifié · dépôts rapprochés, discontinuités et croûtes', () => {
+  for (const type of [GRAIN.FC.code, GRAIN.DH.code]) {
+    const layers = profileFixture([0, 4, 8, 12, 16, 20, 24, 30].map(h => ({ type, born: h / 24 })));
+    const rows = groupProfileLayers({ sum: { weak: -1 } }, layers);
+    assert(rows.length === 3 && rows[0].last === 5 && rows[1].first === 6 && rows[2].first === 7,
+      'dépôts voisins sans franchir une journée ni une interruption de 6 h');
+    const split = groupProfileLayers({ sum: { weak: 2 } }, layers);
+    assert(split[1].critical && split[1].first === 2 && split[1].last === 2, 'couche critique isolée');
+  }
+  for (const type of [GRAIN.MFcr.code, GRAIN.IF.code, GRAIN.SH.code]) {
+    const layers = profileFixture([{ type }, { type }]);
+    assert(groupProfileLayers({ sum: { weak: -1 } }, layers).length === 2, 'pas de fusion des croûtes, glaces et givres');
+  }
+});
+
+test('Profil simplifié · codes lisibles et sélection prioritaire dans une hauteur fixe', () => {
+  const layers = profileFixture(Array.from({ length: 55 }, (_, i) =>
+    ({ h: i < 6 ? .0001 : .02, type: GRAIN.MFcr.code })));
+  const snap = { sum: { weak: 1, snWeak: 2 }, natural: { weakIndex: 3 } };
+  const rows = groupProfileLayers(snap, layers, 4);
+  const Y = heightScale(22, 260, 1.12).y;
+  for (const selected of [0, 1, 5, 23, 54]) {
+    const labels = profileLabels(rows, Y, 28, 276, selected);
+    const visible = labels.filter(y => y != null);
+    assert(visible.length < rows.length && visible.length > 6, 'filtrage des doublons sans vider le profil');
+    assert(visible.every((y, i) => y >= 28 && y <= 276 && (!i || visible[i - 1] - y >= LABEL_GAP - 1e-8)),
+      'codes espacés et dans le graphique');
+    for (const i of [1, 2, 3, 4, selected]) assert(labels[i] != null, 'code prioritaire ' + i);
+  }
+  const sparse = groupProfileLayers({ sum: { weak: -1 } }, profileFixture([{ type: GRAIN.SH.code }, {}, { type: GRAIN.IF.code }]));
+  const labels = profileLabels(sparse, Y, 28, 276, -1);
+  assert(labels.every((y, i) => y === Y((sparse[i].z0 + sparse[i].z1) / 2)), 'aucun décalage quand la place suffit');
 });
 
 test('Profil · conversion hauteur et profondeur, couche critique fine, absence de neige', () => {

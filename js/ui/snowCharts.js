@@ -87,7 +87,8 @@ export function createSnowCharts(selectHour, replay) {
     const time = date(snap.t), crit = s.weak >= 0 ? t('critical') + ' · SK ' + score(s.SK) + ' · rc ' + (s.rc < 9 ? score(s.rc) + ' m' : '—') : '';
     const rows = simplified ? groups : lay, index = rowIndex(j), row = rows[index];
     const count = simplified && row ? row.last - row.first + 1 : 1;
-    scale = drawProfile(profile, snap, lay, crit, j, hidden, simplified ? groups : null);
+    // Garder les codes fixes pendant le survol et le glissement.
+    scale = drawProfile(profile, snap, lay, crit, j, hidden, simplified ? groups : null, i === current ? selected : j);
     $('simpleCount').textContent = groups.length;
     $('detailedCount').textContent = lay.length;
     $('profileTime').textContent = time;

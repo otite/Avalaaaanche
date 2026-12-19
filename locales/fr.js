@@ -14,8 +14,8 @@ export default {
   profileMode: {
     simple: 'Simplifié', detailed: 'Détaillé',
     average: 'Moyennes pondérées sur {n} couches',
-    indices: 'Indices à {depth} de profondeur',
-    help: 'Les barres indiquent la dureté des groupes de neige. Sélectionnez une barre pour lire ses valeurs ou passez en mode détaillé pour voir chaque couche et les courbes.',
+    indices: 'À {depth}',
+    help: 'Les barres indiquent la dureté. Sélectionnez une barre pour identifier le grain.',
   },
   zoom: {
     time: 'Temps', height: 'Hauteur', reset: 'Rétablir la vue complète',

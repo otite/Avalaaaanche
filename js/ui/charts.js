@@ -3,6 +3,7 @@ import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS, grainColor } from '../core/const
 import { clamp, lerp, rad, HOUR } from '../core/util.js';
 import { weatherTicks } from './weatherSeries.js';
 import { heightScale } from './snowProbe.js';
+import { LABEL_GAP, profileLabels } from './profileLayers.js';
 import { layerData } from '../terrain/history.js';
 import { NF } from '../terrain/simulation.js';
 
@@ -205,12 +206,10 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel, view) {
 }
 
 // ---------- profil ----------
-export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) {
+export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups, pinned = selected) {
   const rows = groups ?? lay;
   const active = groups ? groups.find(row => row.first <= selected && selected <= row.last) : lay[selected];
-  // En mode simplifié, garder la place d'un code par groupe, même pour le givre très fin.
-  const gap = 13;
-  cv.style.height = Math.max(300, (groups?.length ?? 0) * gap + 42) + 'px';
+  cv.style.height = '300px';
   const { ctx, w, h } = setup(cv);
   if (!snap) return;
   const HS = lay.length ? lay[lay.length - 1].z1 : 0;
@@ -254,30 +253,18 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups) 
   });
   // Décaler les codes trop proches, sans déplacer les interfaces physiques.
   ctx.textAlign = 'center'; ctx.font = grainFont;
-  const labels = rows.map(l => Y((l.z0 + l.z1) / 2));
+  const labels = groups ? profileLabels(groups, Y, T + 6, T + ph - 6, pinned)
+    : rows.map(l => Y((l.z0 + l.z1) / 2));
   if (groups) {
-    // Répartir le décalage de part et d'autre d'une succession de couches fines.
-    let top = T + 5;
-    for (let i = labels.length - 1; i >= 0; i--) {
-      labels[i] = Math.max(labels[i], top);
-      top = labels[i] + gap;
-    }
-    let bottom = T + ph - 5;
-    for (let i = 0; i < labels.length; i++) {
-      const ideal = Y((rows[i].z0 + rows[i].z1) / 2);
-      const pos = Math.min(ideal, bottom);
-      labels[i] = clamp((labels[i] + pos) / 2, T + 5 + (labels.length - 1 - i) * gap, T + ph - 5 - i * gap);
-      bottom = pos - gap;
-    }
     scale.labelAt = (x, y) => {
       if (x <= axisRight || x >= Lsym) return -1;
-      const i = labels.findIndex(pos => Math.abs(pos - y) <= gap / 2);
+      const i = labels.findIndex(pos => pos != null && Math.abs(pos - y) <= LABEL_GAP / 2);
       return i < 0 ? -1 : groups[i].last;
     };
   }
   rows.forEach((l, i) => {
     const y1 = Y(l.z1), y0 = Y(l.z0);
-    if (!groups && y0 - y1 < 7) return;
+    if (labels[i] == null || (!groups && y0 - y1 < 7)) return;
     const code = GRAIN_BY_CODE[l.type];
     if (groups) {
       // Relier le code à sa barre, même pour les couches fines et peu dures.

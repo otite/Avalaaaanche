@@ -14,8 +14,8 @@ export default {
   profileMode: {
     simple: 'Simplified', detailed: 'Detailed',
     average: 'Weighted averages across {n} layers',
-    indices: 'Indices at a depth of {depth}',
-    help: 'Bars show the hardness of each group. Select a bar to see its values or switch to Detailed for individual layers and curves.',
+    indices: 'At {depth}',
+    help: 'Bars show hardness. Select a bar to identify the grain type.',
   },
   zoom: {
     time: 'Time', height: 'Height', reset: 'Restore full view',
