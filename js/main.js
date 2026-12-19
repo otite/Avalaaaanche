@@ -23,6 +23,7 @@ import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend
 import { showStations } from './ui/stationPicker.js';
 import { drawRose, roseHit } from './ui/charts.js';
 import { createSnowCharts } from './ui/snowCharts.js';
+import { criticalReason } from './ui/criticalLayer.js';
 import { createWeatherChart } from './ui/weatherChart.js';
 
 const $ = (s) => document.querySelector(s);
@@ -781,10 +782,11 @@ function renderIndices(snap) {
     [t('iLwc'), s.lwcIdx.toFixed(2), cls(s.lwcIdx, 1, 0.6, true), t('hLwc')], [t('iPunst'), `${(s.pUnst * 100).toFixed(0)} / 100`, cls(s.pUnst, 0.77, 0.5, true), t('hPunst')],
   ];
   if (s.weak >= 0) {
-    const lay = decodeSnapshot(snap)[s.weak];
+    const layers = decodeSnapshot(snap), lay = layers[s.weak];
     const code = GRAIN_BY_CODE[lay.type];
     // ligne pleine largeur : la description est trop longue pour la colonne des valeurs
-    rows.push([t('iWeak'), `${t(`grains.${code}.n`)} · ${lay.gs.toFixed(1)} mm · ${HARDNESS_LABELS[Math.round(clamp(lay.hh, 1, 6))]} · ${((snap.HS - lay.z1) * 100).toFixed(0)} cm`, 'wide', t('hWeak')]);
+    const why = criticalReason(s, layers, t('why'), getLang());
+    rows.push([t('iWeak'), `${t(`grains.${code}.n`)} · ${lay.gs.toFixed(1)} mm · ${HARDNESS_LABELS[Math.round(clamp(lay.hh, 1, 6))]} · ${((snap.HS - lay.z1) * 100).toFixed(0)} cm`, 'wide', why + ' ' + t('hWeak')]);
   }
   let html = rows.map(([k, v, c = '', h]) => (c === 'wide'
     ? `<span class="k full sect">${k}${hint(h, 'up right', k)}</span><span class="v full wide">${v}</span>`

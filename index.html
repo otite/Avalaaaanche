@@ -345,6 +345,32 @@
           <div><span id="stratGrain"></span><span id="stratValue"></span></div>
           <button class="ghost hidden" id="stratRelease" data-i18n="seeRelease"></button>
         </div>
+        <section id="criticalExplanation" aria-labelledby="whyTitle" hidden>
+          <div class="why-heading">
+            <h3 id="whyTitle" data-i18n="why.title"></h3>
+            <button type="button" class="ghost" id="whySelect" data-i18n="why.select"></button>
+          </div>
+          <strong id="whyLayer"></strong>
+          <p id="whyReason"></p>
+          <p id="whyTest"></p>
+          <p id="whyNatural" hidden></p>
+          <details id="whyDetails">
+            <summary data-i18n="why.details"></summary>
+            <div class="why-grid">
+              <div>
+                <h4 data-i18n="why.structure"></h4>
+                <p id="whyStructure"></p>
+                <ul id="whySigns"></ul>
+              </div>
+              <div id="whySkier">
+                <h4 data-i18n="why.skier"></h4>
+                <ul id="whyChecks"></ul>
+                <p class="help" data-i18n="why.indices"></p>
+              </div>
+            </div>
+            <p class="help" data-i18n="why.note"></p>
+          </details>
+        </section>
         <div id="stratLegend" class="legend"></div>
         <details id="grainGuide">
           <summary>
@@ -390,7 +416,7 @@
         <div class="layer-tools">
           <button id="layerUp">↑</button><button id="layerDown">↓</button>
           <span id="layerNumber"></span>
-          <button id="layerCritical" data-i18n="critical"></button>
+          <button id="layerCritical" aria-controls="criticalExplanation" data-i18n="critical" data-i18n-title="why.title"></button>
         </div>
         <div id="layerReadout" class="snow-readout">
           <strong id="profileGrain"></strong>

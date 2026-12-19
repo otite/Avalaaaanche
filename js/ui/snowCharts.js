@@ -5,6 +5,7 @@ import { getLang, t } from './i18n.js';
 import { drawStrat, drawProfile, legendHTML } from './charts.js';
 import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
 import { createGrainGuide } from './grainGuide.js';
+import { createCriticalExplanation } from './criticalLayer.js';
 
 const $ = id => document.getElementById(id);
 const date = time => fmtDate(time) + t('tzSuffix');
@@ -21,6 +22,8 @@ function legend(mode) {
 
 export function createSnowCharts(selectHour, replay) {
   const guide = createGrainGuide();
+  const why = createCriticalExplanation();
+  let column, params;
   const strat = $('cvStrat'), profile = $('cvProfile'), probe = $('stratProbe');
   const up = $('layerUp'), down = $('layerDown'), critical = $('layerCritical');
   const hidden = new Set();
@@ -84,6 +87,7 @@ export function createSnowCharts(selectHour, replay) {
     up.disabled = !l || j >= lay.length - 1;
     down.disabled = !l || j <= 0;
     critical.disabled = s.weak < 0;
+    why.update(snap, lay, j, column, params, t, lang);
     if (!hover) {
       guide.update(code, mode);
       strat.setAttribute('aria-valuenow', current);
@@ -101,7 +105,7 @@ export function createSnowCharts(selectHour, replay) {
     const timeline = canvas === strat;
     const i = timeline ? stratHour(geometry, x, y, series.length) : current;
     const snap = series[i], g = timeline ? geometry : scale;
-    const weak = timeline && snap.sum.SK > 1 ? -1 : snap.sum.weak;
+    const weak = timeline && snap.sum.SK >= 1 ? -1 : snap.sum.weak;
     const j = layerAtHeight(layers(snap), g.z(y), weak, g.z(0) - g.z(2));
     return { i, j };
   }
@@ -158,7 +162,11 @@ export function createSnowCharts(selectHour, replay) {
   }
   up.onclick = () => choose(selected + 1);
   down.onclick = () => choose(selected - 1);
-  critical.onclick = () => choose(series[current].sum.weak);
+  critical.onclick = () => {
+    choose(series[current].sum.weak);
+    why.reveal();
+  };
+  $('whySelect').onclick = () => choose(series[current].sum.weak);
   $('stratRelease').onclick = () => replay(series[current].natural);
   for (const button of document.querySelectorAll('[data-curve]')) {
     const name = button.dataset.curve;
@@ -173,6 +181,7 @@ export function createSnowCharts(selectHour, replay) {
     update(sim, ci, index, color, origin) {
       const next = sim.snaps[ci];
       if (!next[index]) return;
+      column = sim.cols[ci]; params = sim.p;
       if (series?.[current] !== next[index]) selected = defaultLayer(next[index]);
       if (lang !== getLang() || mode !== color) legend(color);
       if (lang !== getLang()) {

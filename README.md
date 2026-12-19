@@ -73,6 +73,10 @@ La barre du bas conserve l’heure quand tu changes de vue. **Bilan** présente 
 
 ## Stratigraphie et profil
 
+Sur écran tactile, fais glisser un doigt sur un graphique pour l’explorer. Pour faire défiler la page, commence le geste en dehors du graphique. Le zoom à deux doigts reste disponible.
+
+Lorsqu’une couche critique existe, **Pourquoi cette couche est-elle critique ?** explique sa sélection à l’heure et sur le versant affichés. **Voir les critères et les seuils** détaille les signes structurels et les cinq conditions du test skieur. La profondeur est mesurée verticalement depuis la surface. Le test peut ne simuler aucun départ, ou en simuler un sur une autre couche. Le bouton **Couche critique** du profil ramène à la couche retenue et ouvre les détails.
+
 Survole la **Stratigraphie** pour prévisualiser le profil d’une heure. Clique ou fais glisser puis relâche pour valider l’heure et la couche. Les flèches gauche et droite changent l’heure, avec Maj pour avancer ou reculer de 24 heures. Sélectionne un triangle rouge puis **Revoir le départ** pour lancer le simulateur sur cet événement.
 
 Ouvre le **Guide des grains** sous la légende pour voir la forme du grain de la couche sélectionnée, sa formation et son rôle dans le manteau. En mode **Type de grain**, clique sur un code de la légende pour ouvrir directement sa fiche. Les flèches du guide permettent de comparer les dix types sans déplacer le curseur temporel. **Revenir à la couche** ou la sélection d’une autre couche réactive le suivi. Les schémas sont des exemples hors échelle inspirés de la [classification internationale de la neige au sol, IACS, 2009](https://cryosphericsciences.org/publications/snow-classification/).

@@ -263,22 +263,19 @@ export function createWeatherChart(canvas, select) {
   canvas.onpointermove = event => {
     if (!g || event.isPrimary === false) return;
     const i = hit(event);
-    if (drag) {
-      if (drag.pending && Math.abs(event.clientX - drag.start) < 6) return;
-      drag.pending = false;
+    if (drag === event.pointerId) {
       if (i !== current) select(i);
     } else if (event.pointerType !== 'touch') preview(i);
   };
   canvas.onpointerdown = event => {
     if (!g || event.button !== 0 || event.isPrimary === false) return;
-    // Sur écran tactile, laisser le défilement vertical annuler le geste avant de sélectionner.
-    drag = { start: event.clientX, pending: event.pointerType === 'touch' };
+    drag = event.pointerId;
     hover = null;
     canvas.setPointerCapture(event.pointerId);
-    if (!drag.pending) select(hit(event));
+    select(hit(event));
   };
   canvas.onpointerup = event => {
-    if (drag?.pending) select(hit(event));
+    if (drag !== event.pointerId) return;
     drag = null; preview(null);
   };
   canvas.onpointercancel = canvas.onlostpointercapture = () => { drag = null; preview(null); };

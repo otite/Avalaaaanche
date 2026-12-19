@@ -14,6 +14,9 @@ import { Simulation, decodeSnapshot, NF } from '../js/terrain/simulation.js';
 import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
 import { buildPath, runVoellmy } from '../js/terrain/flow.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
+import { explainCriticalLayer } from '../js/ui/criticalLayer.js';
+import french from '../locales/fr.js';
+import english from '../locales/en.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
 import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forcing/meteofrance.js';
 import { parseBRA, riskAt, hsAt, snowSeries, compareLevel } from '../js/forcing/bra.js';
@@ -580,6 +583,44 @@ test('Test skieur indépendant de l’option de départ spontané', () => {
 const oldRoundedPack = (age = 500) => Array.from({ length: 8 }, (_, k) =>
   new Layer({ M: 0.08 * (240 - 3 * k), h: 0.08, d: 0, s: 0.8, gs: 0.5, T: -5, type: 'RG', age: age - 10 * k }));
 
+function explanation(snap, lay, slope = 35, params = DEFAULT_PARAMS, lang = 'fr') {
+  const t = key => key.split('.').reduce((obj, k) => obj[k], lang === 'fr' ? french : english);
+  return explainCriticalLayer(snap, lay, { id: 'E', slope }, params, t, lang);
+}
+
+test('Explication · signes structurels de la couche retenue et profil sans couche critique', () => {
+  const L = oldRoundedPack();
+  assert(explanation({ sum: stabilityProfile(L, 35, DEFAULT_PARAMS).summary }, []) === null, 'aucune fiche');
+  Object.assign(L[2], { type: 'FC', M: 8, gs: 1.25 });
+  const { summary: sum, layers } = stabilityProfile(L, 35, DEFAULT_PARAMS);
+  let z = 0;
+  const lay = L.map((l, j) => ({ ...layers[j], h: l.h, z1: z += l.h, rho: l.rhoDry, gs: l.gs, type: GRAIN[l.type].code }));
+  const info = explanation({ sum }, lay);
+  assert(sum.weak === 2 && info.title.includes('40 cm') && info.reason.includes('persistante'), 'couche à faces planes');
+  assert(info.signs.length === sum.lemons && info.signs.some(x => x.includes('1,25 mm')), 'signes exacts au seuil');
+  assert(info.checks.length === 5 && info.checks.every(c => c.pass), 'départ sur cette couche');
+  const flat = explanation({ sum }, lay, 0);
+  assert(!flat.checks.length && flat.test === french.why.flat, 'aucun test sur le plat');
+});
+
+test('Explication · sélection RTA, seconde interface, seuils personnalisés et départ naturel', () => {
+  const lay = [
+    { type: 3, SK: .5, rc: 2, h: .1, z1: .1, rho: 200 },
+    { type: 3, SK: .8, rc: .1, h: .1, z1: .2, rho: 200 },
+    { h: .5, z1: .7, rho: 200 },
+  ];
+  const snap = { sum: { weak: 0, candidates: [0, 1], SK: .5, rta: .75, lemons: 0, signs: 0 },
+    natural: { flow: {}, weakIndex: 1 } };
+  const info = explanation(snap, lay);
+  assert(info.reason.includes('0,75') && info.title.includes('60 cm'), 'RTA et profondeur de la couche retenue');
+  assert(info.test.includes(french.why.failure.crack) && info.test.includes('50 cm'), 'départ ailleurs');
+  assert(info.natural.includes('50 cm'), 'profondeur verticale du départ spontané');
+  snap.natural.removed = true;
+  const limited = explanation(snap, lay, 38, { ...DEFAULT_PARAMS, sk38Threshold: .5 }, 'en');
+  assert(!limited.checks[0].pass && limited.test.endsWith(english.why.failure.load), 'seuil strict et aucun départ');
+  assert(limited.natural === english.why.after, 'profil après retrait');
+});
+
 test('Couche critique : un manteau ancien homogène n’en a pas (pas de repli sur le SK minimal)', () => {
   const st = stabilityProfile(oldRoundedPack(), 35, DEFAULT_PARAMS);
   assert(st.summary.weak === -1, `couche critique inattendue : ${st.summary.weak} (SK ${st.summary.SK})`);
@@ -593,6 +634,11 @@ test('Couche critique : une plaque récente (< 72 h) sur neige ancienne crée un
   const st = stabilityProfile(L, 35, DEFAULT_PARAMS);
   const w = st.summary.weak;
   assert(w >= 0 && w <= L.length - 2 && st.layers[w].recentSlab, `interface sous la plaque récente attendue, obtenu ${w}`);
+  assert(st.summary.slabAge === st.layers[w].slabAge && st.summary.slabAge < 72, 'âge de plaque conservé');
+  const lay = L.map((l, j) => ({ ...st.layers[j], age: l.age, h: l.h, z1: -st.layers[j].depth,
+    type: GRAIN[l.type].code, rho: l.rhoDry, gs: l.gs }));
+  const info = explanation({ sum: st.summary }, lay);
+  assert(info.reason.includes('plaque récente') && info.signs.includes(french.why.recentRule), 'contraste d’âge expliqué');
   // la même plaque, vieille de 5 jours, n'est plus candidate
   L[L.length - 1].age = 120; L[L.length - 2].age = 200;
   assert(stabilityProfile(L, 35, DEFAULT_PARAMS).summary.weak === -1, 'plaque ancienne : plus de candidate');

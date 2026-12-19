@@ -290,6 +290,8 @@ body:has(.wizard.quick:not(.hidden)) .topbar .actions { margin-left: auto; }
 .card h2 .tools select { width: auto; }
 .eyebrow, .card h2.eyebrow { font-family: var(--font-body); font-size: 13px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 canvas { width: 100%; display: block; }
+/* Un doigt explore les graphes. Le zoom à deux doigts reste disponible. */
+.main canvas { touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
 
 .hero { display: flex; flex-wrap: wrap; gap: 28px; }
 .hero > .verdict { flex: 2 1 560px; }
@@ -383,7 +385,7 @@ canvas { width: 100%; display: block; }
 .meteo-tools { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 #meteoReset { padding: 5px 10px; }
 .meteo-frame { display: grid; grid-template-columns: 262px minmax(0, 1fr); align-items: start; gap: 10px; }
-#cvMeteo { min-width: 0; cursor: crosshair; touch-action: pan-y; user-select: none; }
+#cvMeteo { min-width: 0; cursor: crosshair; }
 #cvMeteo:active { cursor: grabbing; }
 #meteoLegend { padding-top: var(--chart-top); display: grid; gap: 21px; min-width: 0; }
 #meteoLegend > div { height: var(--lane); display: flex; flex-direction: column; justify-content: center; gap: 2px; }
@@ -443,7 +445,7 @@ canvas { width: 100%; display: block; }
 .view { display: grid; gap: 28px; }
 .view-snow { grid-template-columns: minmax(0, 1fr) 340px; }
 .snow-plot { position: relative; }
-#cvStrat, #cvProfile { touch-action: pan-y; cursor: crosshair; }
+#cvStrat, #cvProfile { cursor: crosshair; }
 #stratProbe { position: absolute; width: 1px; pointer-events: none; }
 #stratProbe.preview { border-left: 1px dashed var(--c-cursor); }
 #stratProbe i { position: absolute; left: -5px; width: 9px; height: 9px; border-radius: 50%; transform: translateY(-50%);
@@ -467,6 +469,32 @@ canvas { width: 100%; display: block; }
 #layerCritical { margin-left: auto; }
 #layerCritical:enabled { color: var(--danger); }
 #layerCritical::first-letter { text-transform: uppercase; }
+#criticalExplanation { container-type: inline-size; margin: 12px 0; padding: 14px 16px;
+  background: var(--panel2); border-radius: var(--radius-sm); border-left: 3px solid var(--accent);
+  font-size: 14px; line-height: 1.48; overflow-wrap: anywhere; scroll-margin-block: 12px; }
+.why-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.why-heading h3 { margin: 0; font: 600 16px/1.3 var(--font-display); }
+#whySelect { padding: 5px 9px; font-size: 13px; color: var(--accent); }
+#whyLayer { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; }
+#whyLayer::before { content: ''; display: inline-block; width: 10px; height: 10px; background: var(--grain);
+  border: 1px solid #0003; border-radius: 2px; margin-right: 7px; }
+#criticalExplanation p { margin: 6px 0 0; }
+#whyTest { font-weight: 600; }
+#whyDetails { border-top: 1px solid var(--line2); margin-top: 12px; }
+#whyDetails summary { cursor: pointer; color: var(--accent); padding-top: 10px; font-weight: 600; }
+.why-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+  margin: 12px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.why-grid h4 { font-size: 14px; margin: 0; }
+.why-grid ul { padding-left: 18px; margin: 6px 0; }
+.why-grid li { margin-top: 4px; }
+#whyChecks { padding: 0; list-style: none; }
+#whyChecks li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 6px; }
+#whyChecks strong { font-weight: 600; }
+#whyChecks .met { color: var(--accent); }
+@container (max-width: 580px) {
+  .why-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #whySelect { min-height: 40px; }
+}
 #profileGrain::before, #stratGrain:not(:empty)::before { content: ''; display: inline-block; width: 10px; height: 10px;
   margin-right: 6px; border-radius: 2px; background: var(--grain); border: 1px solid var(--c-outline); vertical-align: -1px; }
 #profileGrain.empty::before { display: none; }

@@ -16,6 +16,11 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
   const tabs = [...document.querySelectorAll('#mobileNav button')];
   const sections = [...document.querySelectorAll('.mobile-sections button')];
   const list = $('#mobileAspectList');
+  const explanation = $('#criticalExplanation');
+  function placeExplanation() {
+    if (active && main.dataset.section === 'profile') $('#layerReadout').after(explanation);
+    else $('#stratLegend').before(explanation);
+  }
   const strat = $('#cvStrat'), fullHeight = Number(strat.getAttribute('height'));
   const labels = [[$('.menu summary'), 'more', 'mobile.options'],
     ...['meteoHelp', 'stratHelp', 'profileHelp'].map(key => [$('#' + key), key, 'mobile.' + key])];
@@ -32,6 +37,7 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
     const next = !!media?.matches && results;
     if (active !== next) {
       active = next;
+      placeExplanation();
       closeRose();
       $('.menu').open = false;
       for (const [el, desktopKey, mobileKey] of labels) {
@@ -65,6 +71,7 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
 
   function section(name) {
     main.dataset.section = name;
+    placeExplanation();
     for (const b of sections) b.setAttribute('aria-pressed', String(b.dataset.section === name));
   }
   function update(sim, ci, index, first, last) {

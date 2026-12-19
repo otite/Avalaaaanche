@@ -125,12 +125,25 @@ export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
   return primary ?? { triggered: false, reason: 'criteria' };
 }
 
+// Partagé par le test et son explication, y compris les seuils personnalisés.
+export function skierChecks(lay, j, slope, p) {
+  const slab = slabInfo(lay, j), wl = lay[j];
+  const below = (value, limit) => ({ value, limit, op: '<', pass: value < limit });
+  const atLeast = (value, limit) => ({ value, limit, op: '≥', pass: value >= limit });
+  const checks = {
+    load: below(wl.SK, p.sk38Threshold),
+    crack: below(wl.rc, p.rcThreshold * 1.6),
+    slope: atLeast(slope, MIN_RELEASE_SLOPE),
+    depth: { value: slab.D, limit: 1.5, op: '≤', pass: slab.D <= 1.5 },
+    density: atLeast(slab.rho, p.minSlabRho * 0.8),
+  };
+  return { ...slab, checks, triggered: Object.values(checks).every(c => c.pass) };
+}
+
 function evaluateSkier(snap, lay, slope, aspectId, p, j) {
   const wl = lay[j];
-  const { D, rho: rhoSlab, windFraction } = slabInfo(lay, j);
+  const { D, rho: rhoSlab, windFraction, triggered } = skierChecks(lay, j, slope, p);
   const Dn = D * Math.cos((slope * Math.PI) / 180);
-  const triggered = slope >= MIN_RELEASE_SLOPE && wl.SK < p.sk38Threshold && wl.rc < p.rcThreshold * 1.6 && D <= 1.5
-    && rhoSlab >= p.minSlabRho * 0.8;
   const massT = (p.releaseWidth * p.releaseLength * Dn * rhoSlab) / 1000;
   const event = {
     t: snap.t, aspect: aspectId, slope, kind: 'slab', trigger: 'skier',

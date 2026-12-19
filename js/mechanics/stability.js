@@ -3,6 +3,11 @@ import { rad, clamp } from '../core/util.js';
 import { strengthLaw, shearStrengthFrom, youngModulus, POISSON, handHardness } from './strength.js';
 import { lwcIndex, surfacePond } from '../physics/water.js';
 
+// Conserver les six décisions prises avant l'arrondi des couches en Float32.
+export const STRUCTURE = { large: 1, sizeGap: 2, soft: 4, hardnessGap: 8, persistent: 16, depth: 32 };
+export const MIN_SIGNS = 4;
+export const MIN_RTA = 0.75;
+
 // Facteur géométrique maximal de la surcharge skieur (Föhn 1987) :
 // Δτ = 2R cosα sin²α sin(α+ψ) / (π D) ; on cherche le α qui maximise.
 const skierCache = new Map();
@@ -55,6 +60,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
     const slabAge = W > 0 ? ageW / W : Infinity;
     const recentSlab = W > 1 && slabAge < 72 && l.age > slabAge + 24;
     const res = { Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, depth: Dv, lemons: 0, rta: 0, hh: hh[j], recentSlab };
+    if (recentSlab) res.slabAge = slabAge;
     if (W > 1 && Dv > 0.02) {
       const sigN = W * PHYS.g * Math.cos(psi) ** 2, sigN38 = W * PHYS.g * Math.cos(psi38) ** 2;
       const law = strengthLaw(l, { sigN: sigN38, W, D: Dv, HS });
@@ -101,15 +107,17 @@ export function stabilityProfile(layers, slopeDeg, p) {
     const dGs = up ? Math.abs(l.gs - up.gs) : 0;
     const dHh = up ? Math.abs(hh[j] - hh[j + 1]) : 0;
     const depth = out[j].depth;
-    let lem = 0;
-    if (l.gs >= 1.25) lem++;
-    if (dGs >= 0.75) lem++;
-    if (hh[j] <= 1.3) lem++;
-    if (dHh >= 1.7) lem++;
-    if (PERSISTENT.has(l.type)) lem++;
-    if (depth >= 0.18 && depth <= 0.94) lem++;
-    out[j].lemons = lem;
-    vals.push([l.gs, dGs, -hh[j], dHh, PERSISTENT.has(l.type) ? 1 : 0, depth >= 0.18 && depth <= 0.94 ? 1 : 0]);
+    const persistent = PERSISTENT.has(l.type), inRange = depth >= 0.18 && depth <= 0.94;
+    let signs = 0;
+    if (l.gs >= 1.25) signs |= STRUCTURE.large;
+    if (dGs >= 0.75) signs |= STRUCTURE.sizeGap;
+    if (hh[j] <= 1.3) signs |= STRUCTURE.soft;
+    if (dHh >= 1.7) signs |= STRUCTURE.hardnessGap;
+    if (persistent) signs |= STRUCTURE.persistent;
+    if (inRange) signs |= STRUCTURE.depth;
+    out[j].signs = signs;
+    for (let bits = signs; bits; bits &= bits - 1) out[j].lemons++;
+    vals.push([l.gs, dGs, -hh[j], dHh, +persistent, +inRange]);
   }
   // Approche relative (RTA, Monti & Schweizer 2013) : chaque variable normalisée dans le profil
   for (let k = 0; k < 6; k++) {
@@ -139,7 +147,7 @@ function summarize(layers, out, p) {
   const s = emptySummary();
   s.candidates = [];
   let best = -1, bestSK = Infinity;
-  const isCand = (r) => r.rta >= 0.75 || r.lemons >= 4 || r.recentSlab;
+  const isCand = (r) => r.rta >= MIN_RTA || r.lemons >= MIN_SIGNS || r.recentSlab;
   for (let j = 0; j < layers.length; j++) {
     const r = out[j];
     if (r.depth < p.minSlabThickness || r.SK >= 9 || !isCand(r)) continue;
@@ -157,6 +165,8 @@ function summarize(layers, out, p) {
   s.wetPond = surfacePond(layers);
   if (best >= 0) {
     const r = out[best];
+    s.signs = r.signs;
+    if (r.recentSlab) s.slabAge = r.slabAge;
     Object.assign(s, { weak: best, SK38: r.SK38, SK: r.SK, rc: r.rc, lemons: r.lemons, rta: r.rta, wSn: r.Sn });
     // Probabilité d'instabilité indicative. Ce n'est PAS la forêt aléatoire de Mayer et al. (2022) :
     // c'est une combinaison logistique de variables comparables (SK, rc, structure, persistance).

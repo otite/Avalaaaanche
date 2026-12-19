@@ -168,7 +168,7 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   const stp = Math.max(1, Math.floor(3 / dx));
   for (let i = 0; i < S.length; i += stp) {
     const s = S[i];
-    if (s.sum.weak < 0 || s.sum.SK > 1) continue;
+    if (s.sum.weak < 0 || s.sum.SK >= 1) continue;
     const layers = layerData(s);
     let z = 0; for (let j = 0; j <= s.sum.weak; j++) z += layers[j * NF];
     ctx.fillRect(g.L + i * dx, Y(z) - 1, Math.max(1.5, dx), 2);

@@ -28,7 +28,7 @@ export function chartWindow(sim, first, last) {
   const t0 = sim.recs[first].t;
   return {
     recs: clip(sim.recs), metLog: clip(sim.metLog), snaps: sim.snaps.map(clip),
-    t0, cols: sim.cols, forcing: sim.forcing,
+    t0, cols: sim.cols, forcing: sim.forcing, p: sim.p,
     events: sim.events.filter(e => e.t >= t0 && e.t <= sim.recs[last].t),
   };
 }
