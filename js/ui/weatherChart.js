@@ -260,6 +260,11 @@ export function createWeatherChart(canvas, select) {
     if (i === hover) return;
     hover = i; paint();
   }
+  // Sur les navigateurs qui ne respectent pas entièrement touch-action, garder
+  // le glissement à un doigt sur le tracé sans intercepter le zoom à deux doigts.
+  canvas.addEventListener('touchmove', event => {
+    if (event.cancelable && event.touches.length === 1) event.preventDefault();
+  }, { passive: false });
   canvas.onpointermove = event => {
     if (!g || event.isPrimary === false) return;
     const i = hit(event);
@@ -269,6 +274,8 @@ export function createWeatherChart(canvas, select) {
   };
   canvas.onpointerdown = event => {
     if (!g || event.button !== 0 || event.isPrimary === false) return;
+    // Éviter le focus natif qui peut recadrer le canevas partiellement visible.
+    if (event.pointerType === 'touch') event.preventDefault();
     drag = event.pointerId;
     hover = null;
     canvas.setPointerCapture(event.pointerId);
