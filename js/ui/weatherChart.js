@@ -203,6 +203,7 @@ export function createWeatherChart(canvas, select) {
   }
 
   function paint() {
+    if (!g || !image) return;
     const ctx = canvas.getContext('2d');
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -292,6 +293,11 @@ export function createWeatherChart(canvas, select) {
     hover = null; select(clamp(target, 0, end));
   };
   return {
+    reset() {
+      sim = bulletin = data = g = image = hover = drag = null;
+      values.clear();
+      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+    },
     update(next, ci, index, bra, points) {
       if (!next?.metLog.length) return;
       current = index;

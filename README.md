@@ -10,6 +10,18 @@ python -m http.server 8080
 ```
 Puis ouvrir http://localhost:8080.
 
+## Archives horaires Météo-France
+
+L’application lit un catalogue par département. Elle calcule la couverture des observations sur les jours demandés, puis télécharge les mois de la station choisie et, si la fusion est activée, de quatre voisines au maximum. Les mesures conservent leurs indicateurs de qualité. Open-Meteo fournit les heures et variables manquantes. La correction des précipitations concerne uniquement la part issue du modèle.
+
+Les données proviennent de [Météo-France, données climatologiques de base horaires](https://www.data.gouv.fr/fr/datasets/donnees-climatologiques-de-base-horaires/), sous Licence Ouverte 2.0. Chaque index contient la date de traitement et les URL des fichiers sources.
+
+Pour préparer les archives locales avec Node.js 22, lancer `npm run build:mf -- 74 73` pour les deux Savoie ou `npm run build:mf` pour les départements 01, 04, 05, 06, 26, 38, 73, 74, 83 et 84. La période commence au 1er janvier de l’année précédente. Les variables d’environnement `MF_START` (AAAA-MM-JJ) et `MF_DIR` permettent de changer la date de début et le dossier de sortie. Le répertoire par défaut `data/mf/` est ignoré par Git.
+
+Le [workflow d’archivage](.github/workflows/meteo-france.yml) publie les données dans la branche `mf-data` à la première intégration sur `main`, puis chaque jour à 09 h 35 UTC. Il accepte aussi un lancement manuel. Le site HTTPS consulte cette branche puis les fichiers locaux. En HTTP local, il lit directement `data/mf/`. Une génération de moins de 26 h reste utilisable pendant le changement de jour. Pour une période absente ou un bloc défectueux, l’application revient à la source départementale et filtre les postes pendant la décompression.
+
+Le navigateur peut conserver jusqu’à 128 blocs mensuels compressés de 128 Kio maximum dans Cache Storage. Les noms intègrent une empreinte du contenu pour tenir compte des corrections. Aucune préparation des archives n’est nécessaire pour lancer l’application.
+
 ## Créer un projet
 
 1. **Terrain** — Choisis un point sur la carte ou saisis ses coordonnées, ajuste l’altitude et la pente, puis vérifie le massif du BERA. Le masque d’horizon reste facultatif. Le bouton d’exemple permet de tester un scénario sans télécharger de météo.
@@ -79,9 +91,9 @@ Consulte [le protocole, les résultats et les limites](docs/VALIDATION.md) et [l
 
 ## Tests
 ```
-npm test             # Node
+npm test             # Node.js 22, moteur et tests des archives et du calcul en arrière-plan
 ```
-Ou ouvrir `tests/tests.html` dans le navigateur, via le serveur.
+Pour les tests du moteur seuls, ouvrir `tests/tests.html` dans le navigateur, via le serveur.
 
 ## Structure
 ```

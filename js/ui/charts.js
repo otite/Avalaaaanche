@@ -3,6 +3,7 @@ import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS, grainColor } from '../core/const
 import { clamp, lerp, rad } from '../core/util.js';
 import { weatherTicks } from './weatherSeries.js';
 import { heightScale } from './snowProbe.js';
+import { layerData } from '../terrain/history.js';
 import { NF } from '../terrain/simulation.js';
 
 // Palette des graphiques : lue dans les variables CSS --c-* du thème actif (css/app.css).
@@ -30,9 +31,12 @@ function syncPalette() {
 }
 export const chartColors = C;
 
+// Le coût des canevas et de leurs copies croît avec le carré du ratio.
+const pixelRatio = () => Math.min(window.devicePixelRatio || 1, window.matchMedia?.('(pointer: coarse)').matches ? 2 : 3);
+
 export function setup(cv) {
   syncPalette();
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = pixelRatio();
   const w = cv.clientWidth || 300;
   // L'attribut height devient une taille en pixels physiques après le premier tracé.
   const h = parseFloat(cv.style.height) || Number(cv.getAttribute('height')) || 200;
@@ -125,16 +129,16 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   g.markers = [];
   if (stratCache.key !== key || stratCache.series !== S) {
     const off = document.createElement('canvas');
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     off.width = cv.width; off.height = cv.height;
     const o = off.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
     const step = Math.max(1, Math.floor(1 / dx));
     for (let i = 0; i < S.length; i += step) {
-      const s = S[i]; let z = 0;
+      const s = S[i], layers = layerData(s); let z = 0;
       const x = g.L + i * dx, wx = Math.max(1, dx * step) + 0.6;
       for (let j = 0; j < s.n; j++) {
-        const oo = j * NF, hh = s.lay[oo];
-        o.fillStyle = layerColor(mode, s.lay, oo);
+        const oo = j * NF, hh = layers[oo];
+        o.fillStyle = layerColor(mode, layers, oo);
         const y1 = Y(z + hh), y0 = Y(z);
         o.fillRect(x, y1, wx, Math.max(0.6, y0 - y1));
         z += hh;
@@ -165,7 +169,8 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
   for (let i = 0; i < S.length; i += stp) {
     const s = S[i];
     if (s.sum.weak < 0 || s.sum.SK > 1) continue;
-    let z = 0; for (let j = 0; j <= s.sum.weak; j++) z += s.lay[j * NF];
+    const layers = layerData(s);
+    let z = 0; for (let j = 0; j <= s.sum.weak; j++) z += layers[j * NF];
     ctx.fillRect(g.L + i * dx, Y(z) - 1, Math.max(1.5, dx), 2);
   }
   // événements

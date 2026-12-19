@@ -167,12 +167,12 @@ export async function fetchOpenMeteo(site) {
   return fetchPeriod(site, Date.parse(end) < now - 6 * day);
 }
 
-async function fetchPeriod({ lat, lon, start, end, altitude }, useArchive) {
+async function fetchPeriod({ lat, lon, start, end, altitude, signal }, useArchive) {
   const vars = 'temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,shortwave_radiation,cloud_cover,precipitation,surface_pressure';
   const base = useArchive ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
   const url = `${base}?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&hourly=${vars}`
     + `&wind_speed_unit=ms&timezone=GMT&elevation=${altitude}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const j = await res.json();
   const h = j.hourly;
@@ -188,19 +188,19 @@ async function fetchPeriod({ lat, lon, start, end, altitude }, useArchive) {
   // L'archive ERA5 n'a pas de niveaux de pression : on les prend aux prévisions (passées ou récentes).
   let freeWind = false;
   try {
-    const fw = await fetchFreeWind({ lat, lon, start, end, altitude, recent: !useArchive });
+    const fw = await fetchFreeWind({ lat, lon, start, end, altitude, signal, recent: !useArchive });
     for (const r of recs) { const lv = fw.get(r.t); if (lv) r.PL = lv; }
     freeWind = fw.size > 0;
-  } catch { /* sans vent d'altitude, le transport utilise le vent à 10 m */ }
+  } catch (err) { if (signal?.aborted) throw err; /* sans vent d'altitude, le transport utilise le vent à 10 m */ }
   return { records: recs, meta: { source: useArchive ? 'open-meteo-archive' : 'open-meteo-forecast', altitude: j.elevation ?? altitude, url, freeWind } };
 }
 
 // Vent à 850 et 700 hPa, interpolé linéairement en altitude entre les deux niveaux (borné en dehors),
 // direction interpolée sur les composantes (freeWindAt). Renvoie Map(t → niveaux { v8, d8, z8, v7, d7, z7 }).
-export async function fetchFreeWind({ lat, lon, start, end, altitude, recent }) {
+export async function fetchFreeWind({ lat, lon, start, end, altitude, recent, signal }) {
   const base = recent ? 'https://api.open-meteo.com/v1/forecast' : 'https://historical-forecast-api.open-meteo.com/v1/forecast';
   const vars = 'wind_speed_850hPa,wind_direction_850hPa,geopotential_height_850hPa,wind_speed_700hPa,wind_direction_700hPa,geopotential_height_700hPa';
-  const res = await fetch(`${base}?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&hourly=${vars}&wind_speed_unit=ms&timezone=GMT`);
+  const res = await fetch(`${base}?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&hourly=${vars}&wind_speed_unit=ms&timezone=GMT`, { signal });
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
   const h = (await res.json()).hourly;
   const out = new Map();

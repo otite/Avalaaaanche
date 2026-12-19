@@ -13,6 +13,7 @@
   .main:not([data-screen="weather"]) .timeline, .main:not([data-screen="summary"]) .hero,
   .main[data-section="profile"] .stratPanel, .main[data-section="strat"] .profilePanel { display: none; }
   .main { padding: 0 var(--safe-right) calc(var(--dock) + 20px) var(--safe-left); gap: 12px; }
+  .run-status #progressBarBox:not(.hidden) { display: block; }
   .main .view, .main .hero { gap: 12px; min-width: 0; }
   .main .card, [data-theme="light"] .main .card {
     border: 1px solid var(--line); background: var(--panel); padding: 13px; border-radius: 16px;

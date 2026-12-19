@@ -1,3 +1,4 @@
+import { layerData } from './history.js';
 import { horizonAt } from './horizon.js';
 import { ASPECTS, GRAIN } from '../core/constants.js';
 import { pressureAt, HOUR } from '../core/util.js';
@@ -206,10 +207,10 @@ export class Simulation {
 
 // Reconstitue des objets couche lisibles depuis un instantané.
 export function decodeSnapshot(snap) {
-  const out = [];
+  const out = [], a = layerData(snap);
   let z = 0;
   for (let j = 0; j < snap.n; j++) {
-    const o = j * NF, a = snap.lay;
+    const o = j * NF;
     const rec = { z0: z };
     LAYER_FIELDS.forEach((f, k) => { rec[f] = a[o + k]; });
     z += rec.h; rec.z1 = z;

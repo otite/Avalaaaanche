@@ -1,0 +1,44 @@
+name: Archives horaires Météo-France
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '35 9 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meteo-france.yml'
+      - 'scripts/build-mf.js'
+      - 'js/forcing/meteofrance.js'
+
+permissions:
+  contents: write
+concurrency:
+  group: mf-data
+  cancel-in-progress: false
+
+jobs:
+  archives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test tests/mobile.test.js
+      - run: npm run build:mf
+      - name: Publier une génération complète sur mf-data
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f -- data/mf
+          tree=$(git write-tree --prefix=data/mf/)
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/mf-data; then
+            git fetch --depth=1 origin refs/heads/mf-data
+            parent=(-p FETCH_HEAD)
+          fi
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Météo-France · $(date -u +%F)")
+          git push origin "$commit:refs/heads/mf-data"

@@ -5,10 +5,10 @@
 // Le service est appelé directement depuis le navigateur (CORS ouvert).
 
 const DATASET = 'https://www.data.gouv.fr/api/1/datasets/donnees-climatologiques-de-base-horaires/';
-const MEASURES = ['T', 'U', 'FF', 'DD', 'RR1', 'GLO', 'PSTAT', 'NEIGETOT', 'TW', 'TD',
+export const MEASURES = ['T', 'U', 'FF', 'DD', 'RR1', 'GLO', 'PSTAT', 'NEIGETOT', 'TW', 'TD',
   'HNEIGEF', 'HNEIGEFI1', 'HNEIGEFI3', 'TSNEIGE', 'ESNEIGE', 'CHARGENEIGE', 'T10', 'T20', 'T50', 'T100',
   'DIR', 'DIF', 'INFRAR', 'WW'];
-const FIELDS = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJHH', ...MEASURES, ...MEASURES.map(f => 'Q' + f)];
+export const FIELDS = ['NUM_POSTE', 'NOM_USUEL', 'LAT', 'LON', 'ALTI', 'AAAAMMJJHH', ...MEASURES, ...MEASURES.map(f => 'Q' + f)];
 
 const num = (s) => {
   if (s == null) return null;
@@ -23,7 +23,7 @@ export const stampMF = (s) => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.sl
 const key = (iso, hh) => iso.replaceAll('-', '') + hh;
 
 // Analyseur ligne à ligne : garde les lignes de la période [start, end] (aaaa-mm-jj, inclus).
-export function makeMFParser(start, end) {
+export function makeMFParser(start, end, { near, onRow } = {}) {
   const lo = key(start, '00'), hi = key(end, '23');
   let idx = null;
   const rows = [];
@@ -35,6 +35,7 @@ export function makeMFParser(start, end) {
       if (!idx) { idx = Object.fromEntries(FIELDS.map((f) => [f, c.indexOf(f)])); return; }
       const d = c[idx.AAAAMMJJHH];
       if (!d || d < lo || d > hi) return;
+      if (near && haversine(near.lat, near.lon, num(c[idx.LAT]), num(c[idx.LON])) > near.km) return;
       const r = { id: c[idx.NUM_POSTE], d, nom: c[idx.NOM_USUEL] };
       r.lat = num(c[idx.LAT]); r.lon = num(c[idx.LON]); r.alt = num(c[idx.ALTI]);
       r.quality = {};
@@ -45,7 +46,7 @@ export function makeMFParser(start, end) {
         if (q != null) r.quality[f] = q;
         if (q == null || [0, 1, 9].includes(q)) r[f] = value;
       }
-      rows.push(r);
+      if (onRow) onRow(r, c, idx); else rows.push(r);
     },
   };
 }
@@ -56,8 +57,8 @@ export function parseMFHourly(text, start, end) {
 }
 
 // Département d'un point (API Géo de l'État).
-export async function departementOf(lat, lon) {
-  const r = await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&fields=codeDepartement&format=json`);
+export async function departementOf(lat, lon, signal) {
+  const r = await fetch(`https://geo.api.gouv.fr/communes?lat=${lat}&lon=${lon}&fields=codeDepartement&format=json`, { signal });
   if (!r.ok) throw new Error(`geo.api.gouv.fr ${r.status}`);
   const j = await r.json();
   if (!j.length) throw new Error('mfNoDept');
@@ -68,7 +69,7 @@ export async function departementOf(lat, lon) {
 // répartis à mi-distance et à la distance de recherche. Près d'une limite départementale (fréquent en
 // montagne : les Aravis séparent la Savoie de la Haute-Savoie), la station la plus proche peut être
 // dans le département voisin. Les points hors de France sont ignorés.
-export async function departementsAround(lat, lon, km = 40) {
+export async function departementsAround(lat, lon, km = 40, signal) {
   const pts = [[lat, lon]];
   const dLat = km / 111.32, dLon = km / (111.32 * Math.cos((lat * Math.PI) / 180));
   for (const f of [0.5, 1]) for (let k = 0; k < 8; k++) {
@@ -76,7 +77,8 @@ export async function departementsAround(lat, lon, km = 40) {
     pts.push([lat + f * dLat * Math.cos(a), lon + f * dLon * Math.sin(a)]);
   }
   // un point hors de France (mfNoDept) est ignoré ; une erreur réseau sur le point lui-même est remontée
-  const found = await Promise.all(pts.map(([la, lo], i) => departementOf(la.toFixed(5), lo.toFixed(5)).catch((e) => {
+  const found = await Promise.all(pts.map(([la, lo], i) => departementOf(la.toFixed(5), lo.toFixed(5), signal).catch((e) => {
+    if (signal?.aborted) throw e;
     if (i === 0 && e.message !== 'mfNoDept') throw e;
     return null;
   })));
@@ -87,8 +89,8 @@ export async function departementsAround(lat, lon, km = 40) {
 }
 
 // Fichiers du département couvrant la période (le nom du fichier « latest » change à chaque saison).
-export async function deptFiles(dep, start, end) {
-  const r = await fetch(DATASET);
+export async function deptFiles(dep, start, end, signal) {
+  const r = await fetch(DATASET, { signal });
   if (!r.ok) throw new Error(`data.gouv.fr ${r.status}`);
   const ds = await r.json();
   const y0 = +start.slice(0, 4), y1 = +end.slice(0, 4);
@@ -102,49 +104,53 @@ export async function deptFiles(dep, start, end) {
     .filter((f) => f.to >= y0 && f.from <= y1);
 }
 
-// Plusieurs départements : enregistrements concaténés (une station n'appartient qu'à un département).
-export async function loadDeptsHourly(deps, start, end, onProgress = () => {}) {
-  const rows = [];
-  for (const dep of deps) {
-    const r = await loadDeptHourly(dep, start, end, (n) => onProgress(dep, rows.length + n));
-    for (const row of r) rows.push(row);
-  }
-  return rows;
-}
-
-const cache = new Map();
-// Télécharge et décompresse en flux, en ne gardant que la période (mémoire limitée).
-export async function loadDeptHourly(dep, start, end, onProgress = () => {}) {
-  const k = `${dep}|${start}|${end}`;
-  if (cache.has(k)) return cache.get(k);
-  const files = await deptFiles(dep, start, end);
-  if (!files.length) throw new Error('mfNoFile');
-  const rows = [];
-  for (const f of files) {
-    // le serveur S3 de Météo-France coupe parfois la connexion : une nouvelle tentative
-    let res;
-    try { res = await fetch(f.url); } catch { res = await fetch(f.url); }
-    if (!res.ok) throw new Error(`Météo-France ${res.status}`);
-    const p = makeMFParser(start, end);
-    const reader = res.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();
-    let buf = '', n = 0;
+// Même filtre qualité pour les archives préparées et les flux départementaux.
+export async function readMFStream(body, parser, { signal, onProgress } = {}) {
+  const reader = body.pipeThrough(new DecompressionStream('gzip'), { signal })
+    .pipeThrough(new TextDecoderStream()).getReader();
+  let buf = '', n = 0;
+  try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buf += value;
-      const lines = buf.split('\n');
+      const lines = (buf + value).split('\n');
       buf = lines.pop();
-      for (const l of lines) p.line(l.replace(/\r$/, ''));
-      if (++n % 50 === 0) onProgress(p.rows.length);
+      for (const l of lines) parser.line(l.replace(/\r$/, ''));
+      if (++n % 50 === 0) onProgress?.(parser.rows.length);
     }
-    p.line(buf);
-    for (const row of p.rows) rows.push(row);
+    parser.line(buf);
+  } finally { await reader.cancel().catch(() => {}); }
+}
+
+export async function loadDeptsHourly(deps, start, end, onProgress = () => {}, options) {
+  const rows = [];
+  for (const dep of deps) {
+    const result = await loadDeptHourly(dep, start, end, n => onProgress(dep, rows.length + n), options);
+    for (const row of result) rows.push(row);
   }
-  cache.set(k, rows);
   return rows;
 }
 
-const haversine = (a, b, c, d) => {
+export async function loadDeptHourly(dep, start, end, onProgress, { near, signal, onRow } = {}) {
+  const files = await deptFiles(dep, start, end, signal);
+  if (!files.length) throw new Error('mfNoFile');
+  const rows = [];
+  for (const f of files) {
+    let res;
+    try { res = await fetch(f.url, { signal }); }
+    catch (err) {
+      if (signal?.aborted) throw err;
+      res = await fetch(f.url, { signal });
+    }
+    if (!res.ok) throw new Error(`Météo-France ${res.status}`);
+    const p = makeMFParser(start, end, { near, onRow });
+    await readMFStream(res.body, p, { signal, onProgress });
+    for (const row of p.rows) rows.push(row);
+  }
+  return rows;
+}
+
+export const haversine = (a, b, c, d) => {
   const R = 6371, r = Math.PI / 180;
   const x = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
@@ -152,14 +158,18 @@ const haversine = (a, b, c, d) => {
 
 // Stations du fichier proches du point, avec la couverture de chaque variable sur la période.
 export function stationsNear(rows, lat, lon, start, end, maxKm = 40, minCover = 0.5) {
-  const hours = Math.round((Date.parse(end) - Date.parse(start)) / 3600e3) + 24;
   const st = new Map();
   for (const r of rows) {
     let s = st.get(r.id);
     if (!s) { s = { id: r.id, nom: r.nom, lat: r.lat, lon: r.lon, alt: r.alt, n: {} }; st.set(r.id, s); }
     for (const f of MEASURES) if (r[f] != null) s.n[f] = (s.n[f] || 0) + 1;
   }
-  return [...st.values()]
+  return rankStations([...st.values()], lat, lon, start, end, maxKm, minCover);
+}
+
+export function rankStations(stations, lat, lon, start, end, maxKm = 40, minCover = .5) {
+  const hours = Math.round((Date.parse(end) - Date.parse(start)) / 3600e3) + 24;
+  return stations
     .map((s) => ({
       ...s, dist: haversine(lat, lon, s.lat, s.lon),
       cover: Object.fromEntries(MEASURES.map((f) => [f, Math.min(1, (s.n[f] || 0) / hours)])),
