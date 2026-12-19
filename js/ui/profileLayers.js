@@ -1,0 +1,68 @@
+import { GRAIN, PHYS } from '../core/constants.js';
+import { isWindSlab } from '../physics/layer.js';
+
+// Tolérances d'affichage uniquement. Comparer toute l'étendue du groupe évite
+// de masquer un gradient par une suite de petits écarts entre voisins.
+const limits = Object.entries({
+  rho: 25, gs: .25, hh: .5, d: .2, s: .2, T: 2, lwc: .01, windFraction: .2, age: 24,
+});
+const separate = new Set([GRAIN.SH.code, GRAIN.IF.code, GRAIN.MFcr.code]);
+
+function compatible(a, b) {
+  if (a.type !== b.type || separate.has(a.type)) return false;
+  if (a.windSlab !== b.windSlab || isWindSlab(a.windFraction) !== isWindSlab(b.windFraction)) return false;
+  if (a.cycles !== b.cycles || (a.lwc > .002) !== (b.lwc > .002)) return false;
+  if ((a.type === GRAIN.FC.code || a.type === GRAIN.DH.code) && a.born !== b.born) return false;
+  return true;
+}
+
+function aggregate(layers, first, last) {
+  const base = layers[first], z1 = layers[last].z1;
+  const h = z1 - base.z0;
+  let mass = 0, wind = 0, water = 0, heat = 0, capacity = 0, hardness = 0;
+  for (let i = first; i <= last; i++) {
+    const l = layers[i], ice = l.rho * l.h;
+    const c = ice * PHYS.cpIce + l.water * PHYS.cpWater;
+    mass += ice;
+    wind += ice * l.windFraction;
+    water += l.water;
+    heat += c * l.T;
+    capacity += c;
+    hardness += l.hh * l.h;
+  }
+  return {
+    first, last, type: base.type, z0: base.z0, z1, h,
+    rho: mass / h, hh: hardness / h, lwc: water / (PHYS.rhoWater * h),
+    T: capacity ? heat / capacity : base.T, windFraction: mass ? wind / mass : 0,
+  };
+}
+
+// Les indices des interfaces restent ceux de la simulation, du sol vers la surface.
+export function groupProfileLayers(snap, layers) {
+  const s = snap.sum;
+  const protectedLayers = new Set([s.weak, s.snWeak, ...(s.candidates ?? [])]);
+  if (snap.natural && !snap.natural.removed) protectedLayers.add(snap.natural.weakIndex);
+  const groups = [];
+  for (let first = 0; first < layers.length;) {
+    let last = first;
+    const base = layers[first];
+    if (!protectedLayers.has(first)) {
+      const min = {}, max = {};
+      for (const [k] of limits) min[k] = max[k] = base[k];
+      while (last + 1 < layers.length && !protectedLayers.has(last + 1)) {
+        const next = layers[last + 1];
+        if (!compatible(base, next)) break;
+        const exceeds = limits.some(([k, limit]) => {
+          min[k] = Math.min(min[k], next[k]);
+          max[k] = Math.max(max[k], next[k]);
+          return max[k] - min[k] >= limit;
+        });
+        if (exceeds) break;
+        last++;
+      }
+    }
+    groups.push(first === last ? { ...base, first, last } : aggregate(layers, first, last));
+    first = last + 1;
+  }
+  return groups;
+}

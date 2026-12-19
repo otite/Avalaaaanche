@@ -421,7 +421,15 @@
       </section>
       <section class="card profilePanel">
         <h2><span id="profileTitle" data-i18n="panelProfile"></span><span data-hint="hintProfile" data-hint-pos="down right"></span><span class="sub" id="profileTime"></span></h2>
-        <canvas id="cvProfile" height="300" tabindex="0" role="slider" aria-orientation="vertical" aria-labelledby="profileTitle" aria-describedby="profileHelp"></canvas>
+        <div class="profile-mode" role="group" aria-labelledby="profileTitle">
+          <button type="button" id="profileSimple" aria-pressed="true" aria-controls="cvProfile layerReadout">
+            <span data-i18n="profileMode.simple"></span> <span id="simpleCount"></span>
+          </button>
+          <button type="button" id="profileDetailed" aria-pressed="false" aria-controls="cvProfile layerReadout">
+            <span data-i18n="profileMode.detailed"></span> <span id="detailedCount"></span>
+          </button>
+        </div>
+        <canvas id="cvProfile" height="300" tabindex="0" role="slider" aria-orientation="vertical" aria-labelledby="profileTitle" aria-describedby="profileModeHelp profileHelp"></canvas>
         <div class="profile-series">
           <button data-curve="T" aria-pressed="true" data-i18n="cT"></button>
           <button data-curve="rho" aria-pressed="true" data-i18n="cRho"></button>
@@ -435,10 +443,11 @@
         <div id="layerReadout" class="snow-readout">
           <strong id="profileGrain"></strong>
           <span id="profileDepth"></span>
+          <span id="profileAverage" hidden></span>
           <span id="profileValues"></span>
           <span id="profileIndices"></span>
         </div>
-        <p id="profileHelp" class="help" data-i18n="profileHelp"></p>
+        <p class="help"><span id="profileModeHelp" data-i18n="profileMode.help"></span> <span id="profileHelp" data-i18n="profileHelp"></span></p>
       </section>
     </div>
 

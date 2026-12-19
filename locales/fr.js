@@ -1,4 +1,10 @@
 export default {
+  profileMode: {
+    simple: 'Simplifié', detailed: 'Détaillé',
+    average: 'Moyennes pondérées sur {n} couches',
+    indices: 'Indices à {depth} de profondeur',
+    help: 'Le profil simplifié regroupe les couches voisines similaires. Les courbes et les indices conservent le détail du calcul.',
+  },
   zoom: {
     time: 'Temps', height: 'Hauteur', reset: 'Rétablir la vue complète',
     timeIn: 'Agrandir l’axe du temps', timeOut: 'Réduire l’axe du temps',

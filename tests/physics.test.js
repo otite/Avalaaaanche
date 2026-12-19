@@ -15,6 +15,7 @@ import { releaseScene, sceneFrame } from '../js/terrain/replay.js';
 import { buildPath, runVoellmy } from '../js/terrain/flow.js';
 import { stabilityProfile } from '../js/mechanics/stability.js';
 import { explainCriticalLayer } from '../js/ui/criticalLayer.js';
+import { groupProfileLayers } from '../js/ui/profileLayers.js';
 import french from '../locales/fr.js';
 import english from '../locales/en.js';
 import { parseSMET, parseCSV, mergeStation, fetchOpenMeteo } from '../js/forcing/importers.js';
@@ -95,6 +96,51 @@ test('Stratigraphie · heures, repères et couches dans une vue agrandie décal�
   near(scale.z(scale.y(.501)), .501, 1e-8, 'aller-retour hauteur en mètres');
   const layers = [{ z1: .499 }, { z1: .501 }, { z1: .7 }];
   assert(layerAtHeight(layers, scale.z(scale.y(.5)), -1, 0) === 1, 'sondage d’une couche de 2 mm');
+});
+
+function profileFixture(changes) {
+  let z = 0;
+  return changes.map(patch => {
+    const l = { type: GRAIN.RG.code, h: .1, rho: 200, T: -2, water: 0, gs: .6, hh: 2,
+      d: 0, s: .8, windFraction: 0, windSlab: 0, born: 0, age: 48, cycles: 0, ...patch };
+    const z0 = z;
+    z += l.h;
+    return Object.freeze({ ...l, z0, z1: z, lwc: l.water / (PHYS.rhoWater * l.h) });
+  });
+}
+
+test('Profil simplifié · pondération physique et conservation des couches de calcul', () => {
+  const snap = { sum: { weak: -1, snWeak: -1, candidates: [] } };
+  assert(groupProfileLayers(snap, []).length === 0, 'sol nu');
+  const layers = profileFixture([{ water: .4 }, { h: .3, T: -1, rho: 220, hh: 2.4, windFraction: .1, water: 1.8 }]);
+  const rows = groupProfileLayers(snap, Object.freeze(layers));
+  const r = rows[0], ca = 20 * PHYS.cpIce + .4 * PHYS.cpWater, cb = 66 * PHYS.cpIce + 1.8 * PHYS.cpWater;
+  assert(rows.length === 1 && r.first === 0 && r.last === 1 && r.z0 === 0, 'un groupe');
+  near(r.z1, .4, 1e-10, 'hauteur');
+  near(r.rho, 215, 1e-10, 'densité');
+  near(r.hh, 2.3, 1e-10, 'dureté');
+  near(r.T, (-2 * ca - cb) / (ca + cb), 1e-10, 'température');
+  near(r.lwc, 2.2 / (.4 * PHYS.rhoWater), 1e-10, 'eau liquide');
+  near(r.windFraction, 6.6 / 86, 1e-10, 'transport éolien');
+  assert(r.SK === undefined && r.rc === undefined && r.Sn === undefined, 'aucun indice moyen artificiel');
+});
+
+test('Profil simplifié · protection des interfaces et des contrastes sur toute l’épaisseur', () => {
+  const layers = profileFixture([{}, {}, {}, {}, {}, {}, {}, {}]);
+  const snap = { sum: { weak: 1, snWeak: 3, candidates: [1, 2] }, natural: { weakIndex: 4 } };
+  const rows = groupProfileLayers(snap, layers);
+  for (const i of [1, 2, 3, 4]) assert(rows.some(r => r.first === i && r.last === i), 'interface ' + i);
+  assert(rows.at(-1).first === 5 && rows.at(-1).last === 7, 'voisines homogènes regroupées');
+  const count = changes => groupProfileLayers({ sum: { weak: -1 } }, profileFixture(changes)).length;
+  assert(count([{ rho: 200 }, { rho: 220 }, { rho: 240 }]) === 2, 'pas de dérive par petits écarts');
+  for (const patch of [{ rho: 225 }, { gs: .9 }, { hh: 2.5 }, { T: 0 }, { windSlab: 1 }, { age: 72 },
+    { cycles: 1 }, { water: .5 }, { type: GRAIN.DF.code }]) {
+    assert(count([{}, patch]) === 2, 'contraste conservé ' + JSON.stringify(patch));
+  }
+  for (const code of ['SH', 'IF', 'MFcr', 'FC', 'DH']) {
+    const type = GRAIN[code].code;
+    assert(count([{ type }, { type, born: .25 }]) === 2, 'dépôts distincts ' + code);
+  }
 });
 
 test('Profil · conversion hauteur et profondeur, couche critique fine, absence de neige', () => {

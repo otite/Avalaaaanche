@@ -7,6 +7,7 @@ import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
 import { createGrainGuide } from './grainGuide.js';
 import { createCriticalExplanation } from './criticalLayer.js';
 import { createStratZoom } from './stratZoom.js';
+import { groupProfileLayers } from './profileLayers.js';
 
 const $ = id => document.getElementById(id);
 const date = time => fmtDate(time) + t('tzSuffix');
@@ -29,16 +30,29 @@ export function createSnowCharts(selectHour, replay) {
   const up = $('layerUp'), down = $('layerDown'), critical = $('layerCritical');
   const hidden = new Set();
   // Ne garder que la coupe consultée, même après lecture d'une saison entière.
-  let lastSnap, decoded;
+  let lastSnap, decoded, groups, simplified = true;
   function layers(snap) {
-    if (snap !== lastSnap) { decoded = decodeSnapshot(snap); lastSnap = snap; }
+    if (snap !== lastSnap) {
+      decoded = decodeSnapshot(snap);
+      groups = groupProfileLayers(snap, decoded);
+      lastSnap = snap;
+    }
     return decoded;
+  }
+  // La sélection reste toujours un indice physique, même au milieu d'un groupe.
+  function rowIndex(j) {
+    return simplified && j >= 0 ? groups.findIndex(row => row.last >= j) : j;
   }
 
   let project, aspect, series, current, mode, start, lang, geometry, scale, selected, hover, drag, pending;
   let number, precise;
   const cm = m => number.format(100 * m) + ' cm';
   const score = v => v < 9 ? precise.format(v) : '—';
+  const properties = layer => ({
+    rho: Math.round(layer.rho) + ' kg/m³', T: number.format(layer.T) + ' °C',
+    lwc: t('cLwc') + ' ' + number.format(layer.lwc * 100) + ' %',
+    wind: t('windShare') + ' ' + number.format(layer.windFraction * 100) + ' %',
+  });
 
   const zoom = createStratZoom(strat, () => geometry, () => {
     const layer = layers(series[current])[selected];
@@ -68,7 +82,11 @@ export function createSnowCharts(selectHour, replay) {
     const i = hover?.i ?? current, snap = series[i], lay = layers(snap);
     const j = hover?.j ?? selected, l = lay[j], s = snap.sum;
     const time = date(snap.t), crit = s.weak >= 0 ? t('critical') + ' · SK ' + score(s.SK) + ' · rc ' + (s.rc < 9 ? score(s.rc) + ' m' : '—') : '';
-    scale = drawProfile(profile, snap, lay, crit, j, hidden);
+    const rows = simplified ? groups : lay, index = rowIndex(j), row = rows[index];
+    const count = simplified && row ? row.last - row.first + 1 : 1;
+    scale = drawProfile(profile, snap, lay, crit, j, hidden, simplified ? groups : null);
+    $('simpleCount').textContent = groups.length;
+    $('detailedCount').textContent = lay.length;
     $('profileTime').textContent = time;
     $('stratTime').textContent = t(hover ? 'meteoPreview' : 'meteoSelected') + ' · ' + time;
     const release = snap.natural?.flow ? snap.natural : null;
@@ -89,34 +107,41 @@ export function createSnowCharts(selectHour, replay) {
       const [top, bottom] = layerDepths(lay, j);
       depths = number.format(top * 100) + '–' + cm(bottom) + ' ' + t('belowSurface');
       const props = {
-        rho: Math.round(l.rho) + ' kg/m³', T: number.format(l.T) + ' °C',
-        lwc: t('cLwc') + ' ' + number.format(l.lwc * 100) + ' %',
-        wind: t('windShare') + ' ' + number.format(l.windFraction * 100) + ' %',
+        ...properties(l),
         SK: 'SK ' + score(l.SK), rc: 'rc ' + (l.rc < 9 ? score(l.rc) + ' m' : '—'),
         born: t('cAge') + ' · ' + date(start + Math.round(l.born * 24) * HOUR),
       };
-      const hardness = HARDNESS_LABELS[clamp(Math.round(l.hh), 1, 6)];
-      values = [props.T, props.rho, props.lwc, props.wind, t('legendHH') + ' ' + hardness].join(' · ');
-      indices = [props.SK, props.rc, 'Sn ' + score(l.Sn)].join(' · ');
       detail = [depths, mode === 'grain' ? props.T + ' · ' + props.rho : props[mode]].join(' · ');
+      const hardness = HARDNESS_LABELS[clamp(Math.round(row.hh), 1, 6)];
+      const shown = count > 1 ? properties(row) : props;
+      values = [shown.T, shown.rho, shown.lwc, shown.wind, t('legendHH') + ' ' + hardness].join(' · ');
+      indices = [props.SK, props.rc, 'Sn ' + score(l.Sn)].join(' · ');
+      if (count > 1) {
+        const [upper, lower] = layerDepths(rows, index);
+        depths = number.format(upper * 100) + '–' + cm(lower) + ' ' + t('belowSurface');
+        indices = t('profileMode.indices').replace('{depth}', cm(top)) + ' · ' + indices;
+      }
     }
     $('stratValue').textContent = detail;
     $('profileDepth').textContent = depths;
+    const average = count > 1 ? t('profileMode.average').replace('{n}', count) : '';
+    $('profileAverage').hidden = !average;
+    $('profileAverage').textContent = average;
     $('profileValues').textContent = values;
     $('profileIndices').textContent = indices;
-    $('layerNumber').textContent = l ? (j + 1) + ' / ' + lay.length : '—';
-    up.disabled = !l || j >= lay.length - 1;
-    down.disabled = !l || j <= 0;
+    $('layerNumber').textContent = l ? (index + 1) + ' / ' + rows.length : '—';
+    up.disabled = !l || index >= rows.length - 1;
+    down.disabled = !l || index <= 0;
     critical.disabled = s.weak < 0;
     why.update(snap, lay, j, column, params, t, lang);
     if (!hover) {
       guide.update(code, mode);
       strat.setAttribute('aria-valuenow', current);
       strat.setAttribute('aria-valuetext', time + ' · ' + $('stratHS').textContent);
-      profile.setAttribute('aria-valuemax', Math.max(0, lay.length - 1));
-      profile.setAttribute('aria-valuenow', Math.max(0, j));
+      profile.setAttribute('aria-valuemax', Math.max(0, rows.length - 1));
+      profile.setAttribute('aria-valuenow', Math.max(0, index));
       profile.setAttribute('aria-disabled', String(!l));
-      profile.setAttribute('aria-valuetext', l ? [label, depths, values, indices].join(', ') : t('emptySlope'));
+      profile.setAttribute('aria-valuetext', l ? [label, depths, average, values, indices].filter(Boolean).join(', ') : t('emptySlope'));
     }
   }
 
@@ -126,6 +151,8 @@ export function createSnowCharts(selectHour, replay) {
     const timeline = canvas === strat;
     const i = timeline ? stratHour(geometry, x, y, series.length) : current;
     const snap = series[i], g = timeline ? geometry : scale;
+    const label = g.labelAt?.(x, y);
+    if (label >= 0) return { i, j: label };
     const weak = timeline && snap.sum.SK >= 1 ? -1 : snap.sum.weak;
     const j = layerAtHeight(layers(snap), g.z(y), weak, g.z(0) - g.z(2));
     return { i, j };
@@ -151,6 +178,21 @@ export function createSnowCharts(selectHour, replay) {
     if (zoom.reveal()) drawTimeline();
     paint();
   }
+  function adjacent(delta) {
+    layers(series[current]);
+    const row = simplified && groups[rowIndex(selected)];
+    return (row ? (delta > 0 ? row.last : row.first) : selected) + delta;
+  }
+  function setProfileMode(simple) {
+    simplified = simple;
+    $('profileSimple').setAttribute('aria-pressed', String(simple));
+    $('profileDetailed').setAttribute('aria-pressed', String(!simple));
+    $('profileModeHelp').hidden = !simple;
+    hover = null;
+    if (series) paint();
+  }
+  $('profileSimple').onclick = () => setProfileMode(true);
+  $('profileDetailed').onclick = () => setProfileMode(false);
   for (const canvas of [strat, profile]) {
     canvas.setAttribute('aria-valuemin', 0);
     canvas.onpointermove = event => {
@@ -183,7 +225,7 @@ export function createSnowCharts(selectHour, replay) {
       if (!geometry) return;
       const delta = event.shiftKey ? 24 : 1, last = series.length - 1, n = series[current].n;
       const hours = { ArrowLeft: current - delta, ArrowRight: current + delta, PageDown: current - 24, PageUp: current + 24 };
-      const positions = { ArrowUp: selected + 1, ArrowDown: selected - 1 };
+      const positions = { ArrowUp: adjacent(1), ArrowDown: adjacent(-1) };
       Object.assign(canvas === strat ? hours : positions, { Home: 0, End: canvas === strat ? last : n - 1 });
       const key = event.key;
       if (canvas === strat && zoom.key(event)) { event.preventDefault(); event.stopPropagation(); return; }
@@ -194,8 +236,8 @@ export function createSnowCharts(selectHour, replay) {
       event.preventDefault(); event.stopPropagation();
     };
   }
-  up.onclick = () => choose(selected + 1);
-  down.onclick = () => choose(selected - 1);
+  up.onclick = () => choose(adjacent(1));
+  down.onclick = () => choose(adjacent(-1));
   critical.onclick = () => {
     choose(series[current].sum.weak);
     why.reveal();

@@ -85,7 +85,11 @@ Ouvre le **Guide des grains** sous la légende pour voir la forme du grain de la
 
 Choisis **Part éolienne** pour voir quelle proportion de la masse solide de chaque couche le modèle attribue au transport par le vent. Le **Profil** et le simulateur indiquent le pourcentage de la couche sélectionnée. Pour une rupture de plaque, le simulateur donne aussi la proportion sur toute la neige au-dessus de la rupture. Ce calcul inclut le surplus de neige redistribuée pendant la chute et la neige arrachée aux autres versants.
 
-Dans **Profil**, les flèches haut et bas parcourent les couches, y compris les plus fines. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe. Les profondeurs indiquées ici sont verticales, mesurées depuis la surface. Les boutons de légende affichent ou masquent les courbes et les points d’eau liquide.
+Dans **Profil**, la vue **Simplifié** regroupe par défaut les couches voisines du même type de grain dont les propriétés sont proches. Les nombres du sélecteur indiquent combien de groupes et de couches de calcul sont présents à cette heure. Les flèches parcourent les groupes. Touche un point dans le profil puis choisis **Détaillé** pour retrouver la couche exacte. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe.
+
+Le regroupement concerne les barres de dureté, les codes des grains et les valeurs de la fiche. La densité, la dureté et la teneur en eau sont pondérées par l’épaisseur, la température par la capacité thermique et la part éolienne par la masse de glace. Les indices SK, rc et Sn restent ceux de l’interface pointée, à la profondeur verticale indiquée. Les courbes, les points d’eau liquide, la stratigraphie, le test skieur et les exports gardent les couches d’origine.
+
+La vue simplifiée garde séparées les couches candidates du test skieur, la couche de plus faible stabilité naturelle, celle du départ spontané encore présent dans la coupe, le givre de surface, les croûtes de regel et la glace. Les tolérances de regroupement sont des choix d’affichage, sans effet sur la simulation.
 
 ## Pente et test skieur
 

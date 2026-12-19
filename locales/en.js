@@ -1,4 +1,10 @@
 export default {
+  profileMode: {
+    simple: 'Simplified', detailed: 'Detailed',
+    average: 'Weighted averages across {n} layers',
+    indices: 'Indices at a depth of {depth}',
+    help: 'The simplified profile groups similar adjacent layers. Curves and indices retain the original resolution.',
+  },
   zoom: {
     time: 'Time', height: 'Height', reset: 'Restore full view',
     timeIn: 'Zoom in on time', timeOut: 'Zoom out on time',
