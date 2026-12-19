@@ -50,6 +50,20 @@ export function recommend(stations, altitude) {
   return stations.reduce((best, s) => !best || cost(s) < cost(best) ? s : best, null);
 }
 
+// La première station est le témoin. Pour un lien, respecter le réseau et son ordre
+// même si le classement des stations voisines a changé depuis le partage.
+export function stationNetwork(stations, id, multi, sharedIds) {
+  const find = key => stations.find(s => s.id === key);
+  if (sharedIds) {
+    const network = sharedIds.map(find);
+    return sharedIds[0] === id && network.every(Boolean) ? network : null;
+  }
+  const primary = find(id);
+  if (!primary) return null;
+  const others = multi ? stations.filter(s => s.id !== id && s.cover.T > 0).slice(0, 4) : [];
+  return [primary, ...others];
+}
+
 export function sortStations(stations, altitude, by) {
   const key = { dist: s => s.dist, alt: s => -s.alt, delta: s => Math.abs(altitude - s.alt), cover: s => -coverage(s) }[by];
   return [...stations].sort((a, b) => key(a) - key(b) || a.dist - b.dist);

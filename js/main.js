@@ -19,12 +19,13 @@ import { createMobileNavigation } from './ui/mobile.js';
 import { verdictLevel } from './mechanics/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
-import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend } from './ui/project.js';
+import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend, stationNetwork } from './ui/project.js';
 import { showStations } from './ui/stationPicker.js';
 import { drawRose, roseHit } from './ui/charts.js';
 import { createSnowCharts } from './ui/snowCharts.js';
 import { criticalReason } from './ui/criticalLayer.js';
 import { createWeatherChart } from './ui/weatherChart.js';
+import { sharedProject, encodeProject, decodeProject } from './ui/shareProject.js';
 
 const $ = (s) => document.querySelector(s);
 const state = {
@@ -215,7 +216,7 @@ async function findStations(token, { start, end }, signal) {
     if (token === version) $('#mfInfo').textContent = fill(t('mfLoading'), { dep: `${dep} (${deps.join(', ')})`, n });
   });
 }
-async function applyStations(token, source, signal) {
+async function applyStations(token, source, signal, networkIds) {
   try {
     if (source.error) throw source.error;
     state.mfSource = source;
@@ -227,7 +228,7 @@ async function applyStations(token, source, signal) {
     }
     const id = state.stationChoice;
     const missing = id && id !== 'auto' && !state.mfStations.some(s => s.id === id);
-    await selectStation(missing ? '' : id, false, token, signal);
+    await selectStation(missing ? '' : id, false, token, signal, networkIds);
     if (token === version && missing) $('#mfInfo').textContent = t('missingStation');
   } catch (err) {
     if (token !== version) return;
@@ -236,7 +237,7 @@ async function applyStations(token, source, signal) {
     $('#mfInfo').textContent = `${t('loadErr')} : ${msg}`;
   }
 }
-async function selectStation(choice, focus, token = cancelWeather(), signal = weatherRequest.signal) {
+async function selectStation(choice, focus, token = cancelWeather(), signal = weatherRequest.signal, networkIds) {
   const id = choice === 'auto' ? recommend(state.mfStations, state.p.altitude)?.id || '' : choice;
   state.stationChoice = choice;
   state.mfStationId = '';
@@ -245,20 +246,20 @@ async function selectStation(choice, focus, token = cancelWeather(), signal = we
   busy(true);
   try {
     if (!id) return;
-    const selected = state.mfStations.find(s => s.id === id);
-    const others = $('#multi').checked ? state.mfStations.filter(x => x.id !== id && x.cover.T > 0).slice(0, 4) : [];
+    const stations = stationNetwork(state.mfStations, id, $('#multi').checked, networkIds);
+    if (!stations) throw Error(t('share.station'));
     const network = [];
-    for (const s of [selected, ...others]) {
+    for (const s of stations) {
       $('#mfInfo').textContent = s.nom + '…';
       const result = state.mfSource.records(s.id, signal);
       const records = Array.isArray(result) ? result : await result;
       if (token !== version) return;
       network.push({ ...s, records });
     }
-    state.apiForcing = others.length ? mergeNetwork(state.apiBase, network, state.p.lapseRate)
+    state.apiForcing = network.length > 1 ? mergeNetwork(state.apiBase, network, state.p.lapseRate)
       : mergeStation(state.apiBase, network[0], state.p.lapseRate);
     state.mfStationId = id;
-    showStationUsage(selected);
+    showStationUsage(stations[0]);
   } catch (err) {
     if (token === version) $('#mfInfo').textContent = t('loadErr') + ' · ' + err.message;
   } finally {
@@ -405,7 +406,7 @@ function range() {
   return start && end && start <= end ? { start, end } : null;
 }
 
-async function downloadWeather(withStations, force = false, automatic = false) {
+async function downloadWeather(withStations, force = false, automatic = false, networkIds) {
   const dates = range();
   if (!dates) { $('#apiInfo').textContent = t('dateRangeErr'); return false; }
   const token = cancelWeather();
@@ -434,7 +435,7 @@ async function downloadWeather(withStations, force = false, automatic = false) {
       if (automatic) quick.paint();
       const source = await nearby;
       if (token !== version) return false;
-      await applyStations(token, source, stations.signal);
+      await applyStations(token, source, stations.signal, networkIds);
       if (token !== version) return false;
       if (automatic && !state.mfStationId) state.stationChoice = '';
     }
@@ -579,7 +580,7 @@ function run(onDone) {
   }
   state.view = 'snow';
   backup = null; visible = null; first = 0; last = sim.recs.length - 1;
-  const locked = document.querySelectorAll('#settingsBtn, [data-edit], #saveResult, #projectsBtn, #sessionFile, #exampleBtn');
+  const locked = document.querySelectorAll('#settingsBtn, [data-edit], #saveResult, #shareResult, #projectsBtn, #sessionFile, #exampleBtn');
   for (const el of locked) el.disabled = true;
   stopTimeline();
   slopePlayer.reset();
@@ -1204,6 +1205,96 @@ async function saveResult() {
     $('#projectInfo').textContent = message; status(message, true);
   }
 }
+const shareDialog = $('#shareDialog');
+function shareMessage(message, { file = false, opening = false } = {}) {
+  $('#shareTitle').textContent = t(opening ? 'share.received' : 'share.title');
+  $('#shareMessage').textContent = message;
+  hide('#shareLinkBox', true);
+  hide('#shareFile', !file);
+  $('#copyStatus').textContent = '';
+  if (!shareDialog.open) shareDialog.showModal();
+}
+
+async function shareResult() {
+  if (step !== -1 || !state.sim?.done) return;
+  stopTimeline();
+  slopePlayer.pause();
+  const { sim, idx, ci, view, colorBy } = state;
+  const focus = { idx, ci, view, colorBy, section: $('.main').dataset.section,
+    ...snowCharts.snapshot(sim.snaps[ci][idx]) };
+  const project = sharedProject(sessionData(), focus);
+  if (!project) return shareMessage(t('share.file'), { file: true });
+  try {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = await encodeProject(project);
+    shareMessage(t('share.info') + (project.src === 'api' ? ' ' + t('share.weather') : ''));
+    $('#shareLink').value = url.href;
+    hide('#shareLinkBox', false);
+    hide('#nativeShare', !navigator.share || navigator.canShare?.({ url: url.href }) === false);
+    $('#copyLink').focus();
+  } catch {
+    shareMessage(t('share.fallback'), { file: true });
+  }
+}
+
+function selectLink() {
+  $('#shareLink').focus();
+  $('#shareLink').select();
+  $('#copyStatus').textContent = t('share.manual');
+}
+
+async function openSharedProject() {
+  const { location } = window;
+  const hash = location.hash;
+  if (shareDialog.onclose) {
+    shareDialog.onclose = null;
+    invalidateWeather();
+    shareDialog.close();
+  }
+  if (!hash.startsWith('#p=')) return;
+  shareMessage(t('share.opening'), { opening: true });
+  try {
+    const project = await decodeProject(hash);
+    if (!shareDialog.open || location.hash !== hash) return;
+    loadSession(project, '', true);
+    if (project.src === 'api') {
+      $('#shareMessage').textContent = t('share.loading');
+      const station = project.stations[0];
+      const request = downloadWeather(!!station, true, false, project.stations);
+      const token = version;
+      shareDialog.onclose = () => {
+        if (shareDialog.open) return;
+        shareDialog.onclose = null;
+        if (version === token) invalidateWeather();
+      };
+      const ok = await request;
+      if (!shareDialog.open || token !== version || location.hash !== hash) return;
+      shareDialog.onclose = null;
+      if (!ok || (station && state.mfStationId !== station)) {
+        shareDialog.close();
+        error(ok ? t('share.station') : $('#apiInfo').textContent);
+        $('#wizardError').scrollIntoView({ block: 'center' });
+        return;
+      }
+    }
+    shareDialog.close();
+    const { focus } = project;
+    state.ci = focus.ci;
+    state.colorBy = $('#colorBy').value = focus.colorBy;
+    run(() => {
+      state.idx = clamp(focus.idx, first, last);
+      $('#timeSlider').value = state.idx;
+      mobile.section(focus.section);
+      render();
+      snowCharts.restore(focus);
+      if (focus.view !== 'snow') showView(focus.view);
+    });
+  } catch {
+    if (location.hash === hash && shareDialog.open) shareMessage(t('share.invalid'), { opening: true });
+  }
+}
+
 function newProject() {
   beginEdit();
   quick.open();
@@ -1305,6 +1396,19 @@ function bind() {
   $('#overviewBtn').onclick = () => { window.scrollTo(0, 0); $('#settingsBtn').focus({ preventScroll: true }); };
   $('#projectsBtn').onclick = projects;
   $('#saveProject').onclick = $('#saveResult').onclick = saveResult;
+  $('#shareResult').onclick = shareResult;
+  $('#shareLink').onclick = e => e.target.select();
+  $('#copyLink').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('#shareLink').value);
+      $('#copyStatus').textContent = t('share.copied');
+    } catch { selectLink(); }
+  };
+  $('#nativeShare').onclick = async () => {
+    try {
+      await navigator.share({ title: state.sim.session.name, url: $('#shareLink').value });
+    } catch (e) { if (e.name !== 'AbortError') selectLink(); }
+  };
   $('#openSession').onclick = () => { $('#projects').close(); $('#sessionFile').click(); };
   $('#newProject').onclick = () => { $('#projects').close(); newProject(); };
   $('#wizard').addEventListener('change', () => { updateSiteSummary(); error(''); });
@@ -1435,7 +1539,7 @@ function bind() {
     else if (e.key === 'ArrowLeft') setTimelineHour(Math.max(first, state.idx - (e.shiftKey ? 24 : 1)));
   });
 }
-function loadSession(s, filename) {
+function loadSession(s, filename, shared = false) {
   if (!s.params || Object.keys(DEFAULT_PARAMS).some(k => k in s.params && typeof s.params[k] !== typeof DEFAULT_PARAMS[k]) ||
     (s.segments && (!Array.isArray(s.segments) || s.segments.some(seg =>
       Object.entries(seg).some(([k, v]) => k !== 'type' && !Number.isFinite(v)))))) throw Error('JSON');
@@ -1455,7 +1559,13 @@ function loadSession(s, filename) {
   $('#mapInfo').textContent = t('mapHelp');
   $('#projectName').value = s.name || '';
   $('#multi').checked = !!s.multi;
-  if (s.massif && [...$('#siteMassif').options].some(o => o.value === s.massif)) $('#siteMassif').value = s.massif;
+  if (s.massif) {
+    for (const id of shared ? ['#siteMassif', '#braMassif'] : ['#siteMassif']) {
+      const list = $(id);
+      if ([...list.options].some(o => o.value === s.massif)) list.value = s.massif;
+      else if (shared) list.add(new Option(s.massif, s.massif, false, true));
+    }
+  }
   state.fileForcing = null;
   $('#forcingFile').value = ''; $('#fileInfo').textContent = '';
   if (records?.length && s.forcing.meta) {
@@ -1468,7 +1578,7 @@ function loadSession(s, filename) {
       state.stationChoice = String(s.forcing.meta.station?.id ?? '');
     }
   }
-  state.window = ['all', '7', '30', '90', 'custom'].includes(s.window?.mode) && records?.length && bounds(records, s.window)
+  state.window = shared || (['all', '7', '30', '90', 'custom'].includes(s.window?.mode) && records?.length && bounds(records, s.window))
     ? s.window : { mode: 'all' };
   // Un masque enregistré avant la séparation du versant comptait la pente du point comme du relief.
   // Ses altitudes n'ont pas été conservées : il faut le recalculer.
@@ -1481,13 +1591,16 @@ function loadSession(s, filename) {
     $('#demInfo').textContent = demText(state.p.horizon);
   }
   state.segments = s.segments || state.segments;
-  state.start = parseDay(s.start) || state.start;
+  if (shared && s.src === 'api') {
+    setDay($('#apiStart'), s.start); setDay($('#apiEnd'), s.end);
+    state.stationChoice = s.stations[0] || '';
+  } else state.start = parseDay(s.start) || state.start;
   state.seed = s.seed ?? 42;
   state.preset = Object.hasOwn(PRESETS, s.preset) ? s.preset : 'custom';
   $('#scSeed').value = state.seed; $('#preset').value = state.preset; setDay($('#scStart'), state.start);
-  setSource(state.fileForcing ? 'file' : 'scenario');
+  setSource(shared ? s.src : state.fileForcing ? 'file' : 'scenario');
   buildParams(); renderSegments(); picker?.setView(state.p.latitude, state.p.longitude);
-  showStep(2);
+  showStep(shared ? 1 : 2);
 }
 function refreshLang() {
   $('#timeSlider').setAttribute('aria-label', t('mobile.hour'));
@@ -1519,5 +1632,7 @@ function init() {
   refreshLang();
   initMap();
   showWelcome(false);
+  openSharedProject();
+  window.addEventListener('hashchange', openSharedProject);
 }
 init();

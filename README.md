@@ -44,6 +44,16 @@ Dans **Météo et hauteur de neige**, les légendes affichent les valeurs de l�
 
 Depuis les résultats, ouvre directement le terrain, la météo ou les réglages. « Annuler les modifications » ramène à la simulation précédente. « Enregistrer le résultat » ajoute une copie des entrées du projet dans le navigateur (IndexedDB). « Mes projets » permet de rouvrir cette copie et de relancer le calcul avec la météo enregistrée. Exporte la session JSON pour la transférer ou la conserver après suppression des données du navigateur.
 
+## Partager un projet
+
+Depuis les résultats, choisis **Partager** puis **Copier le lien**. Sur mobile, l’icône de partage se trouve en haut à droite. Si le navigateur le permet, **Partager via…** ouvre aussi le menu du téléphone.
+
+Le navigateur inscrit les réglages dans le lien après `#p=`. Aucun serveur de stockage supplémentaire n’est nécessaire. Toute personne qui reçoit le lien peut lire le nom et les coordonnées précises du site. Elle ouvre une copie indépendante, sans modifier tes projets enregistrés.
+
+Le lien restaure la période, l’orientation, l’heure, l’onglet et le zoom de la stratigraphie. Il régénère les scénarios ou recharge la météo pour les dates et les stations d’origine, puis relance le calcul. Une station manquante interrompt l’ouverture à l’étape météo. Des observations révisées ou une évolution du modèle peuvent modifier les résultats.
+
+Utilise **Session (JSON)** pour transmettre les mesures d’origine, y compris les fichiers CSV et SMET importés. Cette option est aussi proposée pour les liens trop longs et les calculs de plus de 366 jours, afin de limiter le travail lancé automatiquement sur le téléphone du destinataire.
+
 ## Ce que fait l'outil
 - **Modèle 1D multicouche** : neige fraîche, bilan d'énergie, conduction, tassement, métamorphose (Brun / Marbouty), givre de surface, eau liquide, croûtes.
 - **Ensemble de 9 colonnes** : une colonne à plat et 8 expositions à la pente choisie. Le rayonnement est projeté sur chaque pente et le vent redistribue la neige des versants au vent vers les versants sous le vent.

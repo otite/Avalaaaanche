@@ -41,6 +41,20 @@
     </div>
   </header>
 
+  <dialog id="shareDialog" class="project-dialog" aria-labelledby="shareTitle">
+    <div class="inline"><h2 id="shareTitle" data-i18n="share.title"></h2><form method="dialog"><button class="ghost" data-i18n="close"></button></form></div>
+    <p id="shareMessage" role="status"></p>
+    <div id="shareLinkBox" class="hidden">
+      <label><span data-i18n="share.link"></span><input id="shareLink" type="text" readonly dir="ltr"></label>
+      <div class="inline">
+        <button id="copyLink" class="primary" data-i18n="share.copy"></button>
+        <button id="nativeShare" data-i18n="share.native"></button>
+      </div>
+      <p class="help" id="copyStatus" role="status"></p>
+    </div>
+    <button id="shareFile" class="hidden" data-export="json" data-i18n="exJSON"></button>
+  </dialog>
+
   <dialog id="projects" class="project-dialog" aria-labelledby="projectsTitle">
     <div class="inline"><h2 id="projectsTitle" data-i18n="projects"></h2><form method="dialog"><button class="ghost" data-i18n="close"></button></form></div>
     <p class="help" data-i18n="localProjects"></p>
@@ -231,6 +245,10 @@
         <button data-edit="0" data-i18n="editSite"></button>
         <button data-edit="1" data-i18n="editWeather"></button>
         <button id="saveResult" class="ghost" data-i18n="saveProject"></button>
+        <button id="shareResult" aria-haspopup="dialog" aria-controls="shareDialog" aria-labelledby="shareLabel" data-i18n-title="share.title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg>
+          <span id="shareLabel" data-i18n="share.button"></span>
+        </button>
       </div>
     </div>
     <div id="mobileActions" class="mobile"></div>

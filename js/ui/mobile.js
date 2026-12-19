@@ -47,10 +47,12 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
       if (active) {
         $('#mobileDock').prepend(clock);
         $('#mobileActions').append(actions);
+        $('.mobile-head').append($('#shareResult'));
         $('#mobilePeriod').append($('#resultWindow'));
       } else {
         $('#meteoPanel').append(clock);
         $('.topbar').append(actions);
+        $('#saveResult').after($('#shareResult'));
         $('#mobilePeriod').after($('#resultWindow'));
       }
     }
@@ -131,7 +133,7 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
   };
   list.onchange = () => { closeRose(); changeAspect(Number(list.value)); };
   return {
-    layout, update, closeRose,
+    layout, update, closeRose, section,
     get active() { return active; },
     normalize(screen) { return !media?.matches && mobileOnly.includes(screen) ? 'snow' : screen; },
   };

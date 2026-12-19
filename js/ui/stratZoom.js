@@ -95,6 +95,23 @@ export function createStratZoom(canvas, getGeometry, selection, redraw) {
 
   return {
     get view() { return view; },
+    snapshot() {
+      if (!view || axes.every(k => view[k].max === view[k].size)) return;
+      return Object.fromEntries(axes.map(k => {
+        const { start, size, max } = view[k];
+        return [k, { start: start / max, size: size / max }];
+      }));
+    },
+    restore(saved) {
+      if (!saved) return;
+      const next = {};
+      for (const k of axes) {
+        const { min, max } = view[k];
+        const size = clamp(saved[k].size * max, min, max);
+        next[k] = { min, max, size, start: clamp(saved[k].start * max, 0, max - size) };
+      }
+      apply(next);
+    },
     update(sim, moved) {
       const first = sim.snaps[0];
       if (source !== first || length !== first.length) {

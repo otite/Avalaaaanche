@@ -151,6 +151,11 @@ input[type=date] { background: var(--panel2); color: var(--text); border: 1px so
 .bad-range input { border-color: var(--danger); }
 .project-dialog { width: min(95%, 620px); color: var(--text); background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); padding: 22px; }
 .project-dialog::backdrop { background: #0008; }
+#shareResult { display: inline-flex; gap: 7px; align-items: center; justify-content: center; color: var(--accent); }
+#shareDialog .inline:first-child { justify-content: space-between; }
+#shareMessage { line-height: 1.5; }
+#shareLink { display: block; width: 100%; margin: 6px 0 14px; font-size: 16px; }
+#copyStatus { margin-bottom: 0; color: var(--accent); }
 #savedProjects { display: grid; gap: 8px; margin: 20px 0; }
 #savedProjects button { text-align: left; overflow-wrap: anywhere; }
 .project-tools h1 { font-size: 24px; }

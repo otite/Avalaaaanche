@@ -1,4 +1,16 @@
 export default {
+  share: {
+    button: 'Partager', title: 'Partager le projet', link: 'Lien du projet',
+    copy: 'Copier le lien', native: 'Partager via…', copied: 'Lien copié.',
+    manual: 'Sélectionne le lien et copie-le manuellement.',
+    info: 'Toute personne disposant du lien peut voir le nom, le lieu précis et les réglages du projet. Elle ouvrira une copie indépendante.',
+    weather: 'La météo est rechargée à l’ouverture. Des données révisées peuvent modifier les résultats.',
+    file: 'Ce projet utilise un fichier météo local. Exporte la session JSON et envoie ce fichier pour inclure les données.',
+    fallback: 'Impossible de créer un lien pour ce projet. Tu peux partager la session complète au format JSON.',
+    received: 'Projet partagé', opening: 'Ouverture du projet…', loading: 'Chargement des données météo…',
+    invalid: 'Ce lien de projet est incomplet, invalide ou incompatible. Demande un nouveau lien à son auteur.',
+    station: 'Une station du projet partagé est indisponible. Vérifie la sélection météo avant de lancer le calcul.',
+  },
   profileMode: {
     simple: 'Simplifié', detailed: 'Détaillé',
     average: 'Moyennes pondérées sur {n} couches',

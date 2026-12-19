@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gzipSync } from 'node:zlib';
+import { deflateSync, gzipSync } from 'node:zlib';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -13,6 +13,80 @@ import { Simulation, decodeSnapshot } from '../js/terrain/simulation.js';
 import { layerData, packHistory } from '../js/terrain/history.js';
 import { appendBatch, runSimulation } from '../js/terrain/runSimulation.js';
 import { simulationCSV } from '../js/analysis/export.js';
+import { sharedProject, encodeProject, decodeProject } from '../js/ui/shareProject.js';
+import { stationNetwork } from '../js/ui/project.js';
+
+const sharedSession = {
+  name: 'Crête des Écrins 🏔', place: 'Col du Lautaret', massif: 'Oisans',
+  params: { ...DEFAULT_PARAMS, altitude: 2058, slope: 36, omPrecipCorrection: true, omPrecipFactor: 1.35 },
+  multi: true, window: { mode: 'custom', from: '2026-01-06', to: '2026-01-11' },
+};
+const focus = {
+  idx: 71, ci: 5, view: 'snow', colorBy: 'T', section: 'profile', simplified: false, depth: 0.1,
+  zoom: { time: { start: 0.2, size: 0.5 }, height: { start: 0.1, size: 0.25 } },
+};
+
+test('Partage · site, fenêtre, stations et corrections sans les observations ni les URL', async () => {
+  const forcing = {
+    meta: { source: 'open-meteo-archive + Météo-France', url: 'https://example.org/', network: [{ id: '74001' }, { id: '73002' }] },
+    records: [{ t: Date.parse('2026-01-05'), TA: -10 }, { t: Date.parse('2026-01-12T23:00Z'), TA: 1 }],
+  };
+  const project = sharedProject({ ...sharedSession, forcing }, focus);
+  const hash = await encodeProject(project);
+  assert.match(hash, /^#p=1[zu]\.[\w-]+$/);
+  assert.ok(hash.length < 1500);
+  const copy = await decodeProject(hash);
+  assert.deepEqual(copy, project);
+  assert.deepEqual(copy.stations, ['74001', '73002']);
+  assert.deepEqual([copy.start, copy.end], ['2026-01-05', '2026-01-12']);
+  assert.deepEqual({ ...DEFAULT_PARAMS, ...copy.params }, sharedSession.params);
+  assert.equal(copy.forcing, undefined);
+  assert.equal(JSON.stringify(copy).includes('example.org'), false);
+  forcing.meta = { source: 'open-meteo-forecast' };
+  assert.deepEqual(sharedProject({ ...sharedSession, forcing }, focus).stations, []);
+  forcing.meta.station = { id: '00123' };
+  assert.deepEqual(sharedProject({ ...sharedSession, forcing }, focus).stations, ['00123']);
+  for (const source of ['csv', 'smet']) {
+    assert.equal(sharedProject({ ...sharedSession, forcing: { meta: { source } } }, focus), null);
+  }
+});
+
+test('Partage · le réseau garde son témoin et son ordre, même après reclassement', () => {
+  const nearby = ['B', 'C', 'A', 'D'].map(id => ({ id, cover: { T: 1 } }));
+  const ids = ['A', 'D', 'B'];
+  assert.deepEqual(stationNetwork(nearby, 'A', true, ids).map(s => s.id), ids);
+  assert.equal(stationNetwork(nearby.slice(0, 3), 'A', true, ids), null);
+  assert.deepEqual(stationNetwork(nearby, 'A', true).map(s => s.id), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(stationNetwork(nearby, 'A', false).map(s => s.id), ['A']);
+});
+
+test('Partage · un scénario modifié régénère la même météo et la même vue', async () => {
+  const { start, segments } = presetSegments('buriedHoar');
+  segments[0].HN = 43;
+  const seed = 25;
+  const forcing = generateScenario(start, segments, seed, sharedSession.params);
+  const project = sharedProject({ ...sharedSession, start, segments, preset: 'custom', seed, forcing }, focus);
+  const copy = await decodeProject(await encodeProject(project));
+  assert.deepEqual(copy.focus, focus);
+  assert.deepEqual(copy.window, sharedSession.window);
+  assert.deepEqual(generateScenario(copy.start, copy.segments, copy.seed, { ...DEFAULT_PARAMS, ...copy.params }), forcing);
+});
+
+test('Partage · rejet des liens tronqués, paramètres inattendus et calculs hors limites', async () => {
+  const raw = value => '#p=1u.' + Buffer.from(JSON.stringify(value)).toString('base64url');
+  const api = { ...sharedSession, src: 'api', start: '2026-01-05', end: '2026-01-12', stations: [], focus };
+  const safe = await decodeProject(raw({ ...api, forcing: { records: [{}] } }));
+  assert.equal(safe.forcing, undefined);
+  for (const change of [
+    { stations: ['https://example.org'] }, { start: '2025-02-29' }, { end: '2056-01-01' },
+    { params: { longitude: 181 } }, { params: { maxLayers: 1e6 } }, { params: { altitude: '" onfocus="' } },
+    { params: { unknown: true } }, { focus: { ...focus, ci: -1 } }, { focus: { ...focus, zoom: {} } },
+    { src: 'scenario', seed: 1, preset: 'custom', segments: [{ type: 'clear', days: 1e7 }] },
+  ]) await assert.rejects(decodeProject(raw({ ...api, ...change })));
+  await assert.rejects(decodeProject('#p=1z.' + deflateSync(' '.repeat(50000) + JSON.stringify(api)).toString('base64url')));
+  await assert.rejects(decodeProject((await encodeProject(api)).slice(0, -6)));
+  await assert.rejects(decodeProject('#p=2u.broken'));
+});
 
 test('Carte · validation anticipée, point remplacé, erreur et nouvel essai', async t => {
   const nodes = {};

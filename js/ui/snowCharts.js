@@ -260,6 +260,21 @@ export function createSnowCharts(selectHour, replay) {
   }
 
   return {
+    snapshot(snap) {
+      // Si les observations changent, l'indice de la couche peut changer lui aussi.
+      const layer = series?.[current] === snap && layers(snap)[selected];
+      const depth = layer ? Math.max(0, snap.HS - (layer.z0 + layer.z1) / 2) : undefined;
+      return { simplified, depth, zoom: zoom.snapshot() };
+    },
+    restore(focus) {
+      if (focus.depth != null) {
+        const snap = series[current];
+        const index = layerAtHeight(layers(snap), snap.HS - focus.depth, -1, 0);
+        if (index >= 0) selected = index;
+      }
+      setProfileMode(focus.simplified);
+      zoom.restore(focus.zoom);
+    },
     update(sim, ci, index, color, origin) {
       const next = sim.snaps[ci];
       if (!next[index]) return;

@@ -1,4 +1,16 @@
 export default {
+  share: {
+    button: 'Share', title: 'Share project', link: 'Project link',
+    copy: 'Copy link', native: 'Share via…', copied: 'Link copied.',
+    manual: 'Select the link and copy it manually.',
+    info: 'Anyone with the link can see the project name, exact location and settings. They will open an independent copy.',
+    weather: 'Weather data is fetched again when the link opens. Revised data may change the results.',
+    file: 'This project uses a local weather file. Export and send the JSON session to include the data.',
+    fallback: 'Could not create a link for this project. You can share the full JSON session instead.',
+    received: 'Shared project', opening: 'Opening project…', loading: 'Loading weather data…',
+    invalid: 'This project link is incomplete, invalid or incompatible. Ask the sender for a new link.',
+    station: 'A weather station in the shared project is unavailable. Check the weather selection before running the simulation.',
+  },
   profileMode: {
     simple: 'Simplified', detailed: 'Detailed',
     average: 'Weighted averages across {n} layers',
