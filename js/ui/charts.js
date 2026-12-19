@@ -210,10 +210,19 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
   if (!snap) return;
   const HS = lay.length ? lay[lay.length - 1].z1 : 0;
   const zMax = Math.max(0.5, HS * 1.12);
-  const T = 22, B = 18, Lsym = 34, mid = Math.round(w * 0.56), R = 8;
+  const T = 22, B = 18, mid = Math.round(w * 0.56), R = 8;
   const ph = h - T - B;
   const scale = heightScale(T, ph, zMax);
   const Y = scale.y;
+  // Réserver deux colonnes distinctes selon la police disponible sur l'appareil.
+  const ticks = [], dz = zMax > 2 ? 0.5 : 0.2;
+  for (let z = 0; z <= zMax; z += dz) ticks.push({ z, label: z.toFixed(1) });
+  const axisRight = 4 + Math.ceil(Math.max(ctx.measureText('m').width, ...ticks.map(t => ctx.measureText(t.label).width)));
+  const grainFont = '10px "Segoe UI", system-ui';
+  ctx.font = grainFont;
+  const grainWidth = Math.ceil(Math.max(...Object.keys(GRAIN).map(code => ctx.measureText(code).width)));
+  ctx.font = FONT;
+  const grainX = axisRight + 4 + grainWidth / 2, Lsym = axisRight + 8 + grainWidth;
   const focus = lay[selected];
   if (focus) {
     const center = Y((focus.z0 + focus.z1) / 2);
@@ -225,9 +234,9 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
   }
   // grille
   ctx.strokeStyle = C.grid; ctx.fillStyle = C.axis; ctx.textAlign = 'right';
-  for (let z = 0; z <= zMax; z += zMax > 2 ? 0.5 : 0.2) {
+  for (const { z, label } of ticks) {
     ctx.beginPath(); ctx.moveTo(Lsym, Y(z)); ctx.lineTo(w - R, Y(z)); ctx.stroke();
-    ctx.fillText(z.toFixed(1), Lsym - 18, Y(z) + 3);
+    ctx.fillText(label, axisRight, Y(z) + 3);
   }
   // dureté (barres alignées à droite de la zone gauche : convention des profils)
   const hx0 = Lsym, hx1 = mid - 6, hw = hx1 - hx0;
@@ -239,13 +248,13 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
     ctx.strokeStyle = C.outline; ctx.strokeRect(hx1 - width, y1, width, Math.max(0.8, y0 - y1));
   });
   // symboles de grains (couches > 6 px)
-  ctx.textAlign = 'center'; ctx.font = '10px "Segoe UI", system-ui';
+  ctx.textAlign = 'center'; ctx.font = grainFont;
   lay.forEach((l) => {
     const y1 = Y(l.z1), y0 = Y(l.z0);
     if (y0 - y1 < 7) return;
     const code = GRAIN_BY_CODE[l.type];
     ctx.fillStyle = grainColor(l.type);
-    ctx.fillText(code, Lsym - 2 - 0, (y0 + y1) / 2 + 3 + 0);
+    ctx.fillText(code, grainX, (y0 + y1) / 2 + 3);
   });
   ctx.font = FONT;
   // axe de dureté
@@ -287,7 +296,7 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden) {
   }
   ctx.fillStyle = C.axis; ctx.textAlign = 'left'; ctx.fillText(`HS ${(HS * 100).toFixed(0)} cm`, Lsym, 12);
   // unité de l'axe vertical (hauteur au-dessus du sol)
-  ctx.textAlign = 'right'; ctx.fillText('m', Lsym - 18, 12);
+  ctx.textAlign = 'right'; ctx.fillText('m', axisRight, 12);
   return scale;
 }
 
