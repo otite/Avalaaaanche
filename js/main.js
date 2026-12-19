@@ -40,7 +40,8 @@ const state = {
 };
 let step = 0, backup = null, version = 0, loading = false, picking = false;
 let visible = null, first = 0, last = 0;
-const weatherChart = createWeatherChart($('#cvMeteo'), selectHour);
+const meteoCanvas = $('#cvMeteo');
+const weatherChart = createWeatherChart(meteoCanvas, i => selectHour(i, true));
 const snowCharts = createSnowCharts(selectHour, event => selectEvent(state.sim.events.indexOf(event)));
 const slopePlayer = createSlopePlayer({
   onEvent: selectEvent, stopTimeline, onAspect: changeAspect,
@@ -1253,12 +1254,26 @@ function updateSiteSummary() {
   $('#siteSummary').innerHTML = parts.map((s) => `<span>${s.replace(/</g, '&lt;')}</span>`).join('');
 }
 
-function selectHour(relative) {
+// Quand le verdict au-dessus du graphe change de hauteur, certains navigateurs
+// compensent déjà le déplacement. Ne corriger que le décalage encore visible.
+function setTimelineHour(index, fromWeather = false) {
+  const rect = meteoCanvas.getBoundingClientRect();
+  const center = window.innerHeight / 2;
+  const keepChart = rect.height > 0 && (fromWeather || (rect.top < center && rect.bottom > center));
+  state.idx = index;
+  const slider = $('#timeSlider');
+  if (slider.valueAsNumber !== index) slider.value = index;
+  render();
+  if (keepChart) {
+    const shift = meteoCanvas.getBoundingClientRect().top - rect.top;
+    if (Math.abs(shift) >= 1) window.scrollBy({ top: shift, behavior: 'instant' });
+  }
+}
+
+function selectHour(relative, fromWeather = false) {
   if (!state.sim?.metLog.length || step !== -1) return;
   stopTimeline();
-  state.idx = clamp(first + relative, first, Math.min(last, state.sim.metLog.length - 1));
-  $('#timeSlider').value = state.idx;
-  render();
+  setTimelineHour(clamp(first + relative, first, Math.min(last, state.sim.metLog.length - 1)), fromWeather);
 }
 
 // Masque de relief : versant du point (retiré du masque) et part du ciel visible.
@@ -1397,8 +1412,7 @@ function bind() {
     const step = () => {
       if (!state.playing || !state.sim) return;
       const n = Math.min(last + 1, state.sim.snaps[0].length) - first;
-      state.idx = first + (state.idx - first + Math.max(1, Math.round(n / 400))) % n;
-      $('#timeSlider').value = state.idx; render();
+      setTimelineHour(first + (state.idx - first + Math.max(1, Math.round(n / 400))) % n);
       setTimeout(step, 40);
     };
     step();
@@ -1417,10 +1431,8 @@ function bind() {
   document.addEventListener('keydown', (e) => {
     if (step !== -1 || !state.sim || $('dialog[open]') || ['INPUT','SELECT'].includes(e.target.tagName)) return;
     const n = Math.min(last + 1, state.sim.snaps[0].length);
-    if (e.key === 'ArrowRight') state.idx = Math.min(n - 1, state.idx + (e.shiftKey ? 24 : 1));
-    else if (e.key === 'ArrowLeft') state.idx = Math.max(first, state.idx - (e.shiftKey ? 24 : 1));
-    else return;
-    $('#timeSlider').value = state.idx; render();
+    if (e.key === 'ArrowRight') setTimelineHour(Math.min(n - 1, state.idx + (e.shiftKey ? 24 : 1)));
+    else if (e.key === 'ArrowLeft') setTimelineHour(Math.max(first, state.idx - (e.shiftKey ? 24 : 1)));
   });
 }
 function loadSession(s, filename) {
