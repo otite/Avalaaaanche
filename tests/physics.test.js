@@ -22,7 +22,7 @@ import { parseMFHourly, stationsNear, stationRecords, stampMF } from '../js/forc
 import { parseBRA, riskAt, hsAt, snowSeries, compareLevel } from '../js/forcing/bra.js';
 import { bounds, chartWindow, periods, rainTotals, recommend, sortStations } from '../js/ui/project.js';
 import { timeScale, weatherDomains, weatherSeries, weatherTicks } from '../js/ui/weatherSeries.js';
-import { heightScale, layerAtHeight, layerDepths, stratHour, sectionGeometry } from '../js/ui/snowProbe.js';
+import { heightScale, layerAtHeight, layerDepths, stratHour, sectionGeometry, zoomAxis } from '../js/ui/snowProbe.js';
 
 // Extrait de BERA au format XML de Météo-France (structure du bulletin Aravis du 15/12/2026)
 const BRA_XML = `<?xml version="1.0" encoding="utf-8"?>
@@ -67,6 +67,34 @@ test('Stratigraphie · sélectionner une heure ou le triangle de départ le plus
   assert(stratHour(g, 58, 65, 24) === 8, 'sélection normale sous les triangles');
   assert(stratHour(g, 0, 50, 24) === 0 && stratHour(g, 150, 50, 24) === 23, 'bords');
   assert(stratHour({ ...g, markers: [] }, 150, 50, 1) === 0, 'une seule heure');
+});
+
+test('Stratigraphie · zoom ancré, déplacement, limites et remise à zéro', () => {
+  const full = { start: 0, size: 720, min: 6, max: 720 };
+  const frame = zoomAxis(full, 4, .75);
+  near(frame.start + .75 * frame.size, 540, 1e-8, 'heure sous le pointeur');
+  near(frame.size, 180, 1e-8, 'zoom ×4');
+  const pan = zoomAxis(frame, 1, .75, .5);
+  near(pan.start + .5 * pan.size, 540, 1e-8, 'déplacement du centre à deux doigts');
+  assert(zoomAxis(pan, 1, 0, 5).start === 0, 'bord gauche');
+  assert(zoomAxis(pan, 1, 5, 0).start === 540, 'bord droit');
+  const close = zoomAxis(pan, 100, .25);
+  assert(close.size === 6 && pan.size === 180, 'six heures minimum, vue de départ intacte');
+  const reset = zoomAxis(close, 0, .9);
+  assert(reset.start === 0 && reset.size === 720, 'retour à la fenêtre complète');
+});
+
+test('Stratigraphie · heures, repères et couches dans une vue agrandie décalée', () => {
+  const g = { L: 42, T: 10, dx: 20, start: 95.25, first: 95, last: 101, markers: [{ x: 87, i: 97 }] };
+  assert(stratHour(g, 58, 60, 720) === 96, 'heure du projet');
+  assert(stratHour(g, 81, 6, 720) === 97, 'triangle du départ');
+  assert(stratHour(g, 0, 60, 720) === 95 && stratHour(g, 220, 60, 720) === 101, 'limites visibles');
+  const axis = zoomAxis({ start: 0, size: 2, min: .05, max: 2 }, 100, .25);
+  const scale = heightScale(10, 250, axis.size, axis.start);
+  near(scale.z(260), axis.start, 1e-8, 'hauteur en bas du cadre');
+  near(scale.z(scale.y(.501)), .501, 1e-8, 'aller-retour hauteur en mètres');
+  const layers = [{ z1: .499 }, { z1: .501 }, { z1: .7 }];
+  assert(layerAtHeight(layers, scale.z(scale.y(.5)), -1, 0) === 1, 'sondage d’une couche de 2 mm');
 });
 
 test('Profil · conversion hauteur et profondeur, couche critique fine, absence de neige', () => {

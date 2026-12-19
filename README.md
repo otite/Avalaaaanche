@@ -75,6 +75,8 @@ La barre du bas conserve l’heure quand tu changes de vue. **Bilan** présente 
 
 Sur écran tactile, fais glisser un doigt sur un graphique pour l’explorer. Pour faire défiler la page, commence le geste en dehors du graphique. Le zoom à deux doigts reste disponible.
 
+Dans **Stratigraphie**, les boutons **−** et **+** ajustent séparément le temps et la hauteur autour de la sélection. Pince à deux doigts ou utilise la molette pour zoomer sur les deux axes à l’endroit visé. Pour déplacer la vue, fais glisser deux doigts ou maintiens **Maj** en faisant glisser la souris. Au clavier, place le focus sur le graphe et utilise **+**, **−** ou **0**. Le bouton **↺** rétablit la période et la hauteur complètes. Ce cadrage reste local au graphique et s’applique aussi à son export PNG.
+
 Lorsqu’une couche critique existe, **Pourquoi cette couche est-elle critique ?** explique sa sélection à l’heure et sur le versant affichés. **Voir les critères et les seuils** détaille les signes structurels et les cinq conditions du test skieur. La profondeur est mesurée verticalement depuis la surface. Le test peut ne simuler aucun départ, ou en simuler un sur une autre couche. Le bouton **Couche critique** du profil ramène à la couche retenue et ouvre les détails.
 
 Survole la **Stratigraphie** pour prévisualiser le profil d’une heure. Clique ou fais glisser puis relâche pour valider l’heure et la couche. Les flèches gauche et droite changent l’heure, avec Maj pour avancer ou reculer de 24 heures. Sélectionne un triangle rouge puis **Revoir le départ** pour lancer le simulateur sur cet événement.

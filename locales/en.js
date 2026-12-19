@@ -1,4 +1,9 @@
 export default {
+  zoom: {
+    time: 'Time', height: 'Height', reset: 'Restore full view',
+    timeIn: 'Zoom in on time', timeOut: 'Zoom out on time',
+    heightIn: 'Zoom in on height', heightOut: 'Zoom out on height',
+  },
   why: {
     title: 'Why is this layer critical?', select: 'Locate layer',
     layer: '{grain} · {depth} below the surface',
@@ -161,7 +166,7 @@ export default {
   mobile: { summary: 'Overview', snow: 'Snowpack', slope: 'Slope', navigation: 'Project views',
     options: 'Language, theme and exports', guide: 'Guide',
     meteoHelp: 'Drag to choose an hour. Tap the legend to hide a series.',
-    stratHelp: 'Drag to explore the snowpack. Release to select an hour and a layer.',
+    stratHelp: 'Pinch to zoom and drag with two fingers to pan. Drag with one finger to explore the snowpack, then release to select an hour and a layer.',
     profileHelp: 'Drag up or down to browse layers. Tap the legend to hide a curve.',
     previous: 'Previous hour', next: 'Next hour', hour: 'Selected hour' },
   themeToLight: 'Light theme', themeToDark: 'Dark theme',
@@ -209,7 +214,7 @@ export default {
   meteoWater: 'Snow and rain in water equivalent', meteoMasked: 'Hidden',
   hintStrat: 'Each vertical column is the snowpack at one hour, from the ground (bottom) to the surface (top). Each coloured band is a layer: you see snowfalls pile up, settle and transform. Click to pick the time.',
   hintProfile: 'Bar width indicates layer hardness, from F (fist) to I (ice). The orange curve shows temperature and the blue curve shows density. Red dashes mark the critical layer even when the skier test simulates no release.',
-  stratHelp: 'Hover to preview the profile. Click or drag to select an hour and layer. Use ← → to step by one hour or hold Shift to step by 24 hours.',
+  stratHelp: 'Use the wheel or + and − keys to zoom. Hold Shift and drag to pan. Press 0 to reset the view. Click or drag to select an hour and layer. Use ← → to step by one hour or hold Shift to step by 24 hours.',
   profileHelp: 'Click a legend item to hide its series. Use ↑ ↓ to browse layers and Escape to return to the critical layer or the surface.',
   belowSurface: 'below surface (vertical)', shallower: 'Layer above', deeper: 'Layer below', seeRelease: 'Replay release',
   hintSlope: 'The section extends one simulated snow profile along the slope. The arrow shows the skier load at the estimated ski penetration depth. If release criteria are met, the diagram marks the base of the released snow. Crack propagation and fragmentation are not modelled. The plots track the centre of mass along an idealised path. Playback slows down the release and speeds up the descent.',

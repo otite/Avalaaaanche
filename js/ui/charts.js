@@ -1,6 +1,6 @@
 // Rendu Canvas 2D : stratigraphie, profil et rose des expositions.
 import { GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS, grainColor } from '../core/constants.js';
-import { clamp, lerp, rad } from '../core/util.js';
+import { clamp, lerp, rad, HOUR } from '../core/util.js';
 import { weatherTicks } from './weatherSeries.js';
 import { heightScale } from './snowProbe.js';
 import { layerData } from '../terrain/history.js';
@@ -114,42 +114,55 @@ export function stratGeometry(cv, sim) {
   const L = 42, R = 10, T = 10, B = 16;
   return { L, R, T, B, pw: w - L - R, ph: h - T - B, n: sim ? sim.recs.length : 1 };
 }
-export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
+export function drawStrat(cv, sim, ci, mode, idx, yLabel, view) {
   const { ctx, w, h } = setup(cv);
   if (!sim || !sim.snaps[ci].length) return;
   const S = sim.snaps[ci];
   const g = stratGeometry(cv, sim);
-  const hsMax = Math.max(0.5, ...sim.snaps.map((ss) => Math.max(...ss.map((s) => s.HS)))) * 1.05;
-  const key = [ci, mode, sim.t0, S.length, w, h, hsMax, paletteKey, cv.width, cv.height].join('|');
-  Object.assign(g, heightScale(g.T, g.ph, hsMax));
+  const { time, height } = view;
+  const base = height.start, top = base + height.size;
+  const key = [ci, mode, sim.t0, S.length, w, h, time.start, time.size, base, top, paletteKey, cv.width, cv.height].join('|');
+  Object.assign(g, heightScale(g.T, g.ph, height.size, base));
   const Y = g.y;
-  const dx = g.pw / g.n;
+  const dx = g.pw / time.size;
   g.dx = dx;
-  g.x = i => g.L + (i + .5) * dx;
+  g.start = time.start;
+  g.first = Math.floor(time.start);
+  g.last = Math.min(S.length - 1, Math.ceil(time.start + time.size) - 1);
+  g.x = i => g.L + (i + .5 - time.start) * dx;
   g.markers = [];
   if (stratCache.key !== key || stratCache.series !== S) {
-    const off = document.createElement('canvas');
+    const off = stratCache.img ?? document.createElement('canvas');
     const dpr = pixelRatio();
-    off.width = cv.width; off.height = cv.height;
+    if (off.width !== cv.width || off.height !== cv.height) { off.width = cv.width; off.height = cv.height; }
     const o = off.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
+    o.clearRect(0, 0, w, h);
+    o.save(); o.beginPath(); o.rect(g.L, g.T, g.pw, g.ph); o.clip();
     const step = Math.max(1, Math.floor(1 / dx));
-    for (let i = 0; i < S.length; i += step) {
+    for (let i = g.first; i <= g.last; i += step) {
       const s = S[i], layers = layerData(s); let z = 0;
-      const x = g.L + i * dx, wx = Math.max(1, dx * step) + 0.6;
-      for (let j = 0; j < s.n; j++) {
+      const x = g.x(i) - dx / 2, wx = Math.max(1, dx * step) + 0.6;
+      for (let j = 0; j < s.n && z < top; j++) {
         const oo = j * NF, hh = layers[oo];
+        if (z + hh < base) { z += hh; continue; }
         o.fillStyle = layerColor(mode, layers, oo);
         const y1 = Y(z + hh), y0 = Y(z);
         o.fillRect(x, y1, wx, Math.max(0.6, y0 - y1));
+        if (height.size < height.max && j > 0 && y0 - y1 >= 5) {
+          o.fillStyle = C.outline;
+          o.fillRect(x, y0 - .5, wx, .75);
+        }
         z += hh;
       }
     }
+    o.restore();
     stratCache.key = key; stratCache.img = off; stratCache.series = S;
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stratCache.img, 0, 0); ctx.restore();
   // axes
   ctx.fillStyle = C.axis; ctx.textAlign = 'right'; ctx.strokeStyle = C.grid;
-  for (let z = 0; z <= hsMax; z += hsMax > 2 ? 0.5 : 0.25) {
+  const dz = [.01, .02, .05, .1, .2, .25, .5, 1, 2, 5].find(d => d * g.ph / height.size >= 26) ?? 10;
+  for (let z = Math.ceil(base / dz) * dz; z <= top; z += dz) {
     ctx.fillText(z.toFixed(2), g.L - 4, Y(z) + 3);
     ctx.beginPath(); ctx.moveTo(g.L - 2, Y(z)); ctx.lineTo(g.L, Y(z)); ctx.stroke();
   }
@@ -158,31 +171,36 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel = '') {
     ctx.textAlign = 'center'; ctx.fillText(yLabel, 0, 0); ctx.restore();
   }
   ctx.textAlign = 'center';
-  for (const tick of weatherTicks(sim.t0, g.n, g.pw)) {
-    const x = g.x(tick.i), half = ctx.measureText(tick.label).width / 2;
+  const count = g.last - g.first + 1;
+  for (const tick of weatherTicks(sim.t0 + g.first * HOUR, count, Math.max(1, (count - 1) * dx))) {
+    const x = g.x(g.first + tick.i), half = ctx.measureText(tick.label).width / 2;
+    if (x < g.L || x > w - g.R) continue;
     ctx.fillText(tick.label, clamp(x, half, w - half), h - 4);
     ctx.beginPath(); ctx.moveTo(x, h - g.B); ctx.lineTo(x, h - g.B + 3); ctx.stroke();
   }
   // couche critique (pointillés rouges)
+  ctx.save(); ctx.beginPath(); ctx.rect(g.L, g.T, g.pw, g.ph); ctx.clip();
   ctx.fillStyle = C.danger + 'cc';
   const stp = Math.max(1, Math.floor(3 / dx));
-  for (let i = 0; i < S.length; i += stp) {
+  for (let i = g.first; i <= g.last; i += stp) {
     const s = S[i];
     if (s.sum.weak < 0 || s.sum.SK >= 1) continue;
     const layers = layerData(s);
     let z = 0; for (let j = 0; j <= s.sum.weak; j++) z += layers[j * NF];
-    ctx.fillRect(g.L + i * dx, Y(z) - 1, Math.max(1.5, dx), 2);
+    ctx.fillRect(g.x(i) - dx / 2, Y(z) - 1, Math.max(1.5, dx), 2);
   }
+  ctx.restore();
   // événements
   sim.events.filter((e) => e.aspect === sim.cols[ci].id).forEach((e) => {
-    const i = Math.round((e.t - sim.t0) / 3600e3), x = g.x(i);
+    const i = Math.round((e.t - sim.t0) / HOUR), x = g.x(i);
+    if (x < g.L || x > w - g.R) return;
     g.markers.push({ x, i });
     ctx.fillStyle = C.danger;
     ctx.beginPath(); ctx.moveTo(x - 5, g.T - 8); ctx.lineTo(x + 5, g.T - 8); ctx.lineTo(x, g.T); ctx.fill();
     ctx.strokeStyle = C.danger + '88'; ctx.setLineDash([1, 2]);
-    ctx.beginPath(); ctx.moveTo(x, g.T); ctx.lineTo(x, Y(0)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(x, g.T); ctx.lineTo(x, g.T + g.ph); ctx.stroke(); ctx.setLineDash([]);
   });
-  cursor(ctx, g.x(idx), g.T, h - g.B);
+  if (idx >= g.first && idx <= g.last) cursor(ctx, clamp(g.x(idx), g.L, w - g.R), g.T, h - g.B);
   return g;
 }
 

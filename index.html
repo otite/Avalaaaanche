@@ -336,6 +336,20 @@
           <canvas id="cvStrat" height="300" tabindex="0" role="slider" aria-labelledby="stratTitle" aria-describedby="stratHelp"></canvas>
           <div id="stratProbe" class="hidden"><i></i></div>
         </div>
+        <div class="strat-zoom" role="group" aria-labelledby="stratZoomLabel">
+          <span id="stratZoomLabel">Zoom</span>
+          <div>
+            <button type="button" id="timeOut" data-i18n-title="zoom.timeOut">−</button>
+            <span><span data-i18n="zoom.time"></span> <output id="timeZoom"></output></span>
+            <button type="button" id="timeIn" data-i18n-title="zoom.timeIn">+</button>
+          </div>
+          <div>
+            <button type="button" id="heightOut" data-i18n-title="zoom.heightOut">−</button>
+            <span><span data-i18n="zoom.height"></span> <output id="heightZoom"></output></span>
+            <button type="button" id="heightIn" data-i18n-title="zoom.heightIn">+</button>
+          </div>
+          <button type="button" id="stratReset" data-i18n-title="zoom.reset">↺</button>
+        </div>
         <div class="snow-readout">
           <button type="button" class="mobile" id="grainPreview" aria-controls="grainGuide" hidden>
             <img width="66" height="52" alt="" loading="lazy">

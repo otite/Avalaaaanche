@@ -1,15 +1,23 @@
 import { clamp, rad } from '../core/util.js';
 
+// Conserver la valeur visée sous le pointeur, même si le centre du geste se déplace.
+export function zoomAxis(axis, factor, from, to = from) {
+  const { start, size, min, max } = axis;
+  const span = factor === 0 ? max : clamp(size / factor, min, max);
+  const offset = start + size * from - span * to;
+  return { ...axis, start: clamp(offset, 0, max - span), size: span };
+}
+
 // Les deux coupes affichent des hauteurs verticales depuis le sol, en mètres.
-export function heightScale(top, height, limit) {
+export function heightScale(top, height, limit, base = 0) {
   return {
-    y: z => top + height - z / limit * height,
-    z: y => (top + height - y) / height * limit,
+    y: z => top + height - (z - base) / limit * height,
+    z: y => base + (top + height - y) / height * limit,
   };
 }
 
 export function stratHour(g, x, y, count) {
-  let index = clamp(Math.floor((x - g.L) / g.dx), 0, count - 1);
+  let index = clamp(Math.floor((g.start ?? 0) + (x - g.L) / g.dx), g.first ?? 0, g.last ?? count - 1);
   // Les triangles peuvent être plus larges qu'une heure. Viser le plus proche.
   if (y <= g.T + 2) {
     let best = 7;

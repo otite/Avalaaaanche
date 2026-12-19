@@ -6,6 +6,7 @@ import { drawStrat, drawProfile, legendHTML } from './charts.js';
 import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
 import { createGrainGuide } from './grainGuide.js';
 import { createCriticalExplanation } from './criticalLayer.js';
+import { createStratZoom } from './stratZoom.js';
 
 const $ = id => document.getElementById(id);
 const date = time => fmtDate(time) + t('tzSuffix');
@@ -34,10 +35,34 @@ export function createSnowCharts(selectHour, replay) {
     return decoded;
   }
 
-  let series, current, mode, start, lang, geometry, scale, selected, hover, drag;
+  let project, aspect, series, current, mode, start, lang, geometry, scale, selected, hover, drag, pending;
   let number, precise;
   const cm = m => number.format(100 * m) + ' cm';
   const score = v => v < 9 ? precise.format(v) : '—';
+
+  const zoom = createStratZoom(strat, () => geometry, () => {
+    const layer = layers(series[current])[selected];
+    return { time: current + .5, height: layer ? (layer.z0 + layer.z1) / 2 : NaN };
+  }, () => {
+    drawTimeline();
+    if (hover) preview(null);
+    else positionProbe(current, layers(series[current])[selected]);
+  });
+  function drawTimeline() {
+    geometry = drawStrat(strat, project, aspect, mode, current, t('axisHeight'), zoom.view);
+    probe.style.top = geometry.T + 'px';
+    probe.style.height = geometry.ph + 'px';
+  }
+  function positionProbe(i, l) {
+    const g = geometry;
+    probe.classList.toggle('hidden', (!hover && !l) || i < g.first || i > g.last);
+    probe.classList.toggle('preview', !!hover && i !== current);
+    probe.style.left = clamp(g.x(i), g.L, g.L + g.pw) + 'px';
+    const top = l && Math.max(0, g.y(l.z1) - g.T);
+    const bottom = l && Math.min(g.ph, g.y(l.z0) - g.T);
+    probe.firstElementChild.hidden = !l || top > bottom;
+    if (l) probe.firstElementChild.style.top = (top + bottom) / 2 + 'px';
+  }
 
   function paint() {
     const i = hover?.i ?? current, snap = series[i], lay = layers(snap);
@@ -49,11 +74,7 @@ export function createSnowCharts(selectHour, replay) {
     const release = snap.natural?.flow ? snap.natural : null;
     $('stratHS').textContent = 'HS ' + cm(snap.HS) + (release ? ' · ' + t('legRelease') + ' · ' + t('kinds.' + release.kind) : '');
     $('stratRelease').classList.toggle('hidden', !series[current].natural?.flow || i !== current);
-    probe.classList.toggle('hidden', !hover && !l);
-    probe.classList.toggle('preview', !!hover && i !== current);
-    probe.style.left = geometry.x(i) + 'px';
-    probe.firstElementChild.hidden = !l;
-    if (l) probe.firstElementChild.style.top = (geometry.y((l.z0 + l.z1) / 2) - geometry.T) + 'px';
+    positionProbe(i, l);
 
     const code = l && GRAIN_BY_CODE[l.type];
     const label = l ? code + ' · ' + t('grains.' + code + '.n') : '';
@@ -114,37 +135,49 @@ export function createSnowCharts(selectHour, replay) {
     hover = point;
     paint();
   }
-  function commit({ i, j }) {
+  function commit({ i, j }, canvas) {
     hover = null;
     guide.follow();
-    // selectHour recale aussi météo, rosace et analyse, puis appelle update.
+    // Transmettre la couche visée dès le rendu de la nouvelle heure pour éviter
+    // un recadrage intermédiaire sur la couche critique par défaut.
+    pending = j >= 0 ? { j, canvas } : null;
     selectHour(i);
-    if (j >= 0) { selected = j; paint(); }
+    pending = null;
   }
   function choose(j) {
     hover = null;
     guide.follow();
     selected = j;
+    if (zoom.reveal()) drawTimeline();
     paint();
   }
   for (const canvas of [strat, profile]) {
     canvas.setAttribute('aria-valuemin', 0);
     canvas.onpointermove = event => {
+      if (canvas === strat && zoom.move(event)) return;
       if (!geometry || event.isPrimary === false || (drag == null && event.pointerType === 'touch')) return;
       preview(hit(canvas, event));
     };
     canvas.onpointerdown = event => {
+      if (canvas === strat && geometry && zoom.down(event)) {
+        drag = null; preview(null);
+        return;
+      }
       if (!geometry || event.isPrimary === false || event.button !== 0) return;
       drag = event.pointerId;
-      canvas.setPointerCapture(drag);
+      if (canvas !== strat) canvas.setPointerCapture(drag);
       preview(hit(canvas, event));
     };
     canvas.onpointerup = event => {
+      if (canvas === strat && zoom.up(event)) return;
       if (drag !== event.pointerId) return;
       drag = null;
-      commit(hit(canvas, event));
+      commit(hit(canvas, event), canvas);
     };
-    canvas.onpointercancel = canvas.onlostpointercapture = () => { drag = null; preview(null); };
+    canvas.onpointercancel = canvas.onlostpointercapture = event => {
+      if (canvas === strat) zoom.up(event);
+      drag = null; preview(null);
+    };
     canvas.onpointerleave = canvas.onblur = () => { if (drag == null) preview(null); };
     canvas.onkeydown = event => {
       if (!geometry) return;
@@ -153,6 +186,7 @@ export function createSnowCharts(selectHour, replay) {
       const positions = { ArrowUp: selected + 1, ArrowDown: selected - 1 };
       Object.assign(canvas === strat ? hours : positions, { Home: 0, End: canvas === strat ? last : n - 1 });
       const key = event.key;
+      if (canvas === strat && zoom.key(event)) { event.preventDefault(); event.stopPropagation(); return; }
       if (Object.hasOwn(hours, key)) commit({ i: clamp(hours[key], 0, last), j: -1 });
       else if (Object.hasOwn(positions, key) && n) choose(clamp(positions[key], 0, n - 1));
       else if (key === 'Escape') choose(defaultLayer(series[current]));
@@ -182,7 +216,9 @@ export function createSnowCharts(selectHour, replay) {
       const next = sim.snaps[ci];
       if (!next[index]) return;
       column = sim.cols[ci]; params = sim.p;
-      if (series?.[current] !== next[index]) selected = defaultLayer(next[index]);
+      const moved = series?.[current] !== next[index];
+      if (pending) selected = pending.j;
+      else if (moved) selected = defaultLayer(next[index]);
       if (lang !== getLang() || mode !== color) legend(color);
       if (lang !== getLang()) {
         lang = getLang();
@@ -192,9 +228,9 @@ export function createSnowCharts(selectHour, replay) {
         up.setAttribute('aria-label', up.title); down.setAttribute('aria-label', down.title);
       }
       series = next; current = index; mode = color; start = origin; hover = null;
-      geometry = drawStrat(strat, sim, ci, mode, current, t('axisHeight'));
-      probe.style.top = geometry.T + 'px';
-      probe.style.height = geometry.ph + 'px';
+      project = sim; aspect = ci;
+      zoom.update(sim, pending ? pending.canvas === profile : moved);
+      drawTimeline();
       strat.setAttribute('aria-valuemax', series.length - 1);
       paint();
     },

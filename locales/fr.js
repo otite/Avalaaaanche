@@ -1,4 +1,9 @@
 export default {
+  zoom: {
+    time: 'Temps', height: 'Hauteur', reset: 'Rétablir la vue complète',
+    timeIn: 'Agrandir l’axe du temps', timeOut: 'Réduire l’axe du temps',
+    heightIn: 'Agrandir l’axe des hauteurs', heightOut: 'Réduire l’axe des hauteurs',
+  },
   why: {
     title: 'Pourquoi cette couche est-elle critique ?', select: 'Repérer la couche',
     layer: '{grain} · {depth} sous la surface',
@@ -162,7 +167,7 @@ export default {
   mobile: { summary: 'Bilan', snow: 'Manteau', slope: 'Pente', navigation: 'Vues du projet',
     options: 'Langue, thème et exports', guide: 'Guide',
     meteoHelp: 'Faites glisser le doigt pour choisir une heure. Touchez la légende pour masquer une série.',
-    stratHelp: 'Faites glisser le doigt pour explorer le manteau. Relâchez pour choisir une heure et une couche.',
+    stratHelp: 'Pincez pour zoomer et déplacez la vue avec deux doigts. Avec un doigt, explorez le manteau puis relâchez pour choisir une heure et une couche.',
     profileHelp: 'Faites glisser le doigt de haut en bas pour parcourir les couches. Touchez la légende pour masquer une courbe.',
     previous: 'Heure précédente', next: 'Heure suivante', hour: 'Heure affichée' },
   themeToLight: 'Thème clair', themeToDark: 'Thème sombre',
@@ -212,7 +217,7 @@ export default {
   meteoWater: 'Neige et pluie en équivalent eau', meteoMasked: 'Masqué',
   hintStrat: 'Chaque colonne verticale est le manteau neigeux à une heure donnée, du sol (en bas) à la surface (en haut). Chaque bande colorée est une couche. On voit les chutes de neige s’empiler, se tasser et se transformer. Cliquez pour choisir l’instant.',
   hintProfile: 'Les barres indiquent la dureté de chaque couche, de F (poing) à I (glace). La courbe orange indique la température et la bleue la densité. Les pointillés rouges repèrent la couche critique, même si le test skieur ne simule aucun départ.',
-  stratHelp: 'Survolez pour explorer le profil. Cliquez ou faites glisser pour sélectionner une heure et une couche. ← → pour avancer ou reculer, Maj pour sauter 24 h.',
+  stratHelp: 'Zoomez à la molette ou avec les touches + et −. Maintenez Maj et faites glisser pour déplacer la vue. La touche 0 rétablit la vue complète. Cliquez ou faites glisser pour sélectionner une heure et une couche. ← → pour avancer ou reculer, Maj pour sauter 24 h.',
   profileHelp: 'Cliquez sur une courbe dans la légende pour la masquer. Utilisez ↑ ↓ pour parcourir les couches et Échap pour revenir à la couche critique ou à la surface.',
   belowSurface: 'sous la surface (verticale)', shallower: 'Couche au-dessus', deeper: 'Couche en dessous', seeRelease: 'Revoir le départ',
   hintSlope: 'La coupe représente le profil simulé, uniforme le long de la pente. La flèche situe la charge du skieur à la profondeur de pénétration estimée. Si les critères de départ sont réunis, le modèle indique la base de la neige mobilisée. Il ne calcule ni la propagation de la fracture ni la fragmentation. Les courbes suivent le centre de masse sur un couloir idéalisé. La lecture ralentit le départ puis accélère le trajet.',
