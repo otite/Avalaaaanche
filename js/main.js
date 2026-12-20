@@ -13,6 +13,7 @@ import { listMassifs, massifKey, bulletinPeriod, snowSeries, fetchBulletinFor, r
 import { massifAt, massifNames } from './forcing/massifs.js';
 import { fetchLandmark } from './forcing/landmarks.js';
 import { braDialogHTML } from './ui/braDialog.js';
+import { renderMobileComparison } from './ui/braComparison.js';
 import { runSimulation } from './terrain/runSimulation.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
 import { createSlopePlayer } from './ui/slopePlayer.js';
@@ -791,18 +792,33 @@ function renderWeather() {
   weatherChart.update(sim, state.ci, clamp(state.idx - first, 0, sim.metLog.length - 1), state.bra);
 }
 
-// La comparaison quotidienne ne dépend pas de l'heure sélectionnée.
-let lastComparison;
+// Le curseur change la journée sélectionnée sans reconstruire les fiches ouvertes.
+let lastComparison, markedDay;
+function markBraDay(el) {
+  const snap = state.sim?.snaps[state.ci][state.idx];
+  const date = snap && parisDay(snap.t);
+  if (date === markedDay) return;
+  markedDay = date;
+  el.querySelector('[aria-current="date"]')?.removeAttribute('aria-current');
+  if (date) el.querySelector(`[data-date="${date}"] summary`)?.setAttribute('aria-current', 'date');
+}
 // Confrontation jour par jour : BERA du jour (risque à l'altitude du site, pentes sensibles, hauteur de neige)
 // et simulation (verdict à midi heure de Paris pour l'orientation affichée, hauteur de neige du matin).
 function renderBraTable() {
   const el = $('#braTable');
   const sim = state.sim, bra = state.bra;
-  const key = [bra, bra?.phase, state.ci, getLang()];
-  if (lastComparison && key.every((part, i) => part === lastComparison[i])) return;
+  const key = [bra, bra?.phase, state.ci, getLang(), mobile.active];
+  if (lastComparison && key.every((part, i) => part === lastComparison[i])) {
+    if (mobile.active) markBraDay(el);
+    return;
+  }
   lastComparison = key;
+  markedDay = null;
+  el.classList.remove('gaps-only');
+  hide('#braPartial', !bra?.failed || !bra.bulletins.length);
   if (!sim || !bra?.bulletins.length) {
     $('#braSummary').textContent = '';
+    if (mobile.active && bra?.phase !== 'loading') $('#mobileBra').open = true;
     el.textContent = t('braState.' + (bra?.phase === 'ready' ? 'empty' : bra?.phase || 'outside'));
     return;
   }
@@ -810,20 +826,33 @@ function renderBraTable() {
   const snapAt = (t) => { const i = Math.round((t - sim.t0) / 3600e3); return sim.snaps[ci][i] ? { i, s: sim.snaps[ci][i] } : null; };
   const snowByDate = new Map(bra.snow.map((h) => [h.date, h]));
   const counts = { agree: 0, more: 0, less: 0 };
-  const rows = bra.bulletins.map((b) => {
+  const rows = [];
+  for (const b of bra.bulletins) {
     const noon = snapAt(parisNoon(b.valid));
     const morning = snapAt(Date.parse(b.valid + 'T06:00:00Z'));
-    if (!noon) return '';
+    if (!noon) continue;
     const risk = riskAt(b, alt);
     const { level } = verdictLevel(sim, ci, noon.s, sim.p);
     const cmp = ci > 0 ? compareLevel(level, risk) : null;
     if (cmp) counts[cmp]++;
     const h = snowByDate.get(b.valid);
     const ref = h && snowReference(h.levels, alt, ci === 0 ? 'FLAT' : col.id);
-    const levelInfo = ref && ref.altitude !== alt ? ` <small class="bra-altitude">${referenceAltitude(ref.altitude, alt)}</small>` : '';
     const hsS = morning ? Math.round(morning.s.HS * 100) : null;
+    rows.push({ b, i: noon.i, risk, level, cmp, ref, hsS });
+  }
+  const selectDay = i => { stopTimeline(); state.idx = i; revealIndex(); render(); };
+  if (mobile.active) {
+    const aspect = ci ? col.id : null;
+    $('#braSummary').textContent = [bra.massif, aspect || t('FLAT'), alt.toLocaleString(getLang()) + ' m'].join(' · ');
+    if (!rows.length) { el.textContent = t('braState.empty'); return; }
+    renderMobileComparison(el, rows, counts, { aspect, altitude: alt, selectDay, readDay: openBraDay });
+    markBraDay(el);
+    return;
+  }
+  const tableRows = rows.map(({ b, i, risk, level, cmp, ref, hsS }) => {
+    const levelInfo = ref && ref.altitude !== alt ? ` <small class="bra-altitude">${referenceAltitude(ref.altitude, alt)}</small>` : '';
     const aspIn = ci > 0 && b.aspects[col.id];
-    return `<tr data-i="${noon.i}" tabindex="0"><td class="mono">${fmtDay(Date.parse(b.valid + 'T12:00:00Z'))}</td>`
+    return `<tr data-i="${i}" tabindex="0"><td class="mono">${fmtDay(Date.parse(b.valid + 'T12:00:00Z'))}</td>`
       + `<td><span class="risk r${risk ?? 0}">${risk ?? '—'}</span></td>`
       + `<td title="${aspectsList(b)}">${ci === 0 ? '—' : aspIn ? '●' : '○'}</td>`
       + `<td><span class="vchip v-${level}">${t('vLevel.' + level)}</span></td>`
@@ -835,9 +864,9 @@ function renderBraTable() {
   $('#braSummary').textContent = ci === 0 ? t('braPickAspect')
     : n ? fill(t('braSummary'), { massif: bra.massif, aspect: col.id, alt, n, agree: counts.agree, more: counts.more, less: counts.less }) : '';
   el.innerHTML = `<table><thead><tr><th>${t('braDay')}</th><th>${t('braRisk')}</th><th>${t('braAspCol')}</th><th>${t('braSim')}</th><th>${t('braGap')}</th>`
-    + `<th>${t('braHsB')}</th><th>${t('braHsS')}</th><th>${t('braTitle')}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    + `<th>${t('braHsB')}</th><th>${t('braHsS')}</th><th>${t('braTitle')}</th></tr></thead><tbody>${tableRows}</tbody></table>`;
   el.querySelectorAll('tbody tr').forEach((tr) => {
-    const go = () => { state.idx = +tr.dataset.i; revealIndex(); render(); };
+    const go = () => selectDay(+tr.dataset.i);
     tr.onclick = go; tr.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   });
 }

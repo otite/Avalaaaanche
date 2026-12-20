@@ -26,6 +26,11 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
     ...['meteoHelp', 'stratHelp', 'profileHelp'].map(key => [$('#' + key), key, 'mobile.' + key])];
   let active = false, previousSim, locale;
 
+  // WebKit peut signaler le redimensionnement avant de mettre à jour media.matches.
+  media?.addEventListener('change', () => {
+    if (active !== media.matches && !main.classList.contains('hidden')) navigate(main.dataset.screen);
+  });
+
   function restoreRose() {
     if (rose.parentElement === dialog) $('.hero').append(rose);
   }

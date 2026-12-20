@@ -543,8 +543,10 @@
 
     <div class="view hidden" data-view="bra" role="tabpanel">
       <section class="card braPanel" id="braPanel">
-        <h2><span data-i18n="panelBra"></span><span data-hint="hintBra"></span><span class="sub" id="braSummary"></span></h2>
-        <div id="mobileBra" class="mobile"></div>
+        <h2><span data-i18n="panelBra"></span><span data-hint="hintBra"></span><span class="mobile" data-hint="braMobile.help"></span><span class="sub" id="braSummary"></span></h2>
+        <details id="mobileBra" class="mobile">
+          <summary><span data-i18n="braMobile.settings"></span><small id="braPartial" class="hidden" data-i18n="braPartial"></small></summary>
+        </details>
         <div id="braTable" class="events tall"></div>
       </section>
     </div>

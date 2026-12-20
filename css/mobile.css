@@ -114,8 +114,58 @@
   .main .bra-load select { max-width: 100%; min-width: 0; }
   .main .hero { flex-direction: column; }
   .main .hero > .card { flex: auto; }
+  /* BERA : défilement de la page, une seule fiche par date, deux colonnes alignées. */
+  .braPanel h2:has(#braSummary:not(:empty)) [data-i18n="panelBra"], .braPanel [data-hint="hintBra"] { display: none; }
+  .braPanel [data-hint="braMobile.help"] { display: inline-flex; }
+  .braPanel h2 #braSummary { order: -1; color: var(--text); font-weight: 600; font-size: 16px; }
+  .braPanel h2 { margin-bottom: 0; }
   #mobileBra { display: block; }
+  #mobileBra summary, .bra-date summary { cursor: pointer; list-style: none; }
+  #mobileBra summary::-webkit-details-marker, .bra-date summary::-webkit-details-marker { display: none; }
+  #braPartial { color: var(--warn); }
+  #mobileBra summary { display: flex; align-items: center; flex-wrap: wrap; column-gap: 6px; justify-content: space-between;
+    color: var(--accent); min-height: 44px; font-size: 14px; }
+  #mobileBra summary::after, .bra-date-head::after { content: ''; width: 7px; height: 7px;
+    border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 0 4px 4px 2px; }
+  #mobileBra[open] summary::after, .bra-date[open] .bra-date-head::after { transform: rotate(225deg); margin-block: 4px 0; }
   #mobileBra .bra-block { padding: 0 0 12px; border-top: 0; }
+  #braTable.events { max-height: none; overflow: visible; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .bra-coverage { padding-top: 10px; margin: 0; border-top: 1px solid var(--line2); color: var(--muted); text-align: center; }
+  .bra-counts { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); padding: 10px 0 2px; text-align: center; }
+  .bra-counts div { padding: 0 4px; }
+  .bra-counts div + div { border-left: 1px solid var(--line2); }
+  .bra-counts strong { display: block; font-size: 19px; line-height: 1.2; }
+  .bra-counts span { display: block; margin-top: 4px; font-size: 12px; line-height: 1.3; color: var(--muted); text-wrap: balance; }
+  .bra-filters { display: flex; gap: 6px; margin-top: 12px; }
+  .bra-filters button { flex: 1 1 auto; background: transparent; padding: 6px; font-size: 14px; }
+  .bra-filters button[aria-pressed=true] { border-color: var(--accent); background: var(--panel2); color: var(--accent); font-weight: 600; }
+  #braTable.gaps-only [data-gap=false] { display: none; }
+  .bra-date { border: 1px solid var(--line2); border-radius: 12px; margin-top: 10px; overflow: clip; }
+  .bra-date[open], .bra-date:has([aria-current=date]) { border-color: var(--accent); }
+  .bra-date summary { display: block; padding: 0 12px 12px; }
+  .bra-date summary:focus-visible { outline-offset: -3px; }
+  .bra-date-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+    gap: 8px; padding: 9px 12px; margin: 0 -12px 10px; background: var(--panel2); }
+  .bra-date-head time { font-size: 15px; font-weight: 650; }
+  .bra-date-head > span { font-size: 13px; line-height: 1.3; text-align: right; text-wrap: balance; }
+  .bra-date [aria-current=date] time { color: var(--accent); }
+  #braTable .cmp-more { color: var(--warn); }
+  #braTable .cmp-less { color: var(--danger); }
+  #braTable .cmp-none { color: var(--muted); }
+  .bra-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center;
+    gap: 5px 16px; background: linear-gradient(var(--line2),var(--line2)) center / 1px 100% no-repeat; }
+  .bra-pair > span { color: var(--muted); font-size: 13px; }
+  .bra-pair b { color: var(--text); font-size: 15px; font-weight: 600; }
+  .bra-pair .vchip { border: none; font-size: 16px; line-height: 1.25; padding: 0; }
+  .bra-danger { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .bra-danger .risk { font-size: 16px; }
+  .bra-danger small, .bra-signal { font-size: 12px; }
+  .bra-signal { margin-left: 2px; color: var(--text); }
+  .bra-date .bra-altitude { margin-top: 6px; }
+  .bra-date-detail { border-top: 1px solid var(--line2); padding: 10px 12px 12px; }
+  .bra-date-detail p { color: var(--muted); margin: 0 0 6px; font-size: 13px; }
+  .bra-date-detail .bra-title { color: var(--text); font-size: 15px; }
+  .bra-date-detail button { width: 100%; color: var(--accent); margin-top: 4px; }
   #mobilePeriod { display: block; }
   #editForecast { display: block; margin: 12px auto 0; color: var(--accent); }
   #mobilePeriod summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
