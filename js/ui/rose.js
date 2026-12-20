@@ -90,23 +90,6 @@ export function roseLegend(mode, sectors, t) {
 
 export function roseTip(sector, msg, t) {
   const { id, name, snap, verdict, detail, recent } = sector;
-  const s = snap.sum, v = verdict.vars;
-  let reason;
-  switch (verdict.key) {
-    case 'vHigh':
-      reason = `SK ${verdict.ev.SK.toFixed(2)} · rc ${Math.round(verdict.ev.rc * 100)} cm`; break;
-    case 'vOngoing':
-      if (verdict.ev.kind === 'slab') reason = 'Sn ' + verdict.ev.Sn.toFixed(2);
-      break;
-    case 'vMid':
-      reason = `SK ${v.SK.toFixed(2)} · rc ${Math.round(v.rc * 100)} cm`; break;
-    case 'vHighNat':
-      reason = `Sn ${s.Sn.toFixed(2)} · +${snap.load72.toFixed(1)} kg/m² / 72 h`; break;
-    case 'vWet':
-      reason = `${t('rose.water')} · 50 cm · ${(s.lwcIdx * 3).toFixed(1)} %`; break;
-    case 'vNewSnow':
-      reason = `${t('rose.critical')} · ${v.crit} cm / 72 h`; break;
-  }
   const title = `${id} · ${name} · ${Math.round(snap.HS * 100)} cm`;
-  return [title, detail, msg, reason, recent && verdict.level !== 'release' && t('rose.recent')].filter(Boolean).join('\n');
+  return [title, detail, msg, recent && verdict.level !== 'release' && t('rose.recent')].filter(Boolean).join('\n');
 }

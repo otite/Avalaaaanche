@@ -17,6 +17,7 @@ import { createSlopePlayer } from './ui/slopePlayer.js';
 import { createQuickStart, weatherLabel } from './ui/quickStart.js';
 import { createMobileNavigation } from './ui/mobile.js';
 import { verdictLevel } from './mechanics/verdict.js';
+import { verdictMessage } from './ui/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
 import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend, stationNetwork } from './ui/project.js';
@@ -635,7 +636,7 @@ function showRoseTip(ci) {
   hovered = ci;
   const tip = $('#roseTip'), sector = sectors[ci];
   if (!sector) { tip.className = 'hidden'; tip.textContent = ''; return; }
-  tip.textContent = roseTip(sector, formatVerdict(sector.verdict).msg, t);
+  tip.textContent = roseTip(sector, verdictMessage(sector.verdict, state.idx + 1, t), t);
   tip.className = ci >= 4 && ci <= 6 ? 'above' : 'below';
 }
 
@@ -766,7 +767,6 @@ function cls(v, bad, mid, invert = false) {
 }
 // Nom d'un indice avec son infobulle d'explication (aligné à gauche dans le panneau étroit).
 const kname = (label, help) => `<span class="k">${label}${help ? hint(help, 'up right', label) : ''}</span>`;
-const grainName = (code) => t(`grains.${code}.n`).toLowerCase();
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
 
 function renderIndices(snap) {
@@ -805,68 +805,56 @@ function renderVerdict(snap) {
   const sim = state.sim;
   const badge = $('#verdictBadge'), text = $('#verdictText'), where = $('#verdictWhere'), chips = $('#verdictChips');
   hide('#triggerSummary', !snap);
-  if (!snap) { badge.className = 'verdict-badge'; badge.textContent = '…'; where.textContent = ''; text.textContent = t('noData'); chips.innerHTML = ''; return; }
+  if (!snap) {
+    badge.className = 'verdict-badge';
+    badge.textContent = '…';
+    where.textContent = chips.textContent = '';
+    text.textContent = t('verdictEmpty');
+    $('#verdictBra').className = 'verdict-bra hidden';
+    return;
+  }
   const col = sim.cols[state.ci];
   const aspect = state.ci === 0 ? t('FLAT') : `${t('aspect')} ${col.id} · ${col.slope}°`;
-  where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect });
+  where.textContent = fill(t('verdictAt'), { t: fmtDate(snap.t), aspect, alt: sim.p.altitude });
   const verdict = sectors[state.ci]?.verdict ?? verdictLevel(sim, state.ci, snap, sim.p);
-  const { level, msg } = formatVerdict(verdict);
+  const { level } = verdict;
   badge.className = `verdict-badge v-${level}`;
   badge.textContent = t('vLevel.' + level);
-  text.textContent = msg;
+  text.textContent = verdictMessage(verdict, state.idx + 1, t);
   renderTriggers(verdict);
   chips.innerHTML = snap.problems.filter(p => p !== 'wind').map(p => `<span class="chip">${t('problems.' + p)}</span>`).join('');
   const { wind } = verdict;
-  function windBadge(key, value) {
+  function windBadge(key) {
     const tag = document.createElement('span');
     tag.className = 'chip wind-' + key;
-    tag.textContent = t('windSignal.' + key) + (value ? ' · ' + value : '');
+    tag.textContent = t('windSignal.' + key);
     chips.append(tag);
   }
-  if (wind.recent) windBadge('transport', snap.wind24.toFixed(1) + ' kg/m² / 24 h');
-  if (wind.state !== 'none' && wind.state !== 'transport') {
-    windBadge(wind.state, wind.fraction != null ? t('windShare') + ' ' + Math.round(wind.fraction * 100) + ' %' : '');
-  }
-  renderBraLine(snap, level);
+  if (wind.recent) windBadge('transport');
+  if (wind.state !== 'none' && wind.state !== 'transport') windBadge(wind.state);
+  renderBraLine(snap);
 }
 
-function renderTriggers({ natural, skier }) {
+function renderTriggers({ natural, skier, key, level }) {
   const ev = natural.event, test = skier?.event;
   const logged = natural.state === 'logged';
-  const naturalInfo = [t('trigger.' + natural.state)];
-  if (ev?.kind === 'slab') naturalInfo.push('Sn ' + fmt(ev.Sn));
   const result = $('#naturalResult');
-  result.textContent = naturalInfo.join(' · ');
+  // Une forte surcharge ou de l’eau accumulée appellent à la vigilance même sans départ à rejouer.
+  const watch = level === 'high' && ['vHighNat', 'vNewSnow', 'vWetPond'].includes(key);
+  result.textContent = t('trigger.' + (natural.state === 'inactive' && watch ? 'watch' : natural.state));
   result.className = logged ? 'logged' : ev ? 'active' : '';
   hide('#verdictNatural', !ev);
-  $('#verdictNatural').textContent = t(logged ? 'seeRelease' : 'simulateNatural');
+  $('#verdictNatural').textContent = t('seeScenario');
 
   const skierState = !skier ? 'trigger.unavailable' : skier.triggered ? 'trigger.triggered' :
     skier.reason === 'noWeak' ? 'rose.noLayer' : 'trigger.held';
   const skierInfo = [t(skierState)];
   if (skier?.reason === 'slope') skierInfo.push(t('trigger.minSlope') + ' ' + skier.minSlope + '°');
-  if (test) {
-    skierInfo.push('SK ' + fmt(test.SK));
-    if (test.rc < 9) skierInfo.push('rc ' + Math.round(test.rc * 100) + ' cm');
-    if (skier.triggered && ev) skierInfo.push(t('depth') + ' ' + Math.round(test.depth * 100) + ' cm');
-  }
+  if (skier?.triggered && ev) skierInfo.push(t('depth') + ' ' + Math.round(test.depth * 100) + ' cm');
   if (ev?.removed && skier) skierInfo.push(t('remainingSnow'));
   $('#skierResult').textContent = skierInfo.join(' · ');
   $('#skierResult').classList.toggle('active', !!skier?.triggered);
   hide('#verdictSkier', !skier);
-}
-
-// Message commun au bandeau et aux infobulles de la rose.
-function formatVerdict(v) {
-  const vars = v.vars || {};
-  if (v.ev) {
-    const ev = v.ev;
-    return { level: v.level, msg: fill(t(v.key), { kind: t('kinds.' + ev.kind).toLowerCase(), size: ev.size, depth: Math.round(ev.depth * 100), weak: grainName(ev.weakType) }) };
-  }
-  if (v.key === 'vWetSurf' || v.key === 'vWetPond') return { level: v.level, msg: fill(t(v.key), vars) };
-  if (v.key === 'vNewSnow') return { level: v.level, msg: fill(t(v.level === 'high' ? 'vNewSnowHigh' : 'vNewSnow'), { hn: vars.hn, crit: vars.crit, cond: t('nsCond.' + vars.cls) }) };
-  const weak = vars.weakType != null ? grainName(GRAIN_BY_CODE[vars.weakType]) : '';
-  return { level: v.level, msg: fill(t(v.key), { weak, depth: vars.depth }) };
 }
 
 // ---------- BERA (bulletin d'estimation du risque d'avalanche) ----------
@@ -896,7 +884,7 @@ async function openBraDay() {
 const braFor = (t) => state.bra?.bulletins.find((b) => b.valid === parisDay(t)) || null;
 const aspectsList = (b) => ASPECT_KEYS.filter((k) => b.aspects[k]).join(', ');
 // Ligne du verdict : ce que dit le BERA pour la même journée, et l'écart avec la simulation.
-function renderBraLine(snap, level) {
+function renderBraLine(snap) {
   const el = $('#verdictBra');
   const b = state.bra && braFor(snap.t);
   if (!state.bra) { el.textContent = ''; el.className = 'verdict-bra hidden'; return; }
@@ -907,9 +895,8 @@ function renderBraLine(snap, level) {
   const asp = aspectsList(b);
   if (asp) parts.push(fill(t(state.ci > 0 && b.aspects[col.id] ? 'braAspIn' : 'braAsp'), { list: asp }));
   if (b.title) parts.push(`« ${b.title} »`);
-  const cmp = state.ci > 0 ? compareLevel(level, risk) : null;
-  el.className = `verdict-bra${cmp ? ' cmp-' + cmp : ''}`;
-  el.textContent = parts.join(' · ') + (cmp ? ` — ${t('braCmp.' + cmp)}` : '');
+  el.className = 'verdict-bra';
+  el.textContent = parts.join(' · ');
 }
 function renderEvents() {
   const sim = state.sim, el = $('#events');

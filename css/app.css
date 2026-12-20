@@ -311,7 +311,7 @@ canvas { width: 100%; display: block; }
 .verdict-badge.v-low { color: var(--v-low); } .verdict-badge.v-mid { color: var(--v-mid); }
 .verdict-badge.v-high { color: var(--v-high); } .verdict-badge.v-release { color: var(--v-release); }
 .verdict-text { margin: 0; font-size: 20px; line-height: 1.45; max-width: 46ch; text-wrap: pretty; }
-.verdict-badge.v-none { font-size: clamp(32px, 4vw, 48px); }
+.verdict-badge:is(.v-none, .v-low, .v-release) { font-size: clamp(32px, 4vw, 48px); }
 .trigger-summary { border-block: 1px solid var(--line2); font-variant-numeric: tabular-nums; }
 .trigger-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 0; }
 .trigger-row + .trigger-row { border-top: 1px solid var(--line); }
@@ -335,7 +335,6 @@ canvas { width: 100%; display: block; }
 .chip { display: inline-block; padding: 2px 10px; border-radius: 12px; border: 1px solid var(--line2); color: var(--text); font-size: 13px; }
 .bra-block { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .verdict-bra { margin: 0; font-size: 15px; color: var(--text); }
-.verdict-bra.cmp-more { color: var(--warn); } .verdict-bra.cmp-less { color: var(--danger); } .verdict-bra.cmp-agree { color: var(--ok); }
 .bra-load { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .bra-load select { width: auto; min-width: 12em; }
 .bra-progress { width: 140px; }

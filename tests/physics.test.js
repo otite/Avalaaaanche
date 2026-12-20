@@ -866,6 +866,37 @@ test('Règle de neige fraîche (Munter) : plancher du verdict', async () => {
   assert(verdictLevel(sim, 1, snap(0.6), { ...p, newSnowRule: false }).level === 'low', 'règle désactivable');
 });
 
+test('Bilan et rosace · cumul sur la période disponible et indices réservés aux vues techniques', async () => {
+  const { verdictMessage } = await import('../js/ui/verdict.js');
+  const { roseSectors, roseTip } = await import('../js/ui/rose.js');
+  const snap = { t: 0, HS: 1, n: 0, hn72: 0.34, ns: { crit: 0.25, cls: 'mid' }, sum: { weak: -1, snWeak: -1 } };
+  const sim = { cols: [{}, { id: 'N', slope: 38 }], snaps: [[], [snap]], events: [], p: DEFAULT_PARAMS };
+  for (const dict of [french, english]) {
+    const t = key => key.split('.').reduce((obj, k) => obj[k], dict);
+    const sector = roseSectors(sim, 0, 'overall', t)[1];
+    const msg = verdictMessage(sector.verdict, 72, t);
+    assert(msg.includes('34 cm') && msg.includes(t('snowThreeDays')), msg);
+    assert(!/25 cm|mod[eè]l|seuil|threshold/i.test(roseTip(sector, msg, t)), 'pas de seuil interne');
+    const partial = verdictMessage(sector.verdict, 16, t);
+    assert(partial.includes('16 h') && !partial.includes(t('snowThreeDays')), partial);
+  }
+});
+
+test('Bilan · distingue une plaque à vent déclenchable des départs spontanés', async () => {
+  const { verdictMessage } = await import('../js/ui/verdict.js');
+  for (const dict of [french, english]) {
+    const t = key => key.split('.').reduce((obj, k) => obj[k], dict);
+    const message = (key, kind, state) => verdictMessage({ key, ev: { kind, depth: 0.28 }, wind: { state } }, 72, t);
+    const wind = message('vHigh', 'slab', 'skier');
+    assert(wind.includes('28 cm') && /vent|wind/.test(wind), wind);
+    const natural = ['slab', 'wet', 'loose'].map(kind => message('vRelease', kind, 'none'));
+    assert(new Set(natural).size === 3 && natural[0].includes('28 cm'), 'mécanismes distincts');
+    for (const text of [...natural, wind, message('vOngoing', 'slab', 'natural')]) {
+      assert(!/undefined|\{|mod[eè]l|\b(SK|Sn|rc)\b/i.test(text), text);
+    }
+  }
+});
+
 test('Métamorphose sèche : taux de SNOWPACK (gradient modéré lent)', async () => {
   const { spRate, ddRate } = await import('../js/physics/metamorphism.js');
   const c = Math.exp(-6000 / 268.15); // −5 °C

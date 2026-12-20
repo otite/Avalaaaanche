@@ -71,7 +71,9 @@ Tous les paramètres, les équations et leurs sources sont dans [docs/PARAMETRES
 
 ## Lire le verdict
 
-Le bandeau et la rosace utilisent le même diagnostic horaire. **Avalanche** signale un départ simulé inscrit au journal. **Instable** reste le niveau minimal à chaque heure où les critères de départ spontané sont réunis ou le test skieur déclenche une plaque. Les alertes liées au chargement, à la neige fraîche et à l’eau liquide peuvent aussi relever le verdict.
+Le bandeau et la rosace donnent la même estimation pour l’heure et le versant choisis. **Peu de signes** laisse ouverte la possibilité d’une instabilité locale. **Départ possible** correspond à un scénario de départ spontané inscrit au journal. Ce scénario ne confirme pas qu’une avalanche a eu lieu. **Instable** reste le niveau minimal tant que les conditions de départ spontané persistent ou qu’une plaque cède au test skieur. Les apports de neige et l’humidification peuvent aussi relever le verdict.
+
+Le cumul de neige comprend les chutes et les dépôts dus au vent. Il porte sur les 72 dernières heures ou sur la durée disponible au début de la série. La hauteur du manteau peut évoluer différemment avec le tassement, la fonte et l’érosion.
 
 Les deux lignes du bandeau distinguent les mécanismes. Lance une simulation directement à l’heure et sur l’exposition choisies. Les deux tests peuvent désigner des couches différentes. Si le retrait de neige est activé, le test skieur porte sur la neige restante.
 
@@ -95,10 +97,10 @@ Ouvre le **Guide des grains** sous la légende pour voir la forme du grain de la
 
 Choisis **Part éolienne** pour voir quelle proportion de la masse solide de chaque couche le modèle attribue au transport par le vent. Le **Profil** et le simulateur indiquent le pourcentage de la couche sélectionnée. Pour une rupture de plaque, le simulateur donne aussi la proportion sur toute la neige au-dessus de la rupture. Ce calcul inclut le surplus de neige redistribuée pendant la chute et la neige arrachée aux autres versants.
 
-Dans **Bilan**, le mode **Plaques à vent** de la rosace distingue plusieurs signaux. Le gris indique que les seuils du modèle ne sont pas atteints. Une pente grise peut avoir un verdict global « Instable ».
+Dans **Bilan**, le mode **Plaques à vent** de la rosace distingue plusieurs signaux. Le gris indique qu’aucun signal net de plaque à vent ou de transport récent ne ressort des données. Une pente grise peut avoir un verdict global « Instable ».
 
-- **Transport récent** correspond à plus de 5 kg/m² de neige érodée puis redéposée en 24 h. Ce cumul exclut le surplus redistribué pendant la chute.
-- **Plaque à vent présente** signale une plaque au-dessus d’une interface évaluée, avec plus de 40 % de masse solide d’origine éolienne. Hors déclenchement, elle doit aussi atteindre les minima d’épaisseur verticale et de densité du modèle, par défaut 10 cm et 100 kg/m³.
+- **Neige récemment transportée par le vent** correspond à plus de 5 kg/m² de neige érodée puis redéposée en 24 h. Ce cumul exclut le surplus redistribué pendant la chute.
+- **Plaque à vent possible** signale une plaque au-dessus d’une interface évaluée, avec plus de 40 % de masse solide d’origine éolienne. Hors déclenchement, elle doit aussi atteindre les minima d’épaisseur verticale et de densité du modèle, par défaut 10 cm et 100 kg/m³.
 - **Skieur** ou **Spontané** indique que le modèle simule un déclenchement de plaque dont la part éolienne dépasse 40 %. Ce seuil sert à décrire la plaque. Les critères mécaniques de déclenchement restent inchangés. Une rupture sur couche fragile persistante garde cette qualification au journal.
 
 Dans **Stratigraphie**, les hachures activables indiquent les couches dépassant individuellement 40 %. Dans **Profil**, l’accolade violette va de la surface au sommet de la couche sous la plaque. Sélectionne le bouton sous le graphique pour rejoindre cette interface. L’épaisseur verticale peut dépasser l’épaisseur mesurée perpendiculairement à la pente dans le simulateur.
