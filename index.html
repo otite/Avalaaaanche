@@ -17,7 +17,10 @@
 <body>
   <header class="topbar">
     <div class="brand"><svg width="32" height="26" viewBox="0 0 42 32" aria-hidden="true"><path fill="currentColor" d="M1 29 16 3l7 12 6-9 12 23Z"/><path fill="var(--bg)" d="m9 20 7-12 5 9-5-3-3 5-1-2zM24 18l5-7 5 10-5-4-2 3Z"/></svg>Avalaaaanche</div>
-    <div class="site-summary" id="siteSummary"></div>
+    <div class="site-summary" id="siteSummary">
+      <div><strong id="siteName"></strong> <span id="siteTerrain"></span></div>
+      <small id="siteDetails"></small>
+    </div>
     <div class="actions">
       <button id="projectsBtn" class="ghost" data-i18n="projects"></button>
       <button id="settingsBtn" class="ghost hidden" data-i18n="settings"></button>
@@ -239,7 +242,7 @@
     <div class="inline project-tools">
       <div class="inline project-heading">
         <div id="resultSiteMap" class="hidden"></div>
-        <div><h1 id="projectTitle"></h1><p id="projectWeather" class="help"></p></div>
+        <div><h1 id="projectTitle"></h1><p id="projectLocation" class="help"></p><p id="projectWeather" class="help"></p></div>
       </div>
       <div class="inline">
         <button data-edit="0" data-i18n="editSite"></button>

@@ -16,7 +16,31 @@ import { simulationCSV } from '../js/analysis/export.js';
 import { sharedProject, encodeProject, decodeProject } from '../js/ui/shareProject.js';
 import { stationNetwork } from '../js/ui/project.js';
 import { massifAt } from '../js/forcing/massifs.js';
+import { fetchLandmark, nearestLandmark } from '../js/forcing/landmarks.js';
 import { bulletinPeriod, bulletinPoints, fetchBulletins } from '../js/forcing/bra.js';
+
+test('Lieu · privilégie le relief proche et ignore les commerces et les communes', () => {
+  const poi = (toponym, type, distance) => ({ properties: { toponym, category: [type], distance } });
+  const other = [poi('La Clusaz', 'administratif', 5), poi('Le Col', 'restaurant', 12), poi('Aiguille', 'pic', 501)];
+  assert.equal(nearestLandmark(other), undefined);
+  const places = [...other, poi('Trou de la Mouche', 'col', 469), poi('Combe de Paccaly', 'vallée', 259)];
+  assert.deepEqual(nearestLandmark(places), { name: 'Combe de Paccaly', distance: 259 });
+  assert.equal(nearestLandmark([...places, poi('Tête de Paccaly', 'sommet', 82)]).name, 'Tête de Paccaly');
+});
+
+test('Lieu · recherche IGN centrée sur le clic et limitée à 500 m', async t => {
+  const controller = new AbortController();
+  const request = t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get('index'), 'poi');
+    assert.deepEqual(JSON.parse(params.get('searchgeom')), { type: 'Circle', coordinates: [6.51, 45.92], radius: 500 });
+    assert.equal(signal, controller.signal);
+    return Response.json({ features: [] });
+  });
+  assert.equal(await fetchLandmark({ latitude: 45.92, longitude: 6.51 }, controller.signal), undefined);
+  assert.equal(await fetchLandmark({ latitude: 47, longitude: -120 }), undefined);
+  assert.equal(request.mock.callCount(), 1);
+});
 
 test('BERA · associe la carte au massif sans rabattre les points hors couverture', () => {
   for (const [latitude, longitude, name] of [
@@ -93,6 +117,9 @@ test('Partage · site, fenêtre, stations et corrections sans les observations n
   assert.ok(hash.length < 1500);
   const copy = await decodeProject(hash);
   assert.deepEqual(copy, project);
+  const near = sharedProject({ ...sharedSession, forcing, placeDistance: 120 }, focus);
+  assert.equal((await decodeProject(await encodeProject(near))).placeDistance, 120);
+  await assert.rejects(encodeProject({ ...near, placeDistance: -1 }));
   assert.deepEqual(copy.stations, ['74001', '73002']);
   assert.deepEqual([copy.start, copy.end], ['2026-01-05', '2026-01-12']);
   assert.deepEqual({ ...DEFAULT_PARAMS, ...copy.params }, sharedSession.params);

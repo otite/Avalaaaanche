@@ -66,7 +66,10 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 [data-theme="light"] .topbar { border-bottom: 2px solid var(--text); }
 .brand { font-family: var(--font-display); font-weight: 700; font-size: 20px; letter-spacing: -0.01em; }
 [data-theme="light"] .brand { font-weight: 600; font-size: 24px; }
-.site-summary { flex: 1 1 320px; display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--muted); font-size: 14px; }
+.site-summary { flex: 1 1 320px; min-width: 0; display: grid; gap: 2px; color: var(--muted); font-size: 14px; }
+.site-summary > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#siteName { color: var(--text); font-weight: 600; }
+#siteDetails { font-size: 12px; font-variant-numeric: tabular-nums; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .status { color: var(--muted); font-size: 13px; }
 .progress { width: 90px; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }

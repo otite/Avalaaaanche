@@ -26,6 +26,8 @@ Le navigateur peut conserver jusqu’à 128 blocs mensuels compressés de 128 Ki
 
 Sélectionne un point sur la carte ou cherche un lieu, puis appuie sur **Analyser le manteau**. Tu peux valider dès la sélection, pendant le chargement. Choisir un autre point annule le lancement précédent.
 
+Le bandeau indique le massif et, si possible, un repère proche. Pour un point sans nom en France métropolitaine, l’application envoie les coordonnées arrondies à quatre décimales au [service de géocodage de l’IGN](https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/geocodage/). Elle privilégie les noms de relief dans un rayon de 500 m. Le point et l’altitude choisis restent inchangés. Sur mobile, touche le nom du lieu pour retrouver les coordonnées et la distance au repère dans **Plus**.
+
 L’altitude est recherchée automatiquement. Open-Meteo et la recherche de stations Météo-France démarrent en parallèle. Le simulateur retient la station recommandée en fonction de la distance, du dénivelé et de la couverture des observations. Si aucune station ne convient ou si la recherche dépasse 15 secondes, l’analyse utilise Open-Meteo seul et l’indique à l’écran.
 
 La stratigraphie s’ouvre sur toute la saison, du 1er novembre à aujourd’hui en UTC, avec le curseur à la dernière heure de la série, qui peut être une prévision. La pente initiale est de 38° pour les huit orientations. Elle reste réglable indépendamment de l’altitude du point.

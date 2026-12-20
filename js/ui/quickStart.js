@@ -20,10 +20,10 @@ export function createQuickStart({ state, range, prepare, launch, customize }) {
     const coordinates = latitude.toFixed(4) + '°, ' + longitude.toFixed(4) + '°';
     const dates = range();
     $('quickPeriod').textContent = dates ? fmtDayISO(dates.start) + ' → ' + fmtDayISO(dates.end) + ' UTC' : '—';
-    $('quickLocation').textContent = phase === 'idle' ? t('quick.choose') : state.placeLabel || coordinates;
+    $('quickLocation').textContent = phase === 'idle' ? t('quick.choose') : state.placeLabel || state.area || coordinates;
     $('quickTerrain').textContent = phase === 'idle' ? t('quick.lead')
       : phase === 'elevation' || phase === 'missing' ? t('quick.' + phase)
-      : altitude + ' m · ' + t('slopeShort') + ' ' + slope + '°';
+      : [state.placeLabel && state.area !== state.placeLabel && state.area, altitude + ' m', t('slopeShort') + ' ' + slope + '°'].filter(Boolean).join(' · ');
     $('quickWeather').textContent = phase === 'ready' ? weatherLabel(state.apiForcing.meta)
       : phase === 'loading' ? t(state.apiBase ? 'quick.stations' : 'quick.model')
       : phase === 'failed' ? t('quick.unavailable') : 'Open-Meteo + Météo-France';

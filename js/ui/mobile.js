@@ -84,16 +84,12 @@ export function createMobileNavigation({ navigate, changeAspect, shiftHour, redr
         $('#mobilePeriod').open = false;
       }
       previousSim = sim; locale = getLang();
-      const fallback = sim.session.src === 'scenario' ? t('presets.' + sim.session.preset)
-        : sim.session.src === 'api' ? sim.p.latitude.toFixed(3) + '°, ' + sim.p.longitude.toFixed(3) + '°' : t('project');
-      $('#mobileName').textContent = sim.session.place || $('#projectName').value.trim() || fallback;
       list.replaceChildren(...sim.cols.map((c,i) => new Option(i ? c.id + ' · ' + c.slope + '°' : t('FLAT'), i)));
       $('#prevHour').setAttribute('aria-label', t('mobile.previous'));
       $('#nextHour').setAttribute('aria-label', t('mobile.next'));
       $('#mobileNav').setAttribute('aria-label', t('mobile.navigation'));
     }
     const col = sim.cols[ci], name = ci ? col.id : t('FLAT');
-    $('#mobileTerrain').textContent = sim.p.altitude + ' m · ' + (ci ? t('slopeShort') + ' ' + col.slope + '°' : name);
     $('#mobileAspect strong').textContent = name;
     $('#mobileAspect').setAttribute('aria-label', t('aspect') + ' · ' + name);
     list.value = String(ci);

@@ -189,6 +189,7 @@ export default {
   legendHH: 'Hand hardness', critical: 'critical layer',
   help: 'Help',
   settings: 'Settings', more: 'More', close: 'Close', slopeShort: 'slope',
+  nearbyLandmark: 'IGN landmark {distance} m away',
   viewSnow: 'Snowpack', viewSlope: 'Slope and skier test', viewBra: 'Bulletin comparison', viewDetails: 'Details',
   mobile: { summary: 'Overview', snow: 'Snowpack', slope: 'Slope', navigation: 'Project views',
     options: 'Language, theme and exports', guide: 'Guide',

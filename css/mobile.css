@@ -159,6 +159,10 @@
   #aspectDialog .tipbox { bottom: 20px; }
   .main :is(.mobile-head,.mobile-title) button { touch-action: manipulation; }
 }
+@media (max-width: 364px) {
+  #mobileProject svg { display: none; }
+  #mobileName { font-size: 14px; }
+}
 @media (max-width: 760px) and (max-height: 510px), (max-width: 960px) and (max-height: 510px) and (pointer: coarse) {
   :root { --dock: calc(100px + env(safe-area-inset-bottom)); --mobile-head: 0px; }
   .mobile-head { position: static; height: auto; padding-block: 6px; }

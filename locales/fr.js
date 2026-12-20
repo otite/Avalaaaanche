@@ -190,6 +190,7 @@ export default {
   // --- accueil ---
   help: 'Aide',
   settings: 'Réglages', more: 'Plus', close: 'Fermer', slopeShort: 'pente',
+  nearbyLandmark: 'Repère IGN à {distance} m',
   viewSnow: 'Manteau neigeux', viewSlope: 'Pente et test skieur', viewBra: 'Comparaison BERA', viewDetails: 'Détails',
   mobile: { summary: 'Bilan', snow: 'Manteau', slope: 'Pente', navigation: 'Vues du projet',
     options: 'Langue, thème et exports', guide: 'Guide',

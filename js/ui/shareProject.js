@@ -35,6 +35,7 @@ function validateParams(params) {
 
 function validate(s) {
   check(object(s) && label(s.name) && label(s.place) && label(s.massif) && !/[<>]/.test(s.massif));
+  if (s.placeDistance != null) check(number(s.placeDistance, 0, 500));
   validateParams(s.params);
   check(day(s.start) && typeof s.multi === 'boolean');
   let hours;
@@ -74,6 +75,7 @@ function validate(s) {
   }
   // Même un lien forgé ne doit pas pouvoir injecter de forçage dans loadSession.
   return { name: s.name, place: s.place, massif: s.massif, params: s.params, src: s.src, multi: s.multi,
+    ...(s.placeDistance != null && { placeDistance: s.placeDistance }),
     window: w, focus: v, start: s.start, ...(s.src === 'api' ? { end: s.end, stations: s.stations }
       : { seed: s.seed, preset: s.preset, segments: s.segments }) };
 }
@@ -84,6 +86,7 @@ export function sharedProject(session, focus) {
   const site = ['latitude', 'longitude', 'altitude', 'slope'];
   const params = Object.fromEntries(Object.entries(session.params).filter(([k, v]) => site.includes(k) || v !== DEFAULT_PARAMS[k]));
   const common = { name, place, massif, params, multi, window, focus };
+  if (session.placeDistance != null) common.placeDistance = session.placeDistance;
   if (/^open-meteo/.test(meta.source)) {
     const stations = (meta.network ?? (meta.station ? [meta.station] : [])).map(s => String(s.id));
     return { ...common, src: 'api', start: iso(records[0].t), end: iso(records.at(-1).t), stations };
