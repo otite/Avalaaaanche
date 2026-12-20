@@ -16,6 +16,7 @@ import { simulationCSV } from '../js/analysis/export.js';
 import { sharedProject, encodeProject, decodeProject } from '../js/ui/shareProject.js';
 import { stationNetwork } from '../js/ui/project.js';
 import { closestHour, projectChanges } from '../js/ui/projectEdits.js';
+import { createSiteHorizon } from '../js/ui/siteHorizon.js';
 import { massifAt } from '../js/forcing/massifs.js';
 import { fetchLandmark, nearestLandmark } from '../js/forcing/landmarks.js';
 import { bulletinPeriod, bulletinPoints, fetchBulletins, snowReference } from '../js/forcing/bra.js';
@@ -162,6 +163,74 @@ test('Partage · site, fenêtre, stations et corrections sans les observations n
   for (const source of ['csv', 'smet']) {
     assert.equal(sharedProject({ ...sharedSession, forcing: { meta: { source } } }, focus), null);
   }
+});
+
+test('Horizon · une requête par point, réponse tardive ignorée et partage du masque', async t => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', (url, { signal }) => new Promise(resolve => {
+    const latitudes = new URL(url).searchParams.get('latitude').split(',');
+    assert.equal(latitudes.length, 97);
+    requests.push({ signal, resolve, latitude: Number(latitudes[0]) });
+  }));
+  const state = { p: { ...sharedSession.params }, horizonStatus: 'idle' };
+  const horizon = createSiteHorizon(state, () => {});
+  const first = horizon.ensure();
+  assert.equal(horizon.ensure(), first);
+  assert.equal(requests.length, 1);
+  horizon.reset();
+  assert.ok(requests[0].signal.aborted);
+  state.p.latitude = 46;
+  const second = horizon.ensure();
+  assert.equal(requests[1].latitude, 46);
+  requests[1].resolve(Response.json({ elevation: Array(97).fill(2000) }));
+  await second;
+  requests[0].resolve(Response.json({ elevation: Array(97).fill(1500) }));
+  await first;
+  assert.equal(state.horizonStatus, 'ready');
+  assert.equal(state.p.horizon.lat, 46);
+  assert.equal(state.p.horizon.sky, 1);
+  await horizon.ensure();
+  assert.equal(requests.length, 2);
+
+  const forcing = { meta: { source: 'open-meteo' },
+    records: [{ t: Date.parse('2026-01-05') }, { t: Date.parse('2026-01-12') }] };
+  const share = () => sharedProject({ ...sharedSession, params: state.p, horizonStatus: state.horizonStatus, forcing }, focus);
+  const active = share();
+  assert.deepEqual((await decodeProject(await encodeProject(active))).params.horizon, state.p.horizon);
+  await assert.rejects(encodeProject({ ...active, horizonStatus: 'off' }));
+  for (const phase of ['off', 'failed']) {
+    horizon.reset(phase);
+    await horizon.ensure();
+    assert.equal(requests.length, 2);
+    const copy = await decodeProject(await encodeProject(share()));
+    assert.equal(copy.horizonStatus, phase);
+    assert.equal(copy.params.horizon, undefined);
+  }
+});
+
+test('Horizon · délai dépassé, données incomplètes, nouvel essai et désactivation', async t => {
+  const state = { p: { ...DEFAULT_PARAMS }, horizonStatus: 'idle' };
+  const horizon = createSiteHorizon(state, () => {}, 20);
+  const request = t.mock.method(globalThis, 'fetch', (url, { signal }) =>
+    new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))));
+  await horizon.ensure();
+  assert.equal(state.horizonStatus, 'failed');
+  assert.equal(state.p.horizon, undefined);
+  assert.equal(horizon.pending, undefined);
+  horizon.reset();
+  const canceled = horizon.ensure();
+  horizon.reset('off');
+  await canceled;
+  assert.equal(state.horizonStatus, 'off');
+  horizon.reset();
+  request.mock.mockImplementation(async () => Response.json({ elevation: [2100] }));
+  await horizon.ensure();
+  assert.equal(state.horizonStatus, 'failed');
+  horizon.reset();
+  request.mock.mockImplementation(async () => Response.json({ elevation: Array(97).fill(2100) }));
+  await horizon.ensure();
+  assert.equal(state.horizonStatus, 'ready');
+  assert.equal(state.p.horizon.angles.length, 16);
 });
 
 test('Partage · le réseau garde son témoin et son ordre, même après reclassement', () => {

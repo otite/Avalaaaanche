@@ -1,6 +1,6 @@
 import { simulationCSV } from './analysis/export.js';
 import { mergeNetwork } from './forcing/network.js';
-import { fetchHorizon } from './terrain/horizon.js';
+import { createSiteHorizon } from './ui/siteHorizon.js';
 import { bindAnalysis, renderAnalysis } from './ui/analysis.js';
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
 import { fmtDate, fmtDay, fmtDayISO, parseDay, clamp } from './core/util.js';
@@ -33,7 +33,7 @@ import { sharedProject, encodeProject, decodeProject } from './ui/shareProject.j
 
 const $ = (s) => document.querySelector(s);
 const state = {
-  p: { ...DEFAULT_PARAMS },
+  p: { ...DEFAULT_PARAMS }, horizonStatus: 'idle',
   src: 'scenario', preset: 'buriedHoar', start: '', seed: 42, segments: [],
   fileForcing: null, apiForcing: null,
   apiBase: null, apiRange: null, mfSource: null, mfStations: [], mfStationId: '', // Open-Meteo brut + station Météo-France
@@ -56,9 +56,13 @@ const mobile = createMobileNavigation({
   shiftHour(delta) { selectHour(state.idx - first + delta); },
   stop() { stopTimeline(); slopePlayer.pause(); },
 });
+const horizon = createSiteHorizon(state, updateHorizon);
 const quick = createQuickStart({
   state, range,
-  prepare: () => downloadWeather(true, false, true),
+  async prepare() {
+    const [weather] = await Promise.all([downloadWeather(true, false, true), horizon.ensure()]);
+    return weather;
+  },
   launch() {
     state.window = { mode: 'all' };
     state.ci = 1;
@@ -74,7 +78,7 @@ const quick = createQuickStart({
     quick.close();
     if (loading) invalidateWeather();
     showStep(0);
-    if (state.p.altitude == null && !picking) requireAltitude();
+    if (!picking && requireAltitude()) horizon.ensure();
   },
 });
 const hide = (selector, hidden) => $(selector).classList.toggle('hidden', hidden);
@@ -122,11 +126,13 @@ function buildParams() {
           if (key === 'altitude') {
             picker?.cancel(); picking = false; siteChanged(true);
             $('#mapInfo').textContent = t('mapHelp');
+            horizon.ensure();
           }
           if (key === 'latitude' || key === 'longitude') {
             $('#placeSearch').value = ''; $('#mapInfo').textContent = t('mapHelp');
             picker?.setView(state.p.latitude, state.p.longitude); siteChanged();
             locateSite();
+            horizon.ensure();
           }
         };
       }
@@ -187,13 +193,11 @@ let picker = null;
 function siteChanged(keepStation = false) {
   picking = false;
   if (!keepStation) {
+    horizon.reset(state.horizonStatus === 'off' ? 'off' : 'idle');
     state.stationChoice = '';
     state.area = massifAt(state.p);
     $('#siteMassif').value = state.area;
   }
-  delete state.p.horizon;
-  $('#demInfo').textContent = '';
-  $('#dem').dataset.i18n = 'dem'; $('#dem').textContent = t('dem');
   invalidateWeather();
 }
 
@@ -338,8 +342,8 @@ function onSitePick({ lat, lon, altitude, label, pending }) {
   state.p.latitude = +lat.toFixed(4);
   state.p.longitude = +lon.toFixed(4);
   state.p.altitude = Number.isFinite(altitude) ? Math.round(altitude) : null;
-  siteChanged();
   if (pending) {
+    siteChanged();
     if (!label) $('#placeSearch').value = '';
     locateSite(label?.split(',')[0]);
   }
@@ -347,12 +351,13 @@ function onSitePick({ lat, lon, altitude, label, pending }) {
   error('');
   buildParams();
   quick.picked(pending, altitude);
+  if (!quick.active && !pending) horizon.ensure();
+  updateHorizon();
   updateSiteSummary();
   const where = `${label ? label + ' · ' : ''}${state.p.latitude.toFixed(4)}°, ${state.p.longitude.toFixed(4)}°`;
   $('#mapInfo').textContent = pending ? `${where} · …`
     : altitude != null ? `${where} · ${state.p.altitude} m (${t('elevFrom')})` : `${where} · ${t('elevErr')}`;
   if (!quick.active && !pending && state.p.altitude == null) requireAltitude();
-  updateEditBar();
 }
 function requireAltitude() {
   if (Number.isFinite(state.p.altitude)) return true;
@@ -624,7 +629,7 @@ function revealIndex() {
 
 // ---------- simulation ----------
 function run(onDone, resume) {
-  if (picking || $('#dem').disabled) { error(t('waitingTerrain')); return; }
+  if (picking || horizon.pending) { error(t('waitingTerrain')); return; }
   if (!requireAltitude()) return;
   let forcing;
   try { forcing = currentForcing(); } catch (e) { error(e.message); return; }
@@ -637,7 +642,8 @@ function run(onDone, resume) {
   quick.close();
   const sim = new Simulation(forcing, state.p);
   sim.session = { src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: structuredClone(state.segments),
-    name: projectName(), place: state.placeLabel, placeDistance: state.placeDistance, massif: $('#siteMassif').value, multi: $('#multi').checked };
+    name: projectName(), place: state.placeLabel, placeDistance: state.placeDistance, massif: $('#siteMassif').value, multi: $('#multi').checked,
+    horizonStatus: state.horizonStatus };
   prepareBra(sim, sim.session.massif);
   state.view = resume?.view ?? 'snow';
   backup = null; visible = null; first = 0; last = sim.recs.length - 1;
@@ -1103,10 +1109,11 @@ function runExample() {
   if (quick.active) {
     quick.close();
     picker?.cancel();
+    if (horizon.pending) horizon.reset();
     picking = false;
     invalidateWeather();
   }
-  if (picking || $('#dem').disabled || loading) { error(t('waitingTerrain')); return; }
+  if (picking || horizon.pending || loading) { error(t('waitingTerrain')); return; }
   showWelcome(false);
   state.window = { mode: 'all' };
   setSource('scenario');
@@ -1216,7 +1223,7 @@ function review() {
     line.append(title, text, edit); box.append(line);
   }
   const p = state.p;
-  row(0, 'terrain', [state.placeLabel || p.latitude + '°, ' + p.longitude + '°', p.altitude + ' m', p.slope + '°', $('#siteMassif').value, p.horizon && t('maskOn')].filter(Boolean).join(' · '));
+  row(0, 'terrain', [state.placeLabel || p.latitude + '°, ' + p.longitude + '°', p.altitude + ' m', p.slope + '°', $('#siteMassif').value, horizonLabel()].filter(Boolean).join(' · '));
   try {
     const f = currentForcing(), records = f.records;
     if (!records.length) throw Error(t('noData'));
@@ -1257,7 +1264,7 @@ function updateEditBar(event) {
   // WebKit peut perdre le clic si le blur du champ remplace le texte sous le doigt.
   const cancel = $('#cancelProject'), label = t(changes.length ? 'cancelEdit' : 'close');
   if (cancel.textContent !== label) cancel.textContent = label;
-  $('#runBtn').disabled = !changes.length || loading || picking || $('#dem').disabled;
+  $('#runBtn').disabled = !changes.length || loading || picking;
 }
 
 function positionEditBar() {
@@ -1302,9 +1309,8 @@ function showStep(index, focus = true) {
   updateSiteSummary();
   if (step === 0) picker?.refresh();
   if (step === 1) updateWeather();
-  if (step === 2) review();
+  updateHorizon();
   positionEditBar();
-  updateEditBar();
   if (focus) { window.scrollTo(0, 0); $('#wizardTitle').focus({ preventScroll: true }); }
 }
 function showResults() {
@@ -1313,6 +1319,7 @@ function showResults() {
   hide('.main', false); hide('#wizard', true); hide('#settingsBtn', false);
   layoutView(state.view, true);
   $('#projectTitle').textContent = state.sim.session.name;
+  hide('#horizonWarning', state.sim.session.horizonStatus !== 'failed');
   if (!state.placeLabel && !landmarkRequest) locateSite();
   else updateSiteSummary();
   updateProjectWeather();
@@ -1344,7 +1351,7 @@ function beginEdit(trigger = document.activeElement) {
     }
   }
   const info = {};
-  for (const id of ['mapInfo','demInfo','apiInfo','mfInfo','fileInfo']) info[id] = $('#' + id).textContent;
+  for (const id of ['mapInfo','apiInfo','mfInfo','fileInfo']) info[id] = $('#' + id).textContent;
   backup = { values: formValues(), info, resume, multi: $('#multi').checked,
     state: { ...state, p: { ...state.p }, segments: structuredClone(state.segments) } };
 }
@@ -1358,6 +1365,7 @@ function cancelEdit() {
   const { resume } = backup;
   cancelLandmark();
   quick.close();
+  horizon.reset();
   cancelWeather(); picking = false; busy(false);
   Object.assign(state, backup.state);
   for (const [id, value] of Object.entries(backup.values)) {
@@ -1367,7 +1375,6 @@ function cancelEdit() {
   for (const [id, value] of Object.entries(backup.info)) $('#' + id).textContent = value;
   $('#multi').checked = backup.multi;
   backup = null;
-  $('#dem').dataset.i18n = state.p.horizon ? 'removeDem' : 'dem';
   picker?.setView(state.p.latitude, state.p.longitude);
   setSource(state.src); showResults(); refreshLang();
   restorePosition(resume);
@@ -1375,7 +1382,7 @@ function cancelEdit() {
 
 async function navigate(index, launch = false) {
   if (loading) return;
-  if (picking || $('#dem').disabled) { error(t('waitingTerrain')); return; }
+  if (picking) { error(t('waitingTerrain')); return; }
   if ((launch || index !== 0) && !requireAltitude()) return;
   if (editing() && !launch) { showStep(index); return; }
   if (index === 2 || launch) {
@@ -1392,7 +1399,15 @@ async function navigate(index, launch = false) {
       if (!f.records.length) throw Error(t('noData'));
     } catch (e) { showStep(1); error(e.message); return; }
   }
-  if (launch) run(null, editing() ? backup.resume : null); else showStep(index);
+  if (!launch) { showStep(index); return; }
+  if (horizon.pending) {
+    const token = version;
+    status(t('demLoading'));
+    await horizon.pending;
+    if (token !== version || step === -1) return;
+    status('');
+  }
+  run(null, editing() ? backup.resume : null);
 }
 
 function sessionData() {
@@ -1531,6 +1546,7 @@ function newProject() {
   beginEdit();
   cancelLandmark();
   quick.open();
+  state.horizonStatus = 'idle';
   if (backup) backup.creating = true;
   state.p = { ...DEFAULT_PARAMS };
   state.placeLabel = ''; state.placeDistance = null; state.fileForcing = null; state.seed = 42; state.window = { mode: 'all' };
@@ -1552,7 +1568,7 @@ function layoutView(requested, opening = false) {
   document.querySelectorAll('#viewTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === view)));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('hidden', v.dataset.view !== view));
   if (!siteVisible && (!mobile.active || view === 'more')) {
-    showSiteMap($('#resultSiteMap'), state.sim.p, () => $('[data-edit="0"]').click());
+    showSiteMap($('#resultSiteMap'), state.sim.p, () => $('.project-tools [data-edit="0"]').click());
   }
 }
 function showView(view) {
@@ -1589,7 +1605,7 @@ function updateSiteSummary() {
   const location = [name, near, gps].filter(Boolean).join(' · ');
   $('#siteSummary').title = [location, terrain, ...details.slice(1)].join(' · ');
   if (!sim) return;
-  set('#projectLocation', location);
+  set('#projectLocation', [location, sim.p.horizon && t('maskOn')].filter(Boolean).join(' · '));
   const preset = sim.session.src === 'scenario' ? t('presets.' + sim.session.preset) : '';
   const shortName = place || $('#projectName').value.trim() || preset || area || gps;
   const slope = state.ci ? p.slope + '°' : t('FLAT');
@@ -1621,7 +1637,45 @@ function selectHour(relative, fromWeather = false) {
 }
 
 // Masque de relief : versant du point (retiré du masque) et part du ciel visible.
-const demText = (h) => fill(t('demInfo'), { slope: Math.round(h.plane.slope), aspect: ASPECT_KEYS[Math.round(h.plane.aspect / 45) % 8], sky: h.sky.toFixed(2) });
+function horizonLabel() {
+  const h = state.p.horizon;
+  if (h) return fill(t('demReady'), { sky: (h.sky * 100).toLocaleString(getLang(), { maximumFractionDigits: 1 }) });
+  const key = { loading: 'demLoading', failed: 'demFailed', off: 'demOff', outdated: 'demOutdated' }[state.horizonStatus];
+  return key ? t(key) : '';
+}
+
+function updateHorizon() {
+  const phase = state.horizonStatus, h = state.p.horizon;
+  const label = horizonLabel();
+  $('#quickHorizon').textContent = label;
+  $('#quickHorizon').className = phase;
+  $('#autoHorizon').checked = phase !== 'off';
+  $('#demInfo').classList.toggle('failed', phase === 'failed');
+  $('#demInfo').textContent = label;
+  hide('#demDetails', !h);
+  if (h) {
+    const directions = getLang() === 'fr' ? 'N NNE NE ENE E ESE SE SSE S SSO SO OSO O ONO NO NNO'
+      : 'N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW';
+    const labels = directions.split(' ');
+    const slope = Math.round(h.plane.slope);
+    if (slope) $('#demInfo').textContent += '. ' + fill(t('demInfo'), {
+      slope, aspect: labels[Math.round(h.plane.aspect / 22.5) % 16],
+    });
+    $('#demAngles').replaceChildren(...h.angles.map((angle, i) => {
+      const cell = document.createElement('span'), dir = document.createElement('small');
+      dir.textContent = labels[i];
+      cell.append(dir, Math.round(angle) + '°');
+      return cell;
+    }));
+  }
+  const sky = $('#pSite [data-param="skyView"] input');
+  sky.disabled = !!h;
+  sky.value = h ? h.sky.toFixed(3) : state.p.skyView;
+  hide('#dem', phase !== 'failed' && phase !== 'outdated');
+  $('#dem').textContent = t(phase === 'failed' ? 'demRetry' : 'dem');
+  if (step === 2) review();
+  updateEditBar();
+}
 
 function bind() {
   bindAnalysis(state);
@@ -1631,22 +1685,10 @@ function bind() {
   $('#verdictNatural').onclick = () => playTrigger('natural');
   $('#verdictSkier').onclick = () => playTrigger('skier');
   $('#multi').onchange = () => { if (state.mfSource) selectStation(state.stationChoice); };
-  $('#dem').onclick = async () => {
-    const btn = $('#dem'), out = $('#demInfo');
-    if (state.p.horizon) {
-      delete state.p.horizon; out.textContent = ''; btn.dataset.i18n = 'dem'; btn.textContent = t('dem'); return;
-    }
-    const params = state.p;
-    const { latitude, longitude } = params;
-    btn.disabled = true; out.textContent = '…'; updateEditBar();
-    try {
-      const profile = await fetchHorizon(latitude, longitude);
-      if (params !== state.p || latitude !== state.p.latitude || longitude !== state.p.longitude) return;
-      state.p.horizon = profile;
-      out.textContent = demText(profile) + ' · ' + profile.angles.map(a => Math.round(a) + '°').join(' ');
-      btn.dataset.i18n = 'removeDem'; btn.textContent = t('removeDem');
-    } catch (e) { out.textContent = t('loadErr') + ' · ' + e.message; }
-    finally { btn.disabled = false; error(''); updateEditBar(); }
+  $('#dem').onclick = $('#autoHorizon').onchange = () => {
+    horizon.reset($('#autoHorizon').checked ? 'idle' : 'off');
+    horizon.ensure();
+    updateHorizon();
   };
   $('#settingsBtn').onclick = e => { beginEdit(e.currentTarget); showStep(2); };
   $('#overviewBtn').onclick = () => { window.scrollTo(0, 0); $('#settingsBtn').focus({ preventScroll: true }); };
@@ -1672,6 +1714,7 @@ function bind() {
   $('#wizard').addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('#placeSearch')) cancelEdit(); });
   document.querySelectorAll('[data-step]').forEach(b => { b.onclick = () => navigate(+b.dataset.step); });
   document.querySelectorAll('[data-edit]').forEach(b => { b.onclick = () => { beginEdit(b); showStep(+b.dataset.edit); }; });
+  $('#horizonWarning').addEventListener('click', () => $('#dem').focus());
   $('#nextBtn').onclick = () => navigate(step + 1);
   $('#backBtn').onclick = () => navigate(step - 1);
   $('#cancelProject').onclick = cancelEdit;
@@ -1818,14 +1861,9 @@ function loadSession(s, filename, shared = false) {
     ? s.window : { mode: 'all' };
   // Un masque enregistré avant la séparation du versant comptait la pente du point comme du relief.
   // Ses altitudes n'ont pas été conservées : il faut le recalculer.
-  if (state.p.horizon && !state.p.horizon.plane) {
-    delete state.p.horizon;
-    $('#dem').dataset.i18n = 'dem';
-    $('#demInfo').textContent = t('demOutdated');
-  } else if (state.p.horizon) {
-    $('#dem').dataset.i18n = 'removeDem';
-    $('#demInfo').textContent = demText(state.p.horizon);
-  }
+  if (state.p.horizon && !state.p.horizon.plane) delete state.p.horizon;
+  state.horizonStatus = state.p.horizon ? 'ready'
+    : ['off', 'failed'].includes(s.horizonStatus) ? s.horizonStatus : 'outdated';
   state.segments = s.segments || state.segments;
   if (shared && s.src === 'api') {
     setDay($('#apiStart'), s.start); setDay($('#apiEnd'), s.end);

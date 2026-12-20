@@ -30,13 +30,15 @@ Le bandeau indique le massif et, si possible, un repère proche. Pour un point s
 
 L’altitude est recherchée automatiquement. Open-Meteo et la recherche de stations Météo-France démarrent en parallèle. Le simulateur retient la station recommandée en fonction de la distance, du dénivelé et de la couverture des observations. Si aucune station ne convient ou si la recherche dépasse 15 secondes, l’analyse utilise Open-Meteo seul et l’indique à l’écran.
 
+L’horizon est calculé en parallèle de la météo à partir du relief Copernicus GLO-90 fourni par Open-Meteo. Le calcul échantillonne 16 directions jusqu’à 9 km. Il estime l’ombre des reliefs voisins et la part de ciel visible. Il exclut la pente locale pour éviter de la compter deux fois. Si les données manquent ou si la requête dépasse 8 secondes, l’analyse continue sans cette ombre, avec le facteur de vue du ciel manuel. L’avertissement permet de réessayer depuis **Terrain**.
+
 La stratigraphie s’ouvre sur toute la saison, du 1er novembre à aujourd’hui en UTC, avec le curseur à la dernière heure de la série, qui peut être une prévision. La pente initiale est de 38° pour les huit orientations. Elle reste réglable indépendamment de l’altitude du point.
 
 ### Personnaliser l’analyse
 
 Ouvre **Personnaliser l’analyse** avant le calcul ou **Réglages** depuis les résultats (dans **Plus** sur mobile) pour accéder à l’assistant.
 
-1. **Terrain** — Choisis un point sur la carte ou saisis ses coordonnées, ajuste l’altitude et la pente, puis vérifie le massif du BERA. Le masque d’horizon reste facultatif. Le bouton d’exemple permet de tester un scénario sans télécharger de météo.
+1. **Terrain** — Choisis un point sur la carte ou saisis ses coordonnées, ajuste l’altitude et la pente, puis vérifie le massif du BERA. Tu peux consulter les hauteurs de l’horizon par direction ou désactiver l’ombre du relief. Le bouton d’exemple permet de tester un scénario sans télécharger de météo.
 2. **Météo** — Choisis un scénario, un fichier ou Open-Meteo. Pour ce dernier, la simulation commence par défaut le 1er novembre et se termine aujourd’hui en UTC. Les dates sont libres. « Chercher les stations proches » charge aussi les données Open-Meteo si nécessaire. Compare les stations sur la carte ou dans la liste. Une suggestion tient compte de la distance, du dénivelé et de la disponibilité des mesures. La fusion réseau reste facultative.
 3. **Validation** — Nomme le projet, vérifie les dates et les cumuls, ajuste les paramètres avancés puis lance la simulation.
 
@@ -135,7 +137,7 @@ Les graphiques suivent le centre de masse sur le profil idéalisé du couloir et
 
 Lance une simulation puis ouvre **Analyse**. Les tableaux détaillent les apports sur 6 à 72 heures et jusqu’à trois interfaces candidates. Tu peux lancer douze variantes jusqu’au curseur, comparer la colonne à plat à une station ou charger une référence CSV pour le versant affiché.
 
-Dans les réglages, le masque d’horizon Copernicus, la fusion de stations et les deux autres méthodes pluie/neige sont facultatifs. Relance le calcul après une modification. La session JSON conserve la météo utilisée, les positions de stations et les paramètres de la simulation. Une session enregistrée avec sa météo se recharge dans l’onglet fichier.
+Les projets enregistrés et les liens partagés conservent le masque d’horizon utilisé ou sa désactivation. Un changement de coordonnées relance le calcul si l’option est active. Un ancien projet sans masque utilisable peut être complété dans **Terrain**. La fusion de stations et les deux autres méthodes pluie/neige restent facultatives. Relance le calcul après une modification. La session JSON conserve la météo utilisée, les positions de stations et les paramètres de la simulation. Une session enregistrée avec sa météo se recharge dans l’onglet fichier.
 
 Consulte [le protocole, les résultats et les limites](docs/VALIDATION.md) et [les mesures d’erreur par hiver au Col de Porte](docs/validation-col-de-porte.csv).
 

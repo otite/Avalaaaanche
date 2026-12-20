@@ -46,15 +46,15 @@ export function horizonProfile(lat, lon, z) {
   };
 }
 
-export async function fetchHorizon(lat, lon) {
+export async function fetchHorizon(lat, lon, signal) {
   const latitude = [lat], longitude = [lon];
   for (let i = 0; i < 16; i++) for (const d of RANGES) {
     latitude.push((lat + d * Math.cos(i * Math.PI / 8) / 111320).toFixed(5));
     longitude.push((lon + d * Math.sin(i * Math.PI / 8) / (111320 * Math.cos(lat * RAD))).toFixed(5));
   }
-  const res = await fetch('https://api.open-meteo.com/v1/elevation?' + new URLSearchParams({ latitude, longitude }));
+  const res = await fetch('https://api.open-meteo.com/v1/elevation?' + new URLSearchParams({ latitude, longitude }), { signal });
   if (!res.ok) throw Error('Open-Meteo ' + res.status);
   const { elevation: z } = await res.json();
-  if (z?.length !== latitude.length || !z.every(Number.isFinite)) throw Error('DEM');
+  if (!Array.isArray(z) || z.length !== latitude.length || !z.every(Number.isFinite)) throw Error('DEM');
   return horizonProfile(lat, lon, z);
 }

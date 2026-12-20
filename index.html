@@ -96,6 +96,7 @@
         <div class="quick-site">
           <h2 id="quickLocation"></h2>
           <div id="quickTerrain"></div>
+          <div id="quickHorizon" role="status"></div>
         </div>
         <div class="quick-detail">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 5h4m2 0h4"/></svg>
@@ -113,8 +114,13 @@
         <h2 data-i18n="secSite"></h2>
         <div id="pSite" class="params"></div>
         <label><span data-i18n="massifPicker"></span><select id="siteMassif"></select></label>
-        <button id="dem" class="ghost" data-i18n="dem"></button>
-        <p class="help" id="demInfo"></p>
+        <label class="check"><input id="autoHorizon" type="checkbox" checked aria-describedby="demInfo"><span data-i18n="autoHorizon"></span></label>
+        <p class="help" id="demInfo" role="status"></p>
+        <details id="demDetails" class="hidden">
+          <summary data-i18n="demAngles"></summary>
+          <div id="demAngles"></div>
+        </details>
+        <button id="dem" class="ghost hidden" data-i18n="dem"></button>
         <p class="help">Copernicus GLO-90 · <a href="https://open-meteo.com/en/docs/elevation-api" target="_blank" rel="noopener">Open-Meteo</a></p>
       </div>
     </div>
@@ -338,6 +344,7 @@
       </div>
     </section>
 
+    <button id="horizonWarning" class="hidden" data-edit="0" data-i18n="demWarning"></button>
     <nav class="viewtabs" id="viewTabs" role="tablist">
       <button role="tab" data-view="snow" aria-selected="true" data-i18n="viewSnow"></button>
       <button role="tab" data-view="slope" aria-selected="false" data-i18n="viewSlope"></button>

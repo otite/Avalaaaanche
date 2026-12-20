@@ -3,12 +3,13 @@ export function projectChanges(original, draft, t) {
   const { state: before, values: old } = original;
   const { state: after, values: next } = draft;
   const changes = [];
+  if (before.p.horizon !== after.p.horizon || before.horizonStatus !== after.horizonStatus) changes.push(t('autoHorizon'));
   for (const key of new Set([...Object.keys(before.p), ...Object.keys(after.p)])) {
     const a = before.p[key], b = after.p[key];
-    if (a === b) continue;
+    if (key === 'horizon' || a === b) continue;
     if (key === 'slope') changes.push(t('slopeChange') + ' · ' + a + '° → ' + b + '°');
     else if (key === 'altitude') changes.push(t('altitude') + ' · ' + a + ' → ' + (b ?? '—'));
-    else changes.push(t(key === 'horizon' ? 'dem' : key));
+    else changes.push(t(key));
   }
   if (old.projectName.trim() !== next.projectName.trim()) changes.push(t('projectName'));
   if (old.siteMassif !== next.siteMassif) changes.push(t('massifPicker'));
