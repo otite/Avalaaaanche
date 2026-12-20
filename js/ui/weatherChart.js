@@ -1,3 +1,4 @@
+import { bulletinPoints } from '../forcing/bra.js';
 import { clamp, fmtDate } from '../core/util.js';
 import { setup, chartColors as C } from './charts.js';
 import { getLang, t } from './i18n.js';
@@ -45,7 +46,7 @@ function layout(width, data, n, hidden) {
   const lanes = {};
   for (const [id, unit] of groups) {
     const [min, max] = domains[id];
-    const height = { depth: data.obs.size && data.bra.size ? 150 : 116, temperature: 76, precip: 76, wind: 56 }[id];
+    const height = { depth: data.obs.size ? 150 : 116, temperature: 76, precip: 76, wind: 56 }[id];
     const bottom = y + height;
     lanes[id] = { top: y, bottom, height, min, max, unit,
       y: v => bottom - height * (v - min) / (max - min) };
@@ -158,10 +159,20 @@ export function createWeatherChart(canvas, select) {
   let sim, aspect, bulletin, data, g, image, key, current = 0, hover = null, drag = null;
   let number;
 
+  function bulletinLabel() {
+    const { phase, total, n } = bulletin;
+    if (phase === 'loading' && total) return Math.floor(100 * n / total) + ' %';
+    if (phase !== 'ready') return t('braState.' + phase);
+    if (data.bra.size) return data.bra.size === 1 ? t('braSingle') : t('braCount').replace('{n}', data.bra.size);
+    const above = bulletin.snow.length && bulletin.snow.every(h => h.levels.every(l => l.alt < sim.p.altitude));
+    return t(above ? 'braState.altitude' : 'braState.missing');
+  }
+
   function entry(name, unit, parent) {
     const button = document.createElement('button'), swatch = document.createElement('i');
     const label = document.createElement('span'), value = document.createElement('strong');
     button.type = 'button'; button.dataset.series = name;
+    if (name === 'bra') button.disabled = !data.bra.size;
     button.style.setProperty('--series', color(name));
     swatch.setAttribute('aria-hidden', 'true');
     label.textContent = t(labels[name]);
@@ -183,7 +194,7 @@ export function createWeatherChart(canvas, select) {
       group.style.setProperty('--lane', g.lanes[id].height + 'px');
       for (const name of names) {
         if (name === 'flat' && aspect === 0) continue;
-        if (data[name] instanceof Map && !data[name].size) continue;
+        if (name !== 'bra' && data[name] instanceof Map && !data[name].size) continue;
         entry(name, unit, group);
       }
       legend.append(group);
@@ -198,8 +209,18 @@ export function createWeatherChart(canvas, select) {
     const station = sim.forcing?.meta?.station;
     const details = [t('meteoWater')];
     if (data.obs.size && station) details.push(t('meteoStation') + ' ' + station.nom + ' (' + Math.round(station.alt) + ' m)');
-    if (data.bra.size) details.push(t('meteoBulletin') + ' ' + bulletin.massif);
+    if (bulletin.massif) details.push(t('meteoBulletin') + ' ' + bulletin.massif);
+    if (data.bra.size) details.push(t('braMorning'));
+    if (bulletin.failed && bulletin.phase === 'ready') details.push(t('braPartial'));
     source.textContent = details.join(' · '); notes.append(source);
+    if (bulletin.failed || bulletin.phase === 'error') {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'ghost';
+      retry.textContent = t('braRetry');
+      retry.onclick = () => $('braLoad').click();
+      notes.append(retry);
+    }
   }
 
   function paint() {
@@ -225,7 +246,8 @@ export function createWeatherChart(canvas, select) {
     $('meteoTime').textContent = fmtDate(sim.metLog[i].t) + t('tzSuffix');
     for (const [name, { value, unit }] of values) {
       const v = read(data, name, i);
-      if (hidden.has(name)) value.textContent = t('meteoMasked');
+      if (name === 'bra' && (!data.bra.size || (!hidden.has(name) && !Number.isFinite(v)))) value.textContent = bulletinLabel();
+      else if (hidden.has(name)) value.textContent = t('meteoMasked');
       else if (!unit) value.textContent = v ? '×' + v : '';
       else value.textContent = Number.isFinite(v) ? number.format(v) + ' ' + unit : '—';
     }
@@ -241,7 +263,9 @@ export function createWeatherChart(canvas, select) {
     g = layout(canvas.clientWidth || 300, data, sim.metLog.length, hidden);
     image = plot(canvas, g, sim, data, hidden);
     if (!values.size) buildLegend();
-    for (const [name, { button }] of values) button.setAttribute('aria-pressed', String(!hidden.has(name)));
+    for (const [name, { button }] of values) {
+      if (!button.disabled) button.setAttribute('aria-pressed', String(!hidden.has(name)));
+    }
     reset.disabled = !hidden.size;
     paint();
   }
@@ -297,18 +321,23 @@ export function createWeatherChart(canvas, select) {
     hover = null; select(clamp(target, 0, end));
   };
   return {
+    progress(bra) {
+      if (bulletin !== bra || !values.has('bra') || (data.bra.size && hidden.has('bra'))) return;
+      if (!data.bra.has(hover ?? current)) values.get('bra').value.textContent = bulletinLabel();
+    },
     reset() {
+      hidden.delete('bra');
       sim = bulletin = data = g = image = hover = drag = null;
       values.clear();
       canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
     },
-    update(next, ci, index, bra, points) {
+    update(next, ci, index, bra) {
       if (!next?.metLog.length) return;
       current = index;
-      const signature = [next.metLog.length, canvas.clientWidth, window.devicePixelRatio, getLang(), document.documentElement.dataset.theme].join('|');
+      const signature = [next.metLog.length, canvas.clientWidth, window.devicePixelRatio, getLang(), document.documentElement.dataset.theme, bra.phase, bra.snow.length].join('|');
       if (sim === next && ci === aspect && bulletin === bra && signature === key) { paint(); return; }
       sim = next; aspect = ci; bulletin = bra; key = signature; hover = null;
-      data = weatherSeries(sim, ci, points);
+      data = weatherSeries(sim, ci, bulletinPoints(bra.snow, sim.p.altitude, ci ? sim.cols[ci].id : 'FLAT'));
       canvas.setAttribute('aria-valuemin', 0);
       canvas.setAttribute('aria-valuemax', sim.metLog.length - 1);
       values.clear(); redraw();

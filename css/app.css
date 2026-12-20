@@ -416,6 +416,9 @@ canvas { width: 100%; display: block; }
 .timeline :is([data-series=snow],[data-series=rain]) i { border: 0; width: 12px; height: 12px; background: var(--series); border-radius: 2px; }
 .timeline [data-series=obs] i { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--series); }
 .timeline [data-series=bra] i { width: 10px; height: 10px; border: 2px solid var(--series); transform: rotate(45deg); }
+.timeline [data-series=bra]:disabled { opacity: 1; color: var(--muted); background: transparent; }
+.timeline [data-series=bra]:disabled strong { font-size: 12px; font-weight: 400; white-space: normal; }
+#braDayInfo:empty { display: none; }
 .timeline :is([data-series=here],[data-series=other]) i { border: 5px solid transparent; border-bottom: 0; border-top: 9px solid var(--series); width: 0; }
 .timeline [data-series=other] i { opacity: .55; }
 .timeline [data-series][aria-pressed=false] { color: var(--muted); }

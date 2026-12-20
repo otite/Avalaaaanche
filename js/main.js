@@ -9,7 +9,8 @@ import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forc
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
 import { departementsAround } from './forcing/meteofrance.js';
 import { searchHourly } from './forcing/stationArchive.js';
-import { listMassifs, fetchBulletins, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, parisNoon, snowSeries, ASPECT_KEYS } from './forcing/bra.js';
+import { listMassifs, massifKey, bulletinPeriod, snowSeries, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, parisNoon, ASPECT_KEYS } from './forcing/bra.js';
+import { massifAt, massifNames } from './forcing/massifs.js';
 import { braDialogHTML } from './ui/braDialog.js';
 import { runSimulation } from './terrain/runSimulation.js';
 import { Simulation, decodeSnapshot } from './terrain/simulation.js';
@@ -178,7 +179,10 @@ const refreshDayFields = () => ['#scStart', '#apiStart', '#apiEnd'].forEach((id)
 let picker = null;
 function siteChanged(keepStation = false) {
   picking = false;
-  if (!keepStation) state.stationChoice = '';
+  if (!keepStation) {
+    state.stationChoice = '';
+    $('#siteMassif').value = massifAt(state.p);
+  }
   delete state.p.horizon;
   $('#demInfo').textContent = '';
   $('#dem').dataset.i18n = 'dem'; $('#dem').textContent = t('dem');
@@ -575,10 +579,7 @@ function run(onDone) {
   const sim = new Simulation(forcing, state.p);
   sim.session = { src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: structuredClone(state.segments),
     name: projectName(), place: state.placeLabel, massif: $('#siteMassif').value, multi: $('#multi').checked };
-  $('#braMassif').value = sim.session.massif;
-  if (state.bra && (state.bra.massif !== sim.session.massif || state.sim?.t0 !== sim.t0 || state.sim?.recs.length !== sim.recs.length)) {
-    state.bra = null; $('#braInfo').textContent = '';
-  }
+  prepareBra(sim, sim.session.massif);
   state.view = 'snow';
   backup = null; visible = null; first = 0; last = sim.recs.length - 1;
   const locked = document.querySelectorAll('#settingsBtn, [data-edit], #saveResult, #shareResult, #projectsBtn, #sessionFile, #exampleBtn');
@@ -612,6 +613,7 @@ function run(onDone) {
       status(`${t('done')} · ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim.events.length} ${t('events')}`, false, true);
       render();
       if (typeof onDone === 'function') onDone();
+      loadBra();
     }
   }).catch(err => {
     if (sim !== state.sim) return;
@@ -695,11 +697,7 @@ function render() {
   const ci = state.ci;
   const colId = sim ? sim.cols[ci].id : '';
   $('#aspectLabel').textContent = sim ? `${t('aspect')} : ${ci === 0 ? t('FLAT') : colId}${ci ? ' · ' + sim.p.slope + '°' : ''}` : '';
-  // hauteurs de neige du BERA à l'altitude du site, pour l'orientation affichée (relevé du matin)
-  const braPts = state.bra && sim ? state.bra.snow
-    .map((h) => ({ t: Date.parse(h.date + 'T06:00:00Z'), v: braHsFor(h.levels, sim.p.altitude, ci === 0 ? 'FLAT' : colId) }))
-    .filter((p) => p.v != null).map((p) => ({ t: p.t, HS: p.v / 100 })) : [];
-  if (!mobile.active || state.view === 'weather') weatherChart.update(visible || sim, ci, idx - first, state.bra, braPts);
+  renderWeather();
   if (!mobile.active || state.view === 'snow' || state.view === 'more') snowCharts.update(visible || sim, ci, idx - first, state.colorBy, sim.t0);
   const snap = sim.snaps[ci][idx];
   $('#timeLabel').textContent = snap ? fmtDate(snap.t) + t('tzSuffix') : '—';
@@ -715,14 +713,25 @@ function render() {
   else slopePlayer.pause();
 }
 
+function renderWeather() {
+  if (step !== -1 || (mobile.active && state.view !== 'weather')) return;
+  const sim = visible || state.sim;
+  weatherChart.update(sim, state.ci, clamp(state.idx - first, 0, sim.metLog.length - 1), state.bra);
+}
+
+// La comparaison quotidienne ne dépend pas de l'heure sélectionnée.
+let lastComparison;
 // Confrontation jour par jour : BERA du jour (risque à l'altitude du site, pentes sensibles, hauteur de neige)
 // et simulation (verdict à midi heure de Paris pour l'orientation affichée, hauteur de neige du matin).
 function renderBraTable() {
   const el = $('#braTable');
   const sim = state.sim, bra = state.bra;
-  if (!sim || !bra) {
+  const key = [bra, bra?.phase, state.ci, getLang()];
+  if (lastComparison && key.every((part, i) => part === lastComparison[i])) return;
+  lastComparison = key;
+  if (!sim || !bra?.bulletins.length) {
     $('#braSummary').textContent = '';
-    el.innerHTML = `<p class="help">${t(sim ? 'braEmpty' : 'noData')}</p>`;
+    el.textContent = t('braState.' + (bra?.phase === 'ready' ? 'empty' : bra?.phase || 'outside'));
     return;
   }
   const ci = state.ci, col = sim.cols[ci], alt = sim.p.altitude;
@@ -747,7 +756,7 @@ function renderBraTable() {
       + `<td><span class="vchip v-${level}">${t('vLevel.' + level)}</span></td>`
       + `<td class="cmp-${cmp || 'none'}">${cmp ? t('braCmpShort.' + cmp) : '—'}</td>`
       + `<td>${hsB == null ? '—' : Math.round(hsB) + ' cm'}</td><td>${hsS == null ? '—' : hsS + ' cm'}</td>`
-      + `<td class="bra-title">${b.title}</td></tr>`;
+      + `<td class="bra-title">${b.title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</td></tr>`;
   }).join('');
   const n = counts.agree + counts.more + counts.less;
   $('#braSummary').textContent = ci === 0 ? t('braPickAspect')
@@ -858,6 +867,83 @@ function renderTriggers({ natural, skier, key, level }) {
 }
 
 // ---------- BERA (bulletin d'estimation du risque d'avalanche) ----------
+// Le projet reste consultable pendant la lecture des archives. Une seule
+// requête de période est active, même en cas de changement rapide de massif.
+let braRequest;
+function prepareBra(sim, massif) {
+  braRequest?.abort();
+  braRequest = new AbortController();
+  sim.session.massif = massif;
+  selectMassif($('#braMassif'), massif);
+  state.bra = { massif, phase: massif ? 'loading' : 'outside', bulletins: [], snow: [], n: 0, total: 0 };
+  $('#braDayInfo').textContent = '';
+  $('#braDay').disabled = !massif;
+  showBraStatus();
+}
+
+function showBraStatus() {
+  const bra = state.bra;
+  if (!bra) return;
+  const { phase, n, total, massif, bulletins, failed } = bra;
+  const pending = phase === 'loading';
+  const bar = $('#braBar');
+  bar.parentElement.classList.toggle('hidden', !pending);
+  bar.style.transform = 'scaleX(' + (total ? n / total : 0) + ')';
+  $('#braLoad').disabled = !massif || pending;
+  $('#braLoad').textContent = t(failed || phase === 'error' ? 'braRetry' : 'braLoad');
+  const message = pending ? fill(t('braLoading'), { n, tot: total || '…' })
+    : phase === 'ready' ? fill(t('braLoaded'), { n: bulletins.length, massif })
+    : t('braState.' + phase);
+  $('#braInfo').textContent = message + (failed && phase === 'ready' ? ' · ' + fill(t('braFailed'), { n: failed }) : '');
+}
+
+async function loadBra() {
+  const sim = state.sim, bra = state.bra;
+  if (!sim?.done || !bra?.massif) return;
+  const { signal } = braRequest;
+  try {
+    let shown = 0;
+    const data = await bulletinPeriod(bra.massif, parisDay(sim.t0), parisDay(sim.recs.at(-1).t), (n, total, received) => {
+      if (signal.aborted) return;
+      bra.n = n;
+      bra.total = total;
+      showBraStatus();
+      // Montrer les premiers losanges sans attendre une saison complète.
+      if (n < total && received.length && (!shown || received.length >= shown + 7)) {
+        shown = received.length;
+        bra.snow = snowSeries(received);
+        renderWeather();
+      } else weatherChart.progress(bra);
+    }, signal);
+    if (signal.aborted) return;
+    Object.assign(bra, data);
+    bra.phase = data.bulletins.length || data.snow.length ? 'ready' : data.failed ? 'error' : 'empty';
+  } catch {
+    if (signal.aborted) return;
+    bra.phase = 'error';
+  }
+  showBraStatus();
+  render();
+}
+
+function populateMassifs(extra = []) {
+  const options = new Map(massifNames.map(name => [massifKey(name), name]));
+  for (const name of extra) if (!options.has(massifKey(name))) options.set(massifKey(name), name);
+  for (const id of ['#siteMassif', '#braMassif']) {
+    const list = $(id), saved = list.value;
+    const none = new Option(t('braChoose'), '');
+    none.dataset.i18n = 'braChoose';
+    list.replaceChildren(none, ...[...options.values()].sort((a, b) => a.localeCompare(b, 'fr')).map(m => new Option(m, m)));
+    selectMassif(list, saved);
+  }
+}
+
+function selectMassif(list, name) {
+  const item = [...list.options].find(o => massifKey(o.value) === massifKey(name));
+  if (item) list.value = item.value;
+  else list.add(new Option(name, name, false, true));
+}
+
 // BERA du jour sélectionné (curseur de temps), dans une fenêtre. Pris parmi les bulletins déjà chargés
 // pour la comparaison, sinon téléchargé à la demande pour le massif choisi.
 async function openBraDay() {
@@ -866,29 +952,35 @@ async function openBraDay() {
   const massif = $('#braMassif').value;
   if (!massif) return;
   const btn = $('#braDay');
+  const { signal } = braRequest;
   btn.disabled = true;
-  $('#braInfo').textContent = fill(t('braDayLoading'), { massif, day: fmtDay(Date.parse(day + 'T12:00:00Z')) });
+  $('#braDayInfo').textContent = fill(t('braDayLoading'), { massif, day: fmtDay(Date.parse(day + 'T12:00:00Z')) });
   try {
     const known = state.bra?.massif === massif ? state.bra.bulletins.find((b) => b.valid === day) : null;
-    const b = known || await fetchBulletinFor(massif, day);
-    if (!b) { $('#braInfo').textContent = fill(t('braDayNone'), { massif, day: fmtDay(Date.parse(day + 'T12:00:00Z')) }); return; }
-    $('#braInfo').textContent = '';
+    const b = known || await fetchBulletinFor(massif, day, signal);
+    if (signal.aborted) return;
+    if (!b) { $('#braDayInfo').textContent = fill(t('braDayNone'), { massif, day: fmtDay(Date.parse(day + 'T12:00:00Z')) }); return; }
+    $('#braDayInfo').textContent = '';
     const dlg = $('#braDialog');
     dlg.innerHTML = braDialogHTML(b, { t, fill, lang: getLang() });
     dlg.showModal();
     dlg.scrollTop = 0;
-  } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
-  finally { btn.disabled = false; }
+  } catch (err) { if (!signal.aborted) $('#braDayInfo').textContent = `${t('loadErr')} : ${err.message}`; }
+  finally { if (!signal.aborted) btn.disabled = false; }
 }
 
 const braFor = (t) => state.bra?.bulletins.find((b) => b.valid === parisDay(t)) || null;
 const aspectsList = (b) => ASPECT_KEYS.filter((k) => b.aspects[k]).join(', ');
-// Ligne du verdict : ce que dit le BERA pour la même journée, et l'écart avec la simulation.
+// Ligne du verdict pour la journée sélectionnée.
 function renderBraLine(snap) {
   const el = $('#verdictBra');
   const b = state.bra && braFor(snap.t);
-  if (!state.bra) { el.textContent = ''; el.className = 'verdict-bra hidden'; return; }
-  if (!b) { el.textContent = fill(t('braNoDay'), { massif: state.bra.massif }); el.className = 'verdict-bra'; return; }
+  if (!state.bra?.bulletins.length) { el.textContent = ''; el.className = 'verdict-bra hidden'; return; }
+  if (!b) {
+    el.textContent = state.bra.failed ? t('braPartial') : fill(t('braNoDay'), { massif: state.bra.massif });
+    el.className = 'verdict-bra';
+    return;
+  }
   const alt = state.sim.p.altitude, col = state.sim.cols[state.ci];
   const risk = riskAt(b, alt);
   const parts = [fill(t('braLine'), { massif: b.massif, risk, alt, max: b.risk.max })];
@@ -1469,38 +1561,20 @@ function bind() {
   for (const id of ['#apiStart','#apiEnd']) $(id).addEventListener('change', datesChanged);
   $('#apiFetch').onclick = () => downloadWeather(!!state.stationChoice, true);
   $('#mfSearch').onclick = () => downloadWeather(true);
-  listMassifs().then((ms) => {
-    if (!ms.length) return;
-    for (const id of ['#braMassif', '#siteMassif']) {
-      const saved = $(id).value || localStorage.getItem('ava.braMassif') || 'Aravis';
-      $(id).replaceChildren(...ms.map(m => new Option(m, m, false, m === saved)));
-    }
-  }).catch(() => {});
+  listMassifs().then(populateMassifs).catch(() => {});
   $('#braMassif').onchange = () => {
-    $('#siteMassif').value = $('#braMassif').value;
-    if (state.sim) state.sim.session.massif = $('#braMassif').value;
-  };
-  $('#braLoad').onclick = async () => {
-    const sim = state.sim;
-    if (!sim?.done) { $('#braInfo').textContent = t('braNeedSim'); return; }
     const massif = $('#braMassif').value;
-    localStorage.setItem('ava.braMassif', massif);
-    const start = parisDay(sim.t0), end = parisDay(sim.recs[sim.recs.length - 1].t);
-    const bar = $('#braBar'), box = bar.parentElement, btn = $('#braLoad');
-    bar.style.transform = 'scaleX(0)'; box.classList.remove('hidden'); btn.disabled = true;
-    $('#braInfo').textContent = fill(t('braLoading'), { n: 0, tot: '…' });
-    try {
-      const bulletins = await fetchBulletins(massif, start, end, (n, tot) => {
-        $('#braInfo').textContent = fill(t('braLoading'), { n, tot });
-        bar.style.transform = `scaleX(${(n / tot).toFixed(3)})`;
-      });
-      if (state.sim !== sim) return;
-      state.bra = { massif, bulletins, snow: snowSeries(bulletins) };
-      $('#braInfo').textContent = fill(t('braLoaded'), { n: bulletins.length, massif })
-        + (bulletins.failed ? ` · ${fill(t('braFailed'), { n: bulletins.failed })}` : '');
-      render();
-    } catch (err) { $('#braInfo').textContent = `${t('loadErr')} : ${err.message}`; }
-    finally { box.classList.add('hidden'); btn.disabled = false; }
+    selectMassif($('#siteMassif'), massif);
+    if (!state.sim) return;
+    prepareBra(state.sim, massif);
+    render();
+    loadBra();
+  };
+  $('#braLoad').onclick = () => {
+    if (!state.sim?.done) return;
+    prepareBra(state.sim, $('#braMassif').value);
+    render();
+    loadBra();
   };
   $('#braDay').onclick = openBraDay;
   $('#braDialog').addEventListener('click', (e) => { if (e.target.id === 'braDialog' || e.target.id === 'braDlgClose') $('#braDialog').close(); });
@@ -1560,13 +1634,7 @@ function loadSession(s, filename, shared = false) {
   $('#mapInfo').textContent = t('mapHelp');
   $('#projectName').value = s.name || '';
   $('#multi').checked = !!s.multi;
-  if (s.massif) {
-    for (const id of shared ? ['#siteMassif', '#braMassif'] : ['#siteMassif']) {
-      const list = $(id);
-      if ([...list.options].some(o => o.value === s.massif)) list.value = s.massif;
-      else if (shared) list.add(new Option(s.massif, s.massif, false, true));
-    }
-  }
+  selectMassif($('#siteMassif'), s.massif || massifAt(state.p));
   state.fileForcing = null;
   $('#forcingFile').value = ''; $('#fileInfo').textContent = '';
   if (records?.length && s.forcing.meta) {
@@ -1608,7 +1676,7 @@ function refreshLang() {
   $('#playBtn').setAttribute('aria-label', t(state.playing ? 'pause' : 'play'));
   refreshDayFields();
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === getLang()));
-  apply(); buildPresetSelect(); buildParams(); renderSegments();
+  apply(); showBraStatus(); buildPresetSelect(); buildParams(); renderSegments();
   updateThemeBtn();
   if (step !== -1) showStep(step, false);
   else if (state.sim?.done) {
@@ -1622,8 +1690,8 @@ function refreshLang() {
 function init() {
   const [start, end] = periods().season;
   setDay($('#apiEnd'), end); setDay($('#apiStart'), start);
-  const massif = localStorage.getItem('ava.braMassif') || 'Aravis';
-  for (const id of ['#braMassif', '#siteMassif']) $(id).add(new Option(massif, massif));
+  populateMassifs();
+  $('#siteMassif').value = massifAt(state.p);
   setLang(getLang());
   buildPresetSelect();
   loadPreset(state.preset);

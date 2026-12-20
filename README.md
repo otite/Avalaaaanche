@@ -42,6 +42,10 @@ La période affichée cadre les graphiques météo et stratigraphie, le curseur 
 
 Dans **Météo et hauteur de neige**, les légendes affichent les valeurs de l’heure survolée ou sélectionnée. Clique sur une légende pour masquer une série et sur **Tout afficher** pour les rétablir. Un clic ou un glissement sur le tracé déplace le curseur de toute l’analyse. Au clavier, utilise les flèches pour avancer ou reculer d’une heure, Maj + flèche pour 24 heures et Début/Fin pour les bornes. Les barres empilent les fractions de neige et de pluie en équivalent eau. Les mesures de la station et les hauteurs du BERA restent ponctuelles.
 
+Les BERA se chargent en arrière-plan dès que les résultats sont disponibles. La carte choisit le massif à partir des [contours de Météo-France](https://www.data.gouv.fr/datasets/archive-des-bulletins-avalanches) du 26 novembre 2026 (Licence Ouverte 2.0). Vérifie ce choix près des limites. En dehors des contours, sélectionne un massif pour lancer le chargement. Tu peux modifier ce choix dans **Bilan** ou **Comparaison BERA** puis actualiser les archives si nécessaire.
+
+Les losanges orange indiquent les hauteurs du matin, positionnées à 06 h UTC. Le calcul tient compte de l’altitude et de l’exposition. Au-dessus du dernier niveau publié, aucune hauteur n’est extrapolée. La légende BERA indique l’avancement, puis le nombre de relevés visibles ou la hauteur en centimètres à l’heure du relevé. Les bulletins et les relevés peuvent couvrir des jours différents. Un changement de massif annule la lecture précédente. Ces données servent à la comparaison, sans modifier la météo ni les calculs du manteau.
+
 Depuis les résultats, ouvre directement le terrain, la météo ou les réglages. « Annuler les modifications » ramène à la simulation précédente. « Enregistrer le résultat » ajoute une copie des entrées du projet dans le navigateur (IndexedDB). « Mes projets » permet de rouvrir cette copie et de relancer le calcul avec la météo enregistrée. Exporte la session JSON pour la transférer ou la conserver après suppression des données du navigateur.
 
 ## Partager un projet

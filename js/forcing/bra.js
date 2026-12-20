@@ -90,21 +90,30 @@ export function hsAt(levels, alt, side) {
 }
 
 // Texte d'une URL avec délai maximal (réponse et lecture du corps) et une nouvelle tentative :
-// le serveur laisse parfois une requête sans réponse. Renvoie null si le statut n'est pas 2xx.
-async function fetchText(url, ms = 15000, tries = 2) {
+// le serveur laisse parfois une requête sans réponse. Un fichier non publié (404) est distinct d’un échec de téléchargement.
+async function fetchText(url, signal, ms = 15000, tries = 2) {
   for (let k = 1; ; k++) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), ms);
+    signal?.throwIfAborted();
+    const ctl = new AbortController(), abort = () => ctl.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const timer = setTimeout(abort, ms);
     try {
       const r = await fetch(url, { signal: ctl.signal });
-      return r.ok ? await r.text() : null;
-    } catch (e) { if (k >= tries) throw e; } finally { clearTimeout(timer); }
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.text();
+    } catch (e) {
+      if (signal?.aborted || k >= tries) throw e;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    }
   }
 }
 
 // Liste des fichiers XML d'un jour (index de répertoire HTML).
-async function listDay(iso) {
-  const html = await fetchText(`${BASE}/${dayPath(iso)}/xml/`);
+async function listDay(iso, signal) {
+  const html = await fetchText(`${BASE}${dayPath(iso)}/xml/`, signal);
   if (!html) return [];
   return [...html.matchAll(/href="([^"]+\.xml)"/g)].map((m) => decodeURIComponent(m[1].split('/').pop()));
 }
@@ -134,39 +143,50 @@ export async function listMassifs(today = new Date().toISOString().slice(0, 10))
 
 const cache = new Map();
 // Bulletin d'un massif rédigé le jour iso (le dernier publié ce jour-là, s'il y en a plusieurs).
-export async function fetchBulletin(massif, iso) {
+export async function fetchBulletin(massif, iso, signal) {
   const key = massifKey(massif), k = `${key}|${iso}`;
   if (cache.has(k)) return cache.get(k);
-  const files = (await listDay(iso)).filter((f) => massifKey(fileMassif(f)) === key)
+  const files = (await listDay(iso, signal)).filter((f) => massifKey(fileMassif(f)) === key)
     .sort((a, b) => fileStamp(a).localeCompare(fileStamp(b)));
   let b = null;
   if (files.length) {
     const name = files[files.length - 1];
-    const xml = await fetchText(`${BASE}/${dayPath(iso)}/xml/${encodeURIComponent(name)}`);
-    if (xml) { b = parseBRA(xml); b.url = `${BASE}/${dayPath(iso)}/xml/${encodeURIComponent(name)}`; }
+    const url = `${BASE}${dayPath(iso)}/xml/${encodeURIComponent(name)}`;
+    const xml = await fetchText(url, signal);
+    if (xml) { b = parseBRA(xml); b.url = url; }
   }
-  cache.set(k, b);
+  // Réessayer les journées manquantes quand les archives sont mises à jour.
+  if (b) cache.set(k, b);
   return b;
 }
 
 // Bulletin valable le jour iso (rédigé la veille).
-export const fetchBulletinFor = (massif, iso) => fetchBulletin(massif, addDays(iso, -1));
+export const fetchBulletinFor = (massif, iso, signal) => fetchBulletin(massif, addDays(iso, -1), signal);
 
 // Bulletins valables sur la période [start, end] : rédigés de start−1 à end−1.
-// 8 requêtes en parallèle au plus ; un jour en échec est simplement absent (failed le compte).
-export async function fetchBulletins(massif, start, end, onProgress = () => {}) {
+// 4 requêtes en parallèle au plus ; un jour en échec est simplement absent (failed le compte).
+export async function fetchBulletins(massif, start, end, onProgress = () => {}, signal) {
   const days = [];
   for (let d = addDays(start, -1); d <= addDays(end, -1); d = addDays(d, 1)) days.push(d);
+  days.reverse(); // Les bulletins récents couvrent aussi les hauteurs des jours précédents.
   const out = [];
   let next = 0, done = 0, failed = 0;
   const worker = async () => {
     while (next < days.length) {
+      signal?.throwIfAborted();
       const d = days[next++];
-      try { const b = await fetchBulletin(massif, d); if (b) out.push(b); } catch { failed++; }
-      onProgress(++done, days.length);
+      try {
+        const b = await fetchBulletin(massif, d, signal);
+        if (b) out.push(b);
+      } catch {
+        signal?.throwIfAborted();
+        failed++;
+      }
+      signal?.throwIfAborted();
+      onProgress(++done, days.length, out);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(8, days.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(4, days.length) }, worker));
   out.failed = failed;
   return out.sort((a, b) => a.valid.localeCompare(b.valid));
 }
@@ -201,6 +221,26 @@ export function snowSeries(bulletins) {
   const m = new Map();
   for (const b of bulletins) for (const h of b.hs) if (h.date && h.levels.length) m.set(h.date, h);
   return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// Le bulletin rédigé le dernier jour apporte sa hauteur du matin, même si
+// son risque est valable le lendemain. Séparer ces deux calendriers.
+export async function bulletinPeriod(massif, start, end, onProgress, signal) {
+  const today = parisDay(Date.now());
+  const last = addDays(end < today ? end : today, 1);
+  const all = await fetchBulletins(massif, start, last, onProgress, signal);
+  const bulletins = all.filter(b => b.valid >= start && b.valid <= end);
+  const snow = snowSeries(all).filter(h => h.date >= start && h.date <= end);
+  return { bulletins, snow, failed: all.failed };
+}
+
+export function bulletinPoints(snow, altitude, aspect) {
+  const points = [];
+  for (const h of snow) {
+    const cm = braHsFor(h.levels, altitude, aspect);
+    if (cm != null) points.push({ t: Date.parse(h.date + 'T06:00:00Z'), HS: cm / 100 });
+  }
+  return points;
 }
 const parisHour = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', hourCycle: 'h23' });
 export function parisNoon(date) {

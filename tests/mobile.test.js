@@ -15,6 +15,61 @@ import { appendBatch, runSimulation } from '../js/terrain/runSimulation.js';
 import { simulationCSV } from '../js/analysis/export.js';
 import { sharedProject, encodeProject, decodeProject } from '../js/ui/shareProject.js';
 import { stationNetwork } from '../js/ui/project.js';
+import { massifAt } from '../js/forcing/massifs.js';
+import { bulletinPeriod, bulletinPoints, fetchBulletins } from '../js/forcing/bra.js';
+
+test('BERA · associe la carte au massif sans rabattre les points hors couverture', () => {
+  for (const [latitude, longitude, name] of [
+    [45.89, 6.48, 'Aravis'], [45.9, 6.9, 'Mont-Blanc'], [45.16, 5.98, 'Belledonne'],
+    [42.32, 8.98, 'Cinto Rotondo'], [42.9, 0.12, 'Haute-Bigorre'], [48, 2, ''],
+  ]) assert.equal(massifAt({ latitude, longitude }), name);
+});
+
+test('BERA · dernière hauteur du matin, jours valables, cache et nouvelle tentative', async t => {
+  let published = false;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url);
+    const date = url.includes('/01/05/') ? '05' : '06';
+    if (date === '06' && !published) return new Response('', { status: 404 });
+    if (url.endsWith('/xml/')) return new Response('<a href="Aravis_202501' + date + '150000.xml">XML</a>');
+    return new Response(`<BULLETINS_NEIGE_AVALANCHE MASSIF="Aravis" DATEVALIDITE="2025-01-0${Number(date) + 1}">
+      <ENNEIGEMENT DATE="2025-01-${date}"><NIVEAU ALTI="1800" N="100" S="60"/><NIVEAU ALTI="2200" N="140" S="80"/></ENNEIGEMENT>
+    </BULLETINS_NEIGE_AVALANCHE>`);
+  });
+  const load = () => bulletinPeriod('Aravis', '2025-01-06', '2025-01-06');
+  const first = await load();
+  assert.equal(first.failed, 0);
+  assert.equal(first.snow.length, 0);
+  published = true;
+  const { bulletins, snow } = await load();
+  assert.deepEqual(bulletins.map(b => b.valid), ['2025-01-06']);
+  assert.equal(requests.filter(url => url.includes('/01/05/xml/')).length, 2);
+  assert.deepEqual(bulletinPoints(snow, 2000, 'NE'), [{ t: Date.parse('2025-01-06T06:00:00Z'), HS: 1.2 }]);
+  assert.equal(bulletinPoints(snow, 2000, 'S')[0].HS, 0.7);
+  assert.deepEqual(bulletinPoints(snow, 2300, 'S'), []);
+});
+
+test('BERA · changer de projet arrête les requêtes en cours et les jours en attente', async t => {
+  const controller = new AbortController();
+  let calls = 0, progress = 0;
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    calls++;
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  });
+  const result = fetchBulletins('Bauges', '2025-01-01', '2025-02-01', () => progress++, controller.signal);
+  controller.abort();
+  await assert.rejects(result, { name: 'AbortError' });
+  assert.equal(calls, 4);
+  assert.equal(progress, 0);
+});
+
+test('BERA · un jour en erreur reste distinct d’une archive absente', async t => {
+  t.mock.method(globalThis, 'fetch', async url => new Response('', { status: url.includes('/01/05/') ? 503 : 404 }));
+  const data = await bulletinPeriod('Bauges', '2025-01-06', '2025-01-06');
+  assert.equal(data.failed, 1);
+  assert.deepEqual(data.snow, []);
+});
 
 const sharedSession = {
   name: 'Crête des Écrins 🏔', place: 'Col du Lautaret', massif: 'Oisans',
