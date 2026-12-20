@@ -83,7 +83,7 @@
       <div><h1 id="wizardTitle" tabindex="-1"></h1><p class="help" id="wizardLead"></p></div>
       <button id="cancelProject" class="ghost hidden" data-i18n="cancelChanges"></button>
     </div>
-    <div class="card stage site-stage" id="siteDetails">
+    <div class="card stage site-stage">
       <div class="mapbox">
         <div class="mapsearch">
           <input type="search" id="placeSearch" data-i18n-placeholder="searchPlace" autocomplete="off">
@@ -106,6 +106,7 @@
           <div><span data-i18n="quick.weather"></span><strong id="quickWeather" role="status"></strong></div>
         </div>
         <button id="analyzeBtn" class="primary" disabled></button>
+        <button id="retryAltitude" class="ghost" hidden data-i18n="retryAltitude"></button>
         <button id="customizeBtn" class="ghost" data-i18n="quick.customize"></button>
       </div>
       <div class="site-fields">
@@ -181,12 +182,15 @@
     <details><summary><span data-i18n="secStab"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pStab" class="params"></div></details>
     <details><summary><span data-i18n="secFlow"></span> <span class="adv" data-i18n="advanced"></span></summary><div id="pFlow" class="params"></div></details>
     </div>
-    <div id="wizardError" role="alert"></div>
-    <div class="wizard-foot">
-      <button id="backBtn" class="ghost" data-i18n="back"></button>
-      <button id="quickExample" class="ghost" data-i18n="welcomeExample"></button>
-      <button id="nextBtn" class="primary" data-i18n="next"></button>
-      <button id="runBtn" class="primary hidden" data-i18n="run"></button>
+    <div class="wizard-actions">
+      <div id="wizardError" role="alert"></div>
+      <div class="wizard-foot">
+        <span id="editSummary" role="status"></span>
+        <button id="backBtn" class="ghost" data-i18n="back"></button>
+        <button id="quickExample" class="ghost" data-i18n="welcomeExample"></button>
+        <button id="nextBtn" class="primary" data-i18n="next"></button>
+        <button id="runBtn" class="primary hidden" data-i18n="run"></button>
+      </div>
     </div>
     <p class="disclaimer" data-i18n="disclaimer"></p>
   </section>
@@ -323,6 +327,7 @@
         <canvas id="cvMeteo" height="400" tabindex="0" role="slider" aria-labelledby="meteoTitle" aria-describedby="meteoHelp"></canvas>
       </div>
       <div id="meteoNotes" class="help"></div>
+      <button class="mobile" id="editForecast" data-edit="1" data-i18n="editWeather"></button>
       <div class="timebar">
         <button id="overviewBtn" class="ghost" data-i18n="quick.overview"></button>
         <button class="mobile" id="prevHour">‹</button>

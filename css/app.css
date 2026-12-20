@@ -129,6 +129,33 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .wizard-foot:has(#runBtn:not(.hidden)) #nextBtn { margin-left: 0; background: transparent; color: var(--accent); }
 .wizard .disclaimer { margin: 24px 0 0; font-size: 13px; color: var(--muted); }
 #wizardError { color: var(--danger); margin-top: 12px; overflow-wrap: anywhere; }
+#editSummary { display: none; }
+/* L'édition garde les mêmes champs, sans imposer les étapes de création. */
+.wizard.editing { padding-block: 20px calc(124px + env(safe-area-inset-bottom)); }
+.editing .stepper { gap: 4px; padding: 4px; width: min(100%, 440px); margin: 0 0 20px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.editing .stepper :is(i,b) { display: none; }
+.editing .stepper button { flex: 1; min-height: 42px; justify-content: center; }
+.editing .stepper [aria-current] { background: var(--panel2); color: var(--accent); font-weight: 600; }
+.editing .wizard-actions {
+  position: fixed; inset-inline: 0; bottom: var(--keyboard, 0px); z-index: 35;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  background: var(--panel); border-top: 1px solid var(--line2); box-shadow: 0 -6px 24px #0002;
+}
+.editing :is(.wizard-foot,#wizardError) { max-width: 1024px; margin: auto; }
+.editing #wizardError:not(:empty) { max-height: 18vh; overflow: auto; margin-bottom: 8px; }
+.editing #editSummary { display: block; flex: 1; min-width: 0; font-size: 14px; color: var(--muted);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.editing .wizard-foot button { min-height: 44px; }
+.editing #runBtn:disabled { cursor: not-allowed; }
+.editing :is(input,select,summary,button) { scroll-margin-block: 120px calc(120px + var(--keyboard, 0px)); }
+@media (max-width: 640px) {
+  .editing :is(input, select) { font-size: 16px; }
+  .editing .wizard-foot { gap: 8px; }
+  .editing #editSummary { flex: 0 0 100%; font-size: 13px; }
+  .editing #runBtn { flex: 1; padding-inline: 8px; }
+  .editing .stepper button { font-size: 14px; }
+}
 #apiInfo, #mfInfo, #fileInfo, #stationList, .review-row, .station-actions { overflow-wrap: anywhere; }
 .review-row { display: grid; grid-template-columns: minmax(110px, 1fr) 3fr auto; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
 .review-row span { color: var(--muted); }
@@ -756,4 +783,4 @@ td.cmp-agree { color: var(--ok); } td.cmp-more { color: var(--warn); } td.cmp-le
 .analysis button { margin: 12px 0; }
 .analysis .help { overflow-wrap: anywhere; line-height: 1.5; }
 #demInfo, #stationResult { overflow-wrap: anywhere; }
-#siteDetails a { color: var(--accent); }
+.site-stage a { color: var(--accent); }

@@ -27,6 +27,9 @@ export function createQuickStart({ state, range, prepare, launch, customize }) {
     $('quickWeather').textContent = phase === 'ready' ? weatherLabel(state.apiForcing.meta)
       : phase === 'loading' ? t(state.apiBase ? 'quick.stations' : 'quick.model')
       : phase === 'failed' ? t('quick.unavailable') : 'Open-Meteo + Météo-France';
+    $('retryAltitude').hidden = phase !== 'missing';
+    $('customizeBtn').textContent = t(phase === 'missing' ? 'enterAltitude' : 'quick.customize');
+    button.hidden = phase === 'missing';
     button.disabled = phase === 'idle' || phase === 'missing' || !!confirmed;
     button.setAttribute('aria-busy', String(!!confirmed));
     button.textContent = t(confirmed ? 'quick.preparing' : phase === 'failed' ? 'quick.retry' : 'quick.analyze');

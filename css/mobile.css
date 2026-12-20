@@ -117,6 +117,7 @@
   #mobileBra { display: block; }
   #mobileBra .bra-block { padding: 0 0 12px; border-top: 0; }
   #mobilePeriod { display: block; }
+  #editForecast { display: block; margin: 12px auto 0; color: var(--accent); }
   #mobilePeriod summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
     gap: 4px; min-height: 44px; font-size: 13px; border-bottom: 1px solid var(--line); }
   #mobilePeriod strong { color: var(--accent); margin-left: auto; }

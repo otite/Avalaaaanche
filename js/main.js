@@ -23,6 +23,7 @@ import { verdictMessage } from './ui/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
 import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend, stationNetwork } from './ui/project.js';
+import { closestHour, projectChanges } from './ui/projectEdits.js';
 import { showStations } from './ui/stationPicker.js';
 import { drawRose, roseHit } from './ui/charts.js';
 import { createSnowCharts } from './ui/snowCharts.js';
@@ -73,6 +74,7 @@ const quick = createQuickStart({
     quick.close();
     if (loading) invalidateWeather();
     showStep(0);
+    if (state.p.altitude == null && !picking) requireAltitude();
   },
 });
 const hide = (selector, hidden) => $(selector).classList.toggle('hidden', hidden);
@@ -109,15 +111,18 @@ function buildParams() {
         col = 1 - col;
       } else {
         col = 1 - col;
-        lab.innerHTML = `${name}<input type="number" step="${opt}" value="${state.p[key]}">`;
+        lab.innerHTML = `${name}<input type="number" step="${opt}" value="${state.p[key] ?? ''}">`;
         lab.querySelector('input').onchange = (e) => {
           const v = parseFloat(e.target.value);
           if (!Number.isFinite(v) || (key === 'latitude' && Math.abs(v) > 90) || (key === 'longitude' && Math.abs(v) > 180)) {
-            e.target.value = state.p[key]; return;
+            e.target.value = state.p[key] ?? ''; return;
           }
           state.p[key] = key === 'maxLayers' ? clamp(Math.round(v), 10, 250) : v;
           if (key === 'maxLayers') e.target.value = state.p[key];
-          if (key === 'altitude') { picker?.cancel(); picking = false; siteChanged(true); }
+          if (key === 'altitude') {
+            picker?.cancel(); picking = false; siteChanged(true);
+            $('#mapInfo').textContent = t('mapHelp');
+          }
           if (key === 'latitude' || key === 'longitude') {
             $('#placeSearch').value = ''; $('#mapInfo').textContent = t('mapHelp');
             picker?.setView(state.p.latitude, state.p.longitude); siteChanged();
@@ -332,7 +337,7 @@ function locateSite(label = '') {
 function onSitePick({ lat, lon, altitude, label, pending }) {
   state.p.latitude = +lat.toFixed(4);
   state.p.longitude = +lon.toFixed(4);
-  if (altitude != null) state.p.altitude = Math.round(altitude);
+  state.p.altitude = Number.isFinite(altitude) ? Math.round(altitude) : null;
   siteChanged();
   if (pending) {
     if (!label) $('#placeSearch').value = '';
@@ -340,12 +345,21 @@ function onSitePick({ lat, lon, altitude, label, pending }) {
   }
   picking = pending;
   error('');
-  quick.picked(pending, altitude);
   buildParams();
+  quick.picked(pending, altitude);
   updateSiteSummary();
   const where = `${label ? label + ' · ' : ''}${state.p.latitude.toFixed(4)}°, ${state.p.longitude.toFixed(4)}°`;
   $('#mapInfo').textContent = pending ? `${where} · …`
     : altitude != null ? `${where} · ${state.p.altitude} m (${t('elevFrom')})` : `${where} · ${t('elevErr')}`;
+  if (!quick.active && !pending && state.p.altitude == null) requireAltitude();
+  updateEditBar();
+}
+function requireAltitude() {
+  if (Number.isFinite(state.p.altitude)) return true;
+  if (step !== 0 || quick.active) { quick.close(); showStep(0); }
+  error(t('needAltitude'));
+  $('#pSite [data-param="altitude"] input').focus();
+  return false;
 }
 function initMap() {
   picker = createMapPicker({ el: $('#map'), lat: state.p.latitude, lon: state.p.longitude, onPick: onSitePick, getLang });
@@ -447,6 +461,7 @@ function currentForcing() {
 function busy(value) {
   loading = value;
   for (const id of ['apiFetch', 'mfSearch', 'nextBtn', 'runBtn']) $('#' + id).disabled = value;
+  updateEditBar();
 }
 
 function range() {
@@ -456,7 +471,7 @@ function range() {
 
 async function downloadWeather(withStations, force = false, automatic = false, networkIds) {
   const dates = range();
-  if (!dates) { $('#apiInfo').textContent = t('dateRangeErr'); return false; }
+  if (!dates) { $('#apiInfo').textContent = t('dateRangeErr'); error(t('dateRangeErr')); return false; }
   const token = cancelWeather();
   const { signal } = weatherRequest;
   // Une panne de la station ne doit pas bloquer le premier affichage.
@@ -493,7 +508,7 @@ async function downloadWeather(withStations, force = false, automatic = false, n
     stations.abort();
     if (token === version) {
       $('#apiInfo').textContent = t('loadErr') + ' · ' + err.message;
-      if (automatic) error($('#apiInfo').textContent);
+      if (automatic || editing()) error($('#apiInfo').textContent);
     }
     return false;
   } finally {
@@ -608,8 +623,9 @@ function revealIndex() {
 }
 
 // ---------- simulation ----------
-function run(onDone) {
+function run(onDone, resume) {
   if (picking || $('#dem').disabled) { error(t('waitingTerrain')); return; }
+  if (!requireAltitude()) return;
   let forcing;
   try { forcing = currentForcing(); } catch (e) { error(e.message); return; }
   if (!(state.p.slope >= 0 && state.p.slope < 90 && state.p.windSlabRho > 0 && state.p.windDriftLength > 0 &&
@@ -623,7 +639,7 @@ function run(onDone) {
   sim.session = { src: state.src, preset: state.preset, start: state.start, seed: state.seed, segments: structuredClone(state.segments),
     name: projectName(), place: state.placeLabel, placeDistance: state.placeDistance, massif: $('#siteMassif').value, multi: $('#multi').checked };
   prepareBra(sim, sim.session.massif);
-  state.view = 'snow';
+  state.view = resume?.view ?? 'snow';
   backup = null; visible = null; first = 0; last = sim.recs.length - 1;
   const locked = document.querySelectorAll('#settingsBtn, [data-edit], #saveResult, #shareResult, #projectsBtn, #sessionFile, #exampleBtn');
   for (const el of locked) el.disabled = true;
@@ -651,10 +667,17 @@ function run(onDone) {
     } else {
       for (const el of locked) el.disabled = false;
       hide('#progressBarBox', true);
+      if (resume) state.idx = closestHour(sim.recs, resume.time);
       applyWindow();
       $('#runBtn').disabled = false; $('#runBtn').textContent = t('run');
       status(`${t('done')} · ${((performance.now() - t0) / 1000).toFixed(1)} s · ${sim.events.length} ${t('events')}`, false, true);
       render();
+      if (resume) {
+        mobile.section(resume.section);
+        $('#mobilePeriod').open = resume.periodOpen;
+        if (!mobile.active || state.view === 'snow' || state.view === 'more') snowCharts.restore(resume.charts);
+        restorePosition(resume);
+      }
       if (typeof onDone === 'function') onDone();
       loadBra();
     }
@@ -1205,31 +1228,83 @@ function review() {
   } catch (e) { row(1, 'weatherStep', e.message); }
 }
 
+function editing() { return !!backup && !backup.creating; }
+
+function formValues() {
+  const values = {};
+  for (const id of ['apiStart','apiEnd','scStart','scSeed','projectName','siteMassif','fileAlt','placeSearch','stationSort']) {
+    const el = $('#' + id);
+    values[id] = el.classList.contains('datefield') ? parseDay(el.value) : el.value;
+  }
+  return values;
+}
+
+function updateEditBar(event) {
+  if (!editing()) return;
+  // Le champ numérique peut encore avoir le focus, avant son événement change.
+  const draft = { state, values: formValues(), multi: $('#multi').checked };
+  const input = event?.target;
+  if (event?.type === 'input' && input.type === 'number') {
+    const key = input.closest('[data-param]')?.dataset.param;
+    if (key) draft.state = { ...state, p: { ...state.p, [key]: input.valueAsNumber } };
+  }
+  const changes = projectChanges(backup, draft, t);
+  if (event?.type === 'input' && input.dataset.k && !changes.length) changes.push(t('srcScenario'));
+  const summary = $('#editSummary');
+  const message = changes.length > 1 ? changes.length + ' ' + t('changes') : changes[0] || t('unchanged');
+  if (summary.textContent !== message) summary.textContent = message;
+  summary.title = changes.join(' · ');
+  // WebKit peut perdre le clic si le blur du champ remplace le texte sous le doigt.
+  const cancel = $('#cancelProject'), label = t(changes.length ? 'cancelEdit' : 'close');
+  if (cancel.textContent !== label) cancel.textContent = label;
+  $('#runBtn').disabled = !changes.length || loading || picking || $('#dem').disabled;
+}
+
+function positionEditBar() {
+  const viewport = window.visualViewport;
+  if (!viewport || !editing()) return;
+  const inset = viewport.scale === 1 ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0;
+  $('#wizard').style.setProperty('--keyboard', inset + 'px');
+}
+
 function showStep(index, focus = true) {
   if (index !== 0) quick.close();
+  const edit = editing();
+  $('#wizard').classList.toggle('editing', edit);
   $('#wizard').classList.toggle('quick', quick.active);
   slopePlayer.pause();
   mobile.layout(false, state.view);
   step = index;
   hide('.main', true); hide('#wizard', false); hide('#settingsBtn', true);
   hide('#cancelProject', !backup); hide('#quickExample', index !== 0 || !!backup);
-  hide('#backBtn', index === 0); hide('#nextBtn', index === 2);
-  hide('#runBtn', index !== 2 && (!backup || backup.creating));
-  $('#runBtn').textContent = t(backup && !backup.creating ? 'rerun' : 'run');
+  const cancel = $('#cancelProject');
+  if (edit) $('#runBtn').before(cancel);
+  else { $('.wizard-heading').append(cancel); cancel.textContent = t('cancelChanges'); }
+  hide('#backBtn', edit || index === 0); hide('#nextBtn', edit || index === 2);
+  hide('#runBtn', !edit && index !== 2);
+  $('#runBtn').dataset.i18n = edit ? 'rerun' : 'run';
+  $('#runBtn').textContent = t($('#runBtn').dataset.i18n);
+  $('#runBtn').disabled = loading;
+  const projectTab = $('[data-step="2"] span');
+  projectTab.dataset.i18n = edit ? 'project' : 'reviewStep';
+  projectTab.textContent = t(projectTab.dataset.i18n);
   document.querySelectorAll('.stage').forEach((el, i) => el.classList.toggle('hidden', i !== step));
   document.querySelectorAll('[data-step]').forEach((b, i) => {
-    if (i === step) b.setAttribute('aria-current', 'step');
+    if (i === step) b.setAttribute('aria-current', edit ? 'page' : 'step');
     else b.removeAttribute('aria-current');
     b.querySelector('b').textContent = i < step ? '✓' : i + 1;
   });
   if (quick.active) quick.paint();
-  $('#wizardTitle').textContent = quick.active ? t('quick.title') : t(['terrainTitle', 'weatherTitle', 'reviewTitle'][step]);
+  const titles = edit ? ['editSite', 'editWeather', 'editProject'] : ['terrainTitle', 'weatherTitle', 'reviewTitle'];
+  $('#wizardTitle').textContent = quick.active ? t('quick.title') : t(titles[step]);
   $('#wizardLead').textContent = quick.active ? '' : t(['terrainLead', 'weatherLead', 'reviewLead'][step]);
   error(''); status('');
   updateSiteSummary();
   if (step === 0) picker?.refresh();
   if (step === 1) updateWeather();
   if (step === 2) review();
+  positionEditBar();
+  updateEditBar();
   if (focus) { window.scrollTo(0, 0); $('#wizardTitle').focus({ preventScroll: true }); }
 }
 function showResults() {
@@ -1253,21 +1328,34 @@ function updateProjectWeather() {
     ? [fmtDayISO(iso(recs[0].t)) + ' → ' + fmtDayISO(iso(recs.at(-1).t)) + ' UTC', label].join(' · ') : '';
   mobileSource.title = t('quick.edit');
 }
-function beginEdit() {
+function beginEdit(trigger = document.activeElement) {
   if (backup || !state.sim?.done) return;
   cancelLandmark();
   stopTimeline();
-  const values = {};
-  for (const id of ['apiStart','apiEnd','scStart','scSeed','projectName','siteMassif','fileAlt','placeSearch','stationSort']) {
-    const el = $('#' + id);
-    values[id] = el.classList.contains('datefield') ? getDay(el) : el.value;
+  const resume = { trigger, scroll: window.scrollY, view: state.view, section: $('.main').dataset.section,
+    periodOpen: $('#mobilePeriod').open, time: state.sim.recs[state.idx].t,
+    charts: snowCharts.snapshot(state.sim.snaps[state.ci][state.idx]) };
+  // Le bilan au-dessus des graphiques peut changer de hauteur après recalcul.
+  for (const chart of document.querySelectorAll('#cvStrat, #cvProfile, #cvMeteo, #cvSlope')) {
+    const { top, bottom } = chart.getBoundingClientRect();
+    if (top < innerHeight / 2 && bottom > innerHeight / 2) {
+      resume.anchor = { chart, top };
+      break;
+    }
   }
   const info = {};
   for (const id of ['mapInfo','demInfo','apiInfo','mfInfo','fileInfo']) info[id] = $('#' + id).textContent;
-  backup = { values, info, multi: $('#multi').checked, state: { ...state, p: { ...state.p }, segments: structuredClone(state.segments) } };
+  backup = { values: formValues(), info, resume, multi: $('#multi').checked,
+    state: { ...state, p: { ...state.p }, segments: structuredClone(state.segments) } };
+}
+function restorePosition({ trigger, scroll, anchor }) {
+  trigger.focus({ preventScroll: true });
+  if (anchor?.chart.clientHeight) window.scrollBy(0, anchor.chart.getBoundingClientRect().top - anchor.top);
+  else window.scrollTo(0, scroll);
 }
 function cancelEdit() {
   if (!backup) return;
+  const { resume } = backup;
   cancelLandmark();
   quick.close();
   cancelWeather(); picking = false; busy(false);
@@ -1282,11 +1370,14 @@ function cancelEdit() {
   $('#dem').dataset.i18n = state.p.horizon ? 'removeDem' : 'dem';
   picker?.setView(state.p.latitude, state.p.longitude);
   setSource(state.src); showResults(); refreshLang();
+  restorePosition(resume);
 }
 
 async function navigate(index, launch = false) {
   if (loading) return;
   if (picking || $('#dem').disabled) { error(t('waitingTerrain')); return; }
+  if ((launch || index !== 0) && !requireAltitude()) return;
+  if (editing() && !launch) { showStep(index); return; }
   if (index === 2 || launch) {
     if (state.src === 'api' && !state.apiForcing) {
       if (step !== 1) showStep(1);
@@ -1301,7 +1392,7 @@ async function navigate(index, launch = false) {
       if (!f.records.length) throw Error(t('noData'));
     } catch (e) { showStep(1); error(e.message); return; }
   }
-  if (launch) run(); else showStep(index);
+  if (launch) run(null, editing() ? backup.resume : null); else showStep(index);
 }
 
 function sessionData() {
@@ -1484,7 +1575,7 @@ function updateSiteSummary() {
   const place = state.placeLabel, area = state.area === place ? '' : state.area;
   const name = [place, area].filter(Boolean).join(' · ');
   const near = state.placeDistance == null ? '' : fill(t('nearbyLandmark'), { distance: state.placeDistance });
-  const terrain = `${p.altitude} m · ${t('slopeShort')} ${p.slope}°`;
+  const terrain = `${p.altitude ?? '—'} m · ${t('slopeShort')} ${p.slope}°`;
   const details = [name && gps];
   if (sim?.recs.length) details.push(`${fmtDay(sim.recs[0].t)} → ${fmtDay(sim.recs.at(-1).t)}`);
   if (sim && /^open-meteo/.test(sim.forcing.meta.source)) details.push(weatherLabel(sim.forcing.meta));
@@ -1534,6 +1625,9 @@ const demText = (h) => fill(t('demInfo'), { slope: Math.round(h.plane.slope), as
 
 function bind() {
   bindAnalysis(state);
+  window.visualViewport?.addEventListener('resize', positionEditBar);
+  window.visualViewport?.addEventListener('scroll', positionEditBar);
+  $('#retryAltitude').onclick = () => picker?.pick(state.p.latitude, state.p.longitude, state.placeLabel);
   $('#verdictNatural').onclick = () => playTrigger('natural');
   $('#verdictSkier').onclick = () => playTrigger('skier');
   $('#multi').onchange = () => { if (state.mfSource) selectStation(state.stationChoice); };
@@ -1544,7 +1638,7 @@ function bind() {
     }
     const params = state.p;
     const { latitude, longitude } = params;
-    btn.disabled = true; out.textContent = '…';
+    btn.disabled = true; out.textContent = '…'; updateEditBar();
     try {
       const profile = await fetchHorizon(latitude, longitude);
       if (params !== state.p || latitude !== state.p.latitude || longitude !== state.p.longitude) return;
@@ -1552,9 +1646,9 @@ function bind() {
       out.textContent = demText(profile) + ' · ' + profile.angles.map(a => Math.round(a) + '°').join(' ');
       btn.dataset.i18n = 'removeDem'; btn.textContent = t('removeDem');
     } catch (e) { out.textContent = t('loadErr') + ' · ' + e.message; }
-    finally { btn.disabled = false; error(''); }
+    finally { btn.disabled = false; error(''); updateEditBar(); }
   };
-  $('#settingsBtn').onclick = () => { beginEdit(); showStep(2); };
+  $('#settingsBtn').onclick = e => { beginEdit(e.currentTarget); showStep(2); };
   $('#overviewBtn').onclick = () => { window.scrollTo(0, 0); $('#settingsBtn').focus({ preventScroll: true }); };
   $('#projectsBtn').onclick = projects;
   $('#saveProject').onclick = $('#saveResult').onclick = saveResult;
@@ -1574,9 +1668,10 @@ function bind() {
   $('#openSession').onclick = () => { $('#projects').close(); $('#sessionFile').click(); };
   $('#newProject').onclick = () => { $('#projects').close(); newProject(); };
   $('#wizard').addEventListener('change', () => { updateSiteSummary(); error(''); });
+  for (const type of ['input', 'change', 'click']) $('#wizard').addEventListener(type, updateEditBar);
   $('#wizard').addEventListener('keydown', e => { if (e.key === 'Escape' && e.target !== $('#placeSearch')) cancelEdit(); });
   document.querySelectorAll('[data-step]').forEach(b => { b.onclick = () => navigate(+b.dataset.step); });
-  document.querySelectorAll('[data-edit]').forEach(b => { b.onclick = () => { beginEdit(); showStep(+b.dataset.edit); }; });
+  document.querySelectorAll('[data-edit]').forEach(b => { b.onclick = () => { beginEdit(b); showStep(+b.dataset.edit); }; });
   $('#nextBtn').onclick = () => navigate(step + 1);
   $('#backBtn').onclick = () => navigate(step - 1);
   $('#cancelProject').onclick = cancelEdit;
@@ -1625,7 +1720,7 @@ function bind() {
       if (token !== version) return;
       state.fileForcing = null; $('#fileInfo').textContent = `${t('loadErr')} : ${err.message}`;
     }
-    state.window = { mode: 'all' }; updateWeather();
+    state.window = { mode: 'all' }; updateWeather(); updateEditBar();
   };
   for (const id of ['#apiStart','#apiEnd']) $(id).addEventListener('change', datesChanged);
   $('#apiFetch').onclick = () => downloadWeather(!!state.stationChoice, true);

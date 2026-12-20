@@ -15,6 +15,7 @@ import { appendBatch, runSimulation } from '../js/terrain/runSimulation.js';
 import { simulationCSV } from '../js/analysis/export.js';
 import { sharedProject, encodeProject, decodeProject } from '../js/ui/shareProject.js';
 import { stationNetwork } from '../js/ui/project.js';
+import { closestHour, projectChanges } from '../js/ui/projectEdits.js';
 import { massifAt } from '../js/forcing/massifs.js';
 import { fetchLandmark, nearestLandmark } from '../js/forcing/landmarks.js';
 import { bulletinPeriod, bulletinPoints, fetchBulletins, snowReference } from '../js/forcing/bra.js';
@@ -200,6 +201,36 @@ test('Partage · rejet des liens tronqués, paramètres inattendus et calculs ho
   await assert.rejects(decodeProject('#p=2u.broken'));
 });
 
+test('Édition · rétablir les valeurs initiales désactive le recalcul', () => {
+  const project = {
+    state: { p: { slope: 38, altitude: 2150 }, src: 'api', window: { mode: 'all' } },
+    values: { apiStart: '2026-11-01', apiEnd: '2026-12-20', projectName: 'Aravis' },
+  };
+  const draft = structuredClone(project);
+  const changes = () => projectChanges(project, draft, k => k);
+  assert.deepEqual(changes(), []);
+  draft.state.p.slope = 33;
+  assert.match(changes()[0], /38° → 33°/);
+  draft.state.p.slope = 38;
+  draft.values.stationSort = 'dist';
+  assert.deepEqual(changes(), []);
+  draft.values.apiStart = '2026-12-14';
+  assert.match(changes()[0], /50 → 7/);
+  draft.values.apiStart = '2026-11-01';
+  draft.state.stationChoice = 'auto';
+  assert.deepEqual(changes(), ['mfTitle']);
+  draft.state.p.altitude = null;
+  assert.equal(changes().length, 2);
+});
+
+test('Édition · conserver l’heure absolue ou la rapprocher de la nouvelle période', () => {
+  const hours = [10, 11, 12, 13].map(h => ({ t: Date.UTC(2026, 11, 20, h) }));
+  const time = hours[2].t;
+  assert.equal(closestHour(hours.slice(1), time), 1);
+  assert.equal(closestHour(hours.slice(3), time), 0);
+  assert.equal(closestHour(hours.slice(0, 2), time), 1);
+});
+
 test('Carte · validation anticipée, point remplacé, erreur et nouvel essai', async t => {
   const nodes = {};
   const getElementById = id => nodes[id] ??= { setAttribute() {}, toggleAttribute() {} };
@@ -236,8 +267,13 @@ test('Carte · validation anticipée, point remplacé, erreur et nouvel essai', 
   assert.equal(launches, 0);
   quick.picked(false, null);
   assert.ok(button.disabled);
+  assert.ok(button.hidden);
+  assert.equal(nodes.retryAltitude.hidden, false);
+  assert.equal(nodes.customizeBtn.textContent, 'Saisir l’altitude');
   quick.picked(true);
   quick.picked(false, 1800);
+  assert.equal(button.hidden, false);
+  assert.ok(nodes.retryAltitude.hidden);
   button.onclick();
   pending.shift()(false);
   await Promise.resolve();
