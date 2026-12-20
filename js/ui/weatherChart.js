@@ -1,7 +1,7 @@
 import { bulletinPoints } from '../forcing/bra.js';
 import { clamp, fmtDate } from '../core/util.js';
 import { setup, chartColors as C } from './charts.js';
-import { getLang, t } from './i18n.js';
+import { getLang, t, referenceAltitude } from './i18n.js';
 import { timeScale, weatherDomains, weatherSeries, weatherTicks } from './weatherSeries.js';
 
 const groups = [
@@ -157,15 +157,14 @@ export function createWeatherChart(canvas, select) {
   const legend = $('meteoLegend'), notes = $('meteoNotes'), reset = $('meteoReset');
   const hidden = new Set(), values = new Map();
   let sim, aspect, bulletin, data, g, image, key, current = 0, hover = null, drag = null;
-  let number;
+  let number, levelNote, fixedLevel;
 
   function bulletinLabel() {
     const { phase, total, n } = bulletin;
     if (phase === 'loading' && total) return Math.floor(100 * n / total) + ' %';
     if (phase !== 'ready') return t('braState.' + phase);
     if (data.bra.size) return data.bra.size === 1 ? t('braSingle') : t('braCount').replace('{n}', data.bra.size);
-    const above = bulletin.snow.length && bulletin.snow.every(h => h.levels.every(l => l.alt < sim.p.altitude));
-    return t(above ? 'braState.altitude' : 'braState.missing');
+    return t('braState.missing');
   }
 
   function entry(name, unit, parent) {
@@ -176,10 +175,13 @@ export function createWeatherChart(canvas, select) {
     button.style.setProperty('--series', color(name));
     swatch.setAttribute('aria-hidden', 'true');
     label.textContent = t(labels[name]);
+    if (name === 'bra' && levelNote) {
+      label.append(' ' + bulletin.massif + ' ', levelNote);
+    }
     button.append(swatch, label, value); parent.append(button);
     const total = unit ? null : [...data[name].values()].reduce((a, b) => a + b, 0);
     if (!unit) label.textContent += ' (' + total + ')';
-    values.set(name, { button, value, unit });
+    values.set(name, { button, label, value, unit });
     button.onclick = () => {
       if (hidden.has(name)) hidden.delete(name); else hidden.add(name);
       redraw();
@@ -189,6 +191,10 @@ export function createWeatherChart(canvas, select) {
   function buildLegend() {
     values.clear(); legend.replaceChildren(); notes.replaceChildren();
     number = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    const levels = [...new Set(data.braAltitudes.values())];
+    levelNote = levels.some(alt => alt !== sim.p.altitude) ? document.createElement('small') : null;
+    fixedLevel = levelNote && levels.length === 1 ? referenceAltitude(levels[0], sim.p.altitude) : '';
+    if (levelNote) levelNote.className = 'bra-altitude';
     for (const [id, unit, names] of groups) {
       const group = document.createElement('div');
       group.style.setProperty('--lane', g.lanes[id].height + 'px');
@@ -209,7 +215,7 @@ export function createWeatherChart(canvas, select) {
     const station = sim.forcing?.meta?.station;
     const details = [t('meteoWater')];
     if (data.obs.size && station) details.push(t('meteoStation') + ' ' + station.nom + ' (' + Math.round(station.alt) + ' m)');
-    if (bulletin.massif) details.push(t('meteoBulletin') + ' ' + bulletin.massif);
+    if (bulletin.massif) details.push([t('meteoBulletin') + ' ' + bulletin.massif, fixedLevel].filter(Boolean).join(' · '));
     if (data.bra.size) details.push(t('braMorning'));
     if (bulletin.failed && bulletin.phase === 'ready') details.push(t('braPartial'));
     source.textContent = details.join(' · '); notes.append(source);
@@ -244,6 +250,10 @@ export function createWeatherChart(canvas, select) {
     }
     $('meteoMode').textContent = t(hover === null ? 'meteoSelected' : 'meteoPreview');
     $('meteoTime').textContent = fmtDate(sim.metLog[i].t) + t('tzSuffix');
+    if (levelNote) {
+      const altitude = data.braAltitudes.get(i);
+      levelNote.textContent = fixedLevel || (altitude == null ? t('braVariable') : referenceAltitude(altitude, sim.p.altitude));
+    }
     for (const [name, { value, unit }] of values) {
       const v = read(data, name, i);
       if (name === 'bra' && (!data.bra.size || (!hidden.has(name) && !Number.isFinite(v)))) value.textContent = bulletinLabel();
@@ -254,7 +264,7 @@ export function createWeatherChart(canvas, select) {
     canvas.setAttribute('aria-valuenow', current);
     if (hover === null) {
       const series = [...values].filter(([name]) => !hidden.has(name))
-        .map(([name, entry]) => t(labels[name]) + ' ' + entry.value.textContent);
+        .map(([, entry]) => entry.label.textContent + ' ' + entry.value.textContent);
       canvas.setAttribute('aria-valuetext', [$('meteoTime').textContent, ...series].join(', '));
     }
   }

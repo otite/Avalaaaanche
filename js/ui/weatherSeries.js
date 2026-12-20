@@ -39,11 +39,14 @@ export function weatherTicks(start, count, width) {
 export function weatherSeries(sim, ci, bulletin) {
   const count = sim.metLog.length;
   const index = t => Math.round((t - sim.t0) / HOUR);
-  function observations(rows) {
+  const braAltitudes = new Map();
+  function observations(rows, altitudes) {
     const points = new Map();
     for (const row of rows) {
       const i = index(row.t);
-      if (i >= 0 && i < count && Number.isFinite(row.HS)) points.set(i, 100 * row.HS);
+      if (!Number.isFinite(i) || i < 0 || i >= count || !Number.isFinite(row.HS)) continue;
+      points.set(i, 100 * row.HS);
+      if (Number.isFinite(row.altitude)) altitudes?.set(i, row.altitude);
     }
     return points;
   }
@@ -60,7 +63,7 @@ export function weatherSeries(sim, ci, bulletin) {
     flat: i => sim.snaps[0][i].HS * 100,
     temp: i => m[i].TA, wind: i => m[i].VW,
     snow: i => m[i].snow, rain: i => Math.max(0, m[i].PSUM - m[i].snow),
-    obs: observations(sim.forcing?.obsHS || []), bra: observations(bulletin || []),
+    obs: observations(sim.forcing?.obsHS || []), bra: observations(bulletin || [], braAltitudes), braAltitudes,
     here, other,
   };
 }

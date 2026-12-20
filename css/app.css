@@ -419,6 +419,8 @@ canvas { width: 100%; display: block; }
 .timeline :is([data-series=snow],[data-series=rain]) i { border: 0; width: 12px; height: 12px; background: var(--series); border-radius: 2px; }
 .timeline [data-series=obs] i { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--series); }
 .timeline [data-series=bra] i { width: 10px; height: 10px; border: 2px solid var(--series); transform: rotate(45deg); }
+.bra-altitude { display: block; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.timeline [data-series=bra]:has(.bra-altitude) { padding-block: 2px; }
 .timeline [data-series=bra]:disabled { opacity: 1; color: var(--muted); background: transparent; }
 .timeline [data-series=bra]:disabled strong { font-size: 12px; font-weight: 400; white-space: normal; }
 #braDayInfo:empty { display: none; }

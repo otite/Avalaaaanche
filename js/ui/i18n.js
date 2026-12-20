@@ -6,6 +6,11 @@ const DICTS = { fr, en };
 let lang = localStorage.getItem('ava.lang') || (navigator.language?.startsWith('fr') ? 'fr' : 'en');
 
 export const getLang = () => lang;
+export function referenceAltitude(altitude, siteAltitude) {
+  const delta = altitude - siteAltitude;
+  const level = altitude.toLocaleString(lang) + ' m';
+  return delta ? level + ' (' + (delta < 0 ? '−' : '+') + Math.abs(delta).toLocaleString(lang) + ' m)' : level;
+}
 export function setLang(l) { lang = l; setDateLang(l); localStorage.setItem('ava.lang', l); document.documentElement.lang = l; apply(); }
 
 // t('kinds.slab') : accès par chemin pointé, repli sur le français puis sur la clé

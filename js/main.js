@@ -4,12 +4,12 @@ import { fetchHorizon } from './terrain/horizon.js';
 import { bindAnalysis, renderAnalysis } from './ui/analysis.js';
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
 import { fmtDate, fmtDay, fmtDayISO, parseDay, clamp } from './core/util.js';
-import { t, setLang, getLang, apply, hint } from './ui/i18n.js';
+import { t, setLang, getLang, apply, hint, referenceAltitude } from './ui/i18n.js';
 import { SEGMENT_TYPES, PRESETS, presetSegments, generateScenario } from './forcing/scenarios.js';
 import { parseCSV, parseSMET, fetchOpenMeteo, toSMET, mergeStation } from './forcing/importers.js';
 import { departementsAround } from './forcing/meteofrance.js';
 import { searchHourly } from './forcing/stationArchive.js';
-import { listMassifs, massifKey, bulletinPeriod, snowSeries, fetchBulletinFor, riskAt, compareLevel, braHsFor, parisDay, parisNoon, ASPECT_KEYS } from './forcing/bra.js';
+import { listMassifs, massifKey, bulletinPeriod, snowSeries, fetchBulletinFor, riskAt, compareLevel, snowReference, parisDay, parisNoon, ASPECT_KEYS } from './forcing/bra.js';
 import { massifAt, massifNames } from './forcing/massifs.js';
 import { fetchLandmark } from './forcing/landmarks.js';
 import { braDialogHTML } from './ui/braDialog.js';
@@ -790,7 +790,8 @@ function renderBraTable() {
     const cmp = ci > 0 ? compareLevel(level, risk) : null;
     if (cmp) counts[cmp]++;
     const h = snowByDate.get(b.valid);
-    const hsB = h ? braHsFor(h.levels, alt, ci === 0 ? 'FLAT' : col.id) : null;
+    const ref = h && snowReference(h.levels, alt, ci === 0 ? 'FLAT' : col.id);
+    const levelInfo = ref && ref.altitude !== alt ? ` <small class="bra-altitude">${referenceAltitude(ref.altitude, alt)}</small>` : '';
     const hsS = morning ? Math.round(morning.s.HS * 100) : null;
     const aspIn = ci > 0 && b.aspects[col.id];
     return `<tr data-i="${noon.i}" tabindex="0"><td class="mono">${fmtDay(Date.parse(b.valid + 'T12:00:00Z'))}</td>`
@@ -798,7 +799,7 @@ function renderBraTable() {
       + `<td title="${aspectsList(b)}">${ci === 0 ? '—' : aspIn ? '●' : '○'}</td>`
       + `<td><span class="vchip v-${level}">${t('vLevel.' + level)}</span></td>`
       + `<td class="cmp-${cmp || 'none'}">${cmp ? t('braCmpShort.' + cmp) : '—'}</td>`
-      + `<td>${hsB == null ? '—' : Math.round(hsB) + ' cm'}</td><td>${hsS == null ? '—' : hsS + ' cm'}</td>`
+      + `<td>${ref ? Math.round(ref.cm) + ' cm' + levelInfo : '—'}</td><td>${hsS == null ? '—' : hsS + ' cm'}</td>`
       + `<td class="bra-title">${b.title.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</td></tr>`;
   }).join('');
   const n = counts.agree + counts.more + counts.less;

@@ -17,7 +17,8 @@ import { sharedProject, encodeProject, decodeProject } from '../js/ui/shareProje
 import { stationNetwork } from '../js/ui/project.js';
 import { massifAt } from '../js/forcing/massifs.js';
 import { fetchLandmark, nearestLandmark } from '../js/forcing/landmarks.js';
-import { bulletinPeriod, bulletinPoints, fetchBulletins } from '../js/forcing/bra.js';
+import { bulletinPeriod, bulletinPoints, fetchBulletins, snowReference } from '../js/forcing/bra.js';
+import { weatherSeries } from '../js/ui/weatherSeries.js';
 
 test('Lieu · privilégie le relief proche et ignore les commerces et les communes', () => {
   const poi = (toponym, type, distance) => ({ properties: { toponym, category: [type], distance } });
@@ -69,9 +70,37 @@ test('BERA · dernière hauteur du matin, jours valables, cache et nouvelle tent
   const { bulletins, snow } = await load();
   assert.deepEqual(bulletins.map(b => b.valid), ['2025-01-06']);
   assert.equal(requests.filter(url => url.includes('/01/05/xml/')).length, 2);
-  assert.deepEqual(bulletinPoints(snow, 2000, 'NE'), [{ t: Date.parse('2025-01-06T06:00:00Z'), HS: 1.2 }]);
+  assert.deepEqual(bulletinPoints(snow, 2000, 'NE'), [{ t: Date.parse('2025-01-06T06:00:00Z'), HS: 1.2, altitude: 2000 }]);
   assert.equal(bulletinPoints(snow, 2000, 'S')[0].HS, 0.7);
-  assert.deepEqual(bulletinPoints(snow, 2300, 'S'), []);
+  assert.deepEqual(bulletinPoints(snow, 2300, 'S'), [{ t: Date.parse('2025-01-06T06:00:00Z'), HS: 0.8, altitude: 2200 }]);
+});
+
+test('BERA · altitude de référence au-dessus et en dessous des niveaux publiés', () => {
+  const levels = [{ alt: 2000, N: 90, S: 70 }, { alt: 1000, N: 0, S: 0 }, { alt: 1500, N: 50, S: 30 }];
+  assert.deepEqual(snowReference(levels, 2150, 'N'), { altitude: 2000, cm: 90 });
+  assert.deepEqual(snowReference(levels, 2150, 'SE'), { altitude: 2000, cm: 70 });
+  assert.deepEqual(snowReference(levels, 2150, 'FLAT'), { altitude: 2000, cm: 80 });
+  assert.deepEqual(snowReference(levels, 800, 'W'), { altitude: 1000, cm: 0 });
+  assert.deepEqual(snowReference(levels, 1750, 'NE'), { altitude: 1750, cm: 70 });
+  assert.deepEqual(snowReference(levels, 2000, 'N'), { altitude: 2000, cm: 90 });
+});
+
+test('BERA · niveaux absents par orientation et altitude variable dans la fenêtre météo', () => {
+  const levels = [{ alt: 1500, N: 50, S: 30 }, { alt: 2000, N: 90, S: null }];
+  assert.deepEqual(snowReference(levels, 2150, 'SW'), { altitude: 1500, cm: 30 });
+  assert.deepEqual(snowReference(levels, 2150, 'E'), { altitude: 1500, cm: 40 });
+  assert.equal(snowReference(levels.slice(1), 2150, 'E'), null);
+  assert.equal(snowReference([], 2150, 'N'), null);
+  const points = bulletinPoints([
+    { date: '2026-12-17', levels: levels.slice(0, 1) },
+    { date: '2026-12-18', levels },
+  ], 2150, 'N');
+  const sim = { t0: Date.parse('2026-12-17'), metLog: Array(48), events: [] };
+  const series = weatherSeries(sim, 1, points);
+  assert.deepEqual([...series.braAltitudes], [[6, 1500], [30, 2000]]);
+  assert.deepEqual([...series.bra], [[6, 50], [30, 90]]);
+  const clipped = weatherSeries({ ...sim, t0: Date.parse('2026-12-18'), metLog: Array(24) }, 1, points);
+  assert.deepEqual([...clipped.braAltitudes], [[6, 2000]]);
 });
 
 test('BERA · changer de projet arrête les requêtes en cours et les jours en attente', async t => {

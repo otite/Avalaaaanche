@@ -146,7 +146,7 @@ export default {
   braLegHS: 'HS BERA {massif}', panelBra: 'BERA et simulation', braPickAspect: 'Choisissez une orientation sur la rose pour comparer.',
   braSummary: '{massif}, orientation {aspect}, {alt} m : {agree}/{n} jours cohérents, {more} où l’outil est plus alarmiste, {less} où il est plus rassurant.',
   braDay: 'Jour', braRisk: 'Risque BERA', braAspCol: 'Pente sensible', braSim: 'Simulation (midi)', braGap: 'Écart', braHsB: 'HS BERA', braHsS: 'HS simulée', braTitle: 'Titre du BERA',
-  hintBra: 'Pour chaque jour couvert par un BERA du massif choisi : l’indice de risque à l’altitude du site, si l’orientation affichée fait partie des pentes sensibles (● oui, ○ non), le verdict simulé à midi et l’écart entre les deux (le risque du BERA est-il dans la fourchette du verdict : Peu de signes 1–2, Fragile 2–3, Instable 3–5). La hauteur de neige du BERA est interpolée à l’altitude du site (versant nord pour N, NE, NW ; sud pour S, SE, SW ; moyenne sinon). Le BERA couvre tout un massif, la simulation une pente idéale : l’écart est un repère, pas une note. Cliquez une ligne pour aller à ce jour. Source : Météo-France, archive des BERA sur data.gouv.fr (mise en ligne avec un jour de décalage).',
+  hintBra: 'Pour chaque jour couvert par un BERA du massif choisi : l’indice de risque à l’altitude du site, si l’orientation affichée fait partie des pentes sensibles (● oui, ○ non), le verdict simulé à midi et l’écart entre les deux (le risque du BERA est-il dans la fourchette du verdict : Peu de signes 1–2, Fragile 2–3, Instable 3–5). La hauteur du BERA est interpolée à l’altitude du site entre deux niveaux publiés. Si le site est plus haut ou plus bas, le tableau indique le niveau disponible le plus proche et son écart avec le site. Les orientations N, NE et NW utilisent le versant nord, S, SE et SW le versant sud et les autres la moyenne des deux. Le BERA couvre tout un massif, la simulation une pente idéale : l’écart est un repère, pas une note. Cliquez une ligne pour aller à ce jour. Source : Météo-France, archive des BERA sur data.gouv.fr (mise en ligne avec un jour de décalage).',
   mfVars: { TA: 'température', RH: 'humidité', VW: 'vent', PSUM: 'précipitations', ISWR: 'rayonnement' },
   altitude: 'Altitude (m)', latitude: 'Latitude (°)', longitude: 'Longitude (°)', slope: 'Pente des versants (°)', skyView: 'Facteur de vue du ciel',
   z0: 'Rugosité z0 (m)', soilT0: 'Temp. initiale du sol (°C)',
@@ -202,8 +202,9 @@ export default {
   braChoose: 'Choisir un massif', braRetry: 'Réessayer', braSingle: '1 relevé', braCount: '{n} relevés', braMorning: 'Hauteurs à 06 h UTC', braPartial: 'Chargement partiel',
   braState: {
     outside: 'Massif à choisir', loading: 'Chargement…', error: 'Échec du chargement',
-    empty: 'Aucun bulletin', missing: 'Aucune hauteur', altitude: 'Altitude hors plage',
+    empty: 'Aucun bulletin', missing: 'Aucune hauteur',
   },
+  braVariable: 'Altitudes variables',
   welcomeTitle: 'Voir comment la neige évolue, et quand elle cède',
   welcomeLead: 'Avalaaaanche simule, heure par heure, les couches du manteau neigeux sur une pente idéale, déclinée selon 8 orientations. Il montre quand une couche fragile peut lâcher.',
   welcomeS1: 'Choisissez un lieu sur la carte. L’altitude et la météo se chargent automatiquement. La pente simulée est réglée à 38° par défaut.',
@@ -246,7 +247,7 @@ export default {
   vFlat: 'Même sur le plat, une avalanche peut vous atteindre depuis une pente voisine. Sélectionnez sur la rosace le versant qui domine votre itinéraire.',
   // --- aides des panneaux ---
   hintVerdict: 'Ce bilan concerne l’altitude, l’orientation et l’inclinaison choisies. Comparez les versants que vous allez traverser et ceux qui vous dominent. Un test sans rupture ne garantit pas la stabilité de la pente.',
-  hintMeteo: 'Les quatre graphiques partagent la même chronologie. La neige et la pluie sont exprimées en millimètres d’eau par heure. Les points indiquent les mesures de la station à son altitude et les losanges les hauteurs du BERA. La légende BERA indique le chargement, puis le nombre de relevés dans la période affichée. Sélectionnez un losange pour lire la hauteur du matin. Les flèches déplacent la sélection d’une heure, Maj + flèche de 24 heures.',
+  hintMeteo: 'Les quatre graphiques partagent la même chronologie. La neige et la pluie sont exprimées en millimètres d’eau par heure. Les points indiquent les mesures de la station à son altitude et les losanges les hauteurs du BERA. La légende BERA indique le chargement, puis le nombre de relevés dans la période affichée. Sélectionnez un losange pour lire la hauteur du matin. Si le site est hors des altitudes couvertes, la légende indique le niveau le plus proche et son écart avec le site. Les flèches déplacent la sélection d’une heure, Maj + flèche de 24 heures.',
   meteoHelp: 'Survolez pour lire les valeurs, cliquez ou glissez pour choisir une heure. Cliquez sur une légende pour masquer la série.',
   meteoReset: 'Tout afficher', meteoPreview: 'Survol', meteoSelected: 'Sélection',
   meteoFlat: 'Réf. à plat', meteoStation: 'Station', meteoBulletin: 'BERA',

@@ -213,6 +213,23 @@ export function braHsFor(levels, alt, aspect) {
   const n = hsAt(levels, alt, 'N'), s = hsAt(levels, alt, 'S');
   return n == null || s == null ? null : (n + s) / 2;
 }
+
+// Hauteur de comparaison uniquement. Pour la moyenne nord/sud, les deux
+// versants doivent pouvoir être évalués à une même altitude, sans extrapoler.
+export function snowReference(levels, siteAlt, aspect) {
+  const side = braSide(aspect);
+  let low = -Infinity, high = Infinity;
+  for (const key of side ? [side] : ['N', 'S']) {
+    const alts = levels.filter(l => Number.isFinite(l[key]) && Number.isFinite(l.alt)).map(l => l.alt);
+    if (!alts.length) return null;
+    low = Math.max(low, Math.min(...alts));
+    high = Math.min(high, Math.max(...alts));
+  }
+  if (low > high) return null;
+  const altitude = Math.max(low, Math.min(high, siteAlt));
+  const cm = braHsFor(levels, altitude, aspect);
+  return cm == null ? null : { altitude, cm };
+}
 // Date civile à Paris (aaaa-mm-jj) d'un instant : c'est la journée couverte par le bulletin.
 export const parisDay = (t) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' });
 
@@ -237,8 +254,8 @@ export async function bulletinPeriod(massif, start, end, onProgress, signal) {
 export function bulletinPoints(snow, altitude, aspect) {
   const points = [];
   for (const h of snow) {
-    const cm = braHsFor(h.levels, altitude, aspect);
-    if (cm != null) points.push({ t: Date.parse(h.date + 'T06:00:00Z'), HS: cm / 100 });
+    const ref = snowReference(h.levels, altitude, aspect);
+    if (ref) points.push({ t: Date.parse(h.date + 'T06:00:00Z'), HS: ref.cm / 100, altitude: ref.altitude });
   }
   return points;
 }
