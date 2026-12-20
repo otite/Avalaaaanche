@@ -117,25 +117,28 @@ export class Simulation {
         const deposited = depo / p.windSlabRho;
         c.step(met, met.t, dt, { snow: snowfall, windSnow, rain: rainTot, sw, lw }, p);
         const H = this.hist[ci];
-        H.push({ fall: c.fresh, hn: c.fresh + deposited, wind: depo, load: snowfall + depo, net: snowfall + depo - eroded[ci] });
+        H.push({ fall: c.fresh, hn: c.fresh + deposited, windIn: depo, windSnow, load: snowfall + depo, net: snowfall + depo - eroded[ci] });
         if (H.length > 72) H.shift();
         c.flux = { fresh: c.fresh, snowfall, windSnow, deposited, settled: c.settled,
           subl: c.diag.subl, rain: rainTot, drainage: c.diag.drainage };
         // Une seule lecture de chaque fenêtre, y compris au début de la série.
-        let hn24 = 0, hn72 = 0, wl24 = 0;
+        let hn24 = 0, hn72 = 0, windIn24 = 0, windSnow24 = 0;
         for (const n of [1, 3, 6, 12, 24, 72]) {
           let load = 0, net = 0, fall = 0;
           for (let j = Math.max(0, H.length - n); j < H.length; j++) {
             const h = H[j];
             load += h.load; net += h.net; fall += h.fall;
-            if (n === 24) { hn24 += h.hn; wl24 += h.wind; }
+            if (n === 24) { hn24 += h.hn; windIn24 += h.windIn; windSnow24 += h.windSnow; }
             if (n === 72) hn72 += h.hn;
           }
           c.flux['load' + n] = load;
           c.flux['net' + n] = net;
           c.flux['fall' + n] = fall;
         }
-        c.flux.wind24 = wl24;
+        // Apports bruts, avant les pertes ultérieures. Le surplus est déjà dans snowfall.
+        c.flux.windIn24 = windIn24;
+        c.flux.windSnow24 = windSnow24;
+        c.flux.wind24 = windIn24 + windSnow24;
         let stab = stabilityProfile(c.layers, c.slope, p);
         let natural = null;
         if (ci > 0) {
@@ -171,7 +174,7 @@ export class Simulation {
           }
         }
         c.flux.deltaHS = c.HS - initial[ci];
-        const problems = avalancheProblem(c.layers, stab.summary, c.flux.fall72, wl24);
+        const problems = avalancheProblem(c.layers, stab.summary, c.flux.fall72, c.flux.wind24);
         const snapshot = this.snapshot(c, met.t, stab, problems, hn24, hn72, ns);
         if (natural) snapshot.natural = natural;
         this.snaps[ci].push(snapshot);

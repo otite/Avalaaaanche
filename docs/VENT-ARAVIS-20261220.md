@@ -1,5 +1,17 @@
 # Plaques à vent dans les Aravis le 20 décembre 2026
 
+## Nouvelle lecture au refuge de la Pointe Percée
+
+Le projet partagé se situe à 45,9551° N, 6,5448° E, à 2 150 m sur une pente de 38°. Les séries Open-Meteo du 1er novembre au 20 décembre inclus en UTC ont été conservées à l'identique, sans station ni correction des précipitations. Les dernières heures peuvent relever de la prévision. Il s'agit d'un autre point que celui de l'essai historique ci-dessous.
+
+Le 20 à 6 h locales en nord-est, le cumul brut atteint 5,67 kg/m² en 24 h, dont 2,69 kg/m² de redépôt et 2,99 kg/m² de surplus pendant la chute (arrondis indépendants). La part éolienne de la plaque testée est de 11,4 %. Les couches récentes retiennent assez de neige transportée pour signaler une plaque mixte chargée par le vent. Le test skieur était déjà positif avant ce changement.
+
+Sur les 192 couples heure-orientation du 20 décembre, le calcul identifie 40 cas de plaque mixte avec test skieur positif. Le seuil de transport récent est franchi 10 fois, dont deux sans plaque identifiée. Sur les 9 600 couples de la période, les hauteurs de neige à la précision de l'export, les niveaux de verdict et les résultats du test skieur correspondent à ceux de la révision `ff4a46a`.
+
+Parmi les 44 bulletins XML disponibles jusqu'au 19 décembre inclus, 13 mentionnent explicitement des plaques à vent dans le titre ou la rubrique des déclenchements provoqués. Le calcul du site signale des plaques chargées par le vent deux de ces jours, les 19 et 25 novembre, contre zéro auparavant. Cette comparaison entre un point et un massif ne valide ni la présence ni l'absence locale d'une plaque.
+
+## Essai historique avec le seul critère de composition
+
 **Résultat partiel.** Les cumuls de neige fraîche correspondent aux ordres de grandeur du BERA. Le modèle simule des déclenchements, mais ne retrouve pas les nombreuses plaques à vent décrites par Météo-France. Le gris dans la rosace « Plaques à vent » ne permet donc pas d'écarter leur présence sur le terrain.
 
 ## Référence et portée

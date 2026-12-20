@@ -987,7 +987,9 @@ test('Vent · surplus inclus dans la chute et neige calme distincte du dépôt p
   assert(s.windIn > 0 && s.windSnow > 0, 'les deux apports sont présents');
   near(s.windSnow, s.snowfall - 1, 1e-10, 'surplus de la chute locale');
   near(s.load24, 1 + s.snowfall + s.windIn, 1e-10, 'aucun double compte');
-  near(s.wind24, s.windIn, 1e-10, 'dépôt issu de l’érosion');
+  near(s.windIn24, s.windIn, 1e-10, 'dépôt issu de l’érosion');
+  near(s.windSnow24, s.windSnow, 1e-10, 'surplus de la chute');
+  near(s.wind24, s.windIn + s.windSnow, 1e-10, 'apports cumulés');
   near(mixed.windFraction, (s.windIn + s.windSnow) / (s.windIn + s.snowfall), 1e-6, 'part du transport');
   const layers = decodeSnapshot(east.at(-1)), j = layers.findIndex(l => l.windSlab);
   assert(j >= 0 && j < layers.length - 1, 'dépôt enfoui');
@@ -1003,11 +1005,40 @@ test('Vent · une chute redistribuée sur sol nu ne crée aucun dépôt issu de 
     const sim = new Simulation({ records }, { ...DEFAULT_PARAMS, ridgeWind: false, windTransport });
     sim.run(1);
     const s = sim.snaps[sim.cols.findIndex(c => c.id === 'E')][0];
-    assert(s.windIn === 0 && s.wind24 === 0, 'aucune neige à éroder');
+    assert(s.windIn === 0 && s.windIn24 === 0 && s.wind24 === s.windSnow, 'aucune neige à éroder');
     assert(windTransport ? s.windSnow > 0 : s.windSnow === 0, 'redistribution de la chute');
     // La sublimation retire le mélange initial, puis le dépôt de vapeur le dilue.
     const transported = s.windSnow * (1 - s.subl / s.snowfall);
     near(indicators(s).drift, 100 * s.HS * transported / s.SWE, 1e-6, 'épaisseur équivalente');
+  }
+});
+
+test('Vent · une chute ventée suffit au signal de transport, sans inventer une plaque', async () => {
+  const { roseSectors } = await import('../js/ui/rose.js');
+  const { simulationCSV } = await import('../js/analysis/export.js');
+  const records = Array.from({ length: 25 }, (_, i) =>
+    ({ t: i * HOUR, TA: -7, RH: 90, VW: i ? 0 : 15, DW: 270, PSUM: i ? 0 : 10, CC: 1 }));
+  for (const windTransport of [true, false]) {
+    const sim = new Simulation({ records }, { ...DEFAULT_PARAMS, ridgeWind: false, windTransport });
+    sim.run(25);
+    const ci = sim.cols.findIndex(c => c.id === 'E'), a = sim.snaps[ci], s = a[0];
+    const amount = windTransport ? 6 : 0;
+    assert(s.windIn24 === 0 && s.windSnow24 === amount && s.wind24 === amount, 'surplus seul');
+    near(s.load24, 10 + amount, 1e-8, 'le surplus est déjà dans la chute');
+    assert(a[23].wind24 === amount && a[24].wind24 === 0 && !a[24].problems.includes('wind'), 'sortie exacte à 24 h');
+    assert(sim.snaps[0][0].wind24 === 0, 'référence à plat');
+    for (const lang of [french, english]) {
+      const t = key => key.split('.').reduce((obj, k) => obj[k], lang);
+      for (const mode of ['wind24', 'windSlab']) {
+        const sector = roseSectors(sim, 0, mode, t)[ci];
+        assert(sector.verdict.wind.state === (windTransport ? 'transport' : 'none'), 'aucune interface');
+        assert(windTransport ? sector.detail.includes(t('windSignal.duringFall') + ' 6.0') &&
+          sector.detail.includes(t('partial')) : sector.off && !sector.color, 'détail du cumul ou transport désactivé');
+      }
+    }
+    const [head, row] = simulationCSV(sim, ci).split('\n').filter(l => !l.startsWith('#')).map(l => l.split(','));
+    for (const [k,v] of Object.entries({ wind_in24_mm: 0, wind_snow24_mm: amount, wind24_mm: amount }))
+      assert(+row[head.indexOf(k)] === v, 'export ' + k);
   }
 });
 
@@ -1044,7 +1075,7 @@ test('Vent · même part massique et même problème pour une plaque spontanée 
   const sim = new Simulation({ records: [{ t: 0 }] }, DEFAULT_PARAMS);
   const col = sim.cols.find(c => c.id === 'E');
   for (const [type, fraction, problem] of [['RG', .8, 'wind'], ['RG', 2/3, 'new'], ['FC', .8, 'persistent']]) {
-    col.layers = [new Layer({ type, h: .04, M: 8 }), new Layer({ h: .1, M: 30, windSlab: true, windFraction: fraction }),
+    col.layers = [new Layer({ type, h: .04, M: 8 }), new Layer({ h: .1, M: 30, age: 100, windSlab: true, windFraction: fraction }),
       new Layer({ h: .2, M: 20, W: 1 })];
     const natural = checkNaturalRelease(col, stab, 0, DEFAULT_PARAMS, 0);
     const snap = sim.snapshot(col, 0, stab, [], 0);
@@ -1307,7 +1338,7 @@ test('Plaque à vent · distinguer dépôt, structure et rupture, même sur une 
   const { windSlabSignal } = await import('../js/terrain/release.js');
   const { avalancheProblem } = await import('../js/mechanics/stability.js');
   const sum = { weak: 0, snWeak: -1, candidates: [0] };
-  const layers = profileFixture([{ type: GRAIN.SH.code }, { h: .15, windFraction: .8 }, { h: .15, windFraction: 0 }]);
+  const layers = profileFixture([{ type: GRAIN.SH.code }, { h: .15, age: 100, windFraction: .8 }, { h: .15, windFraction: 0 }]);
   function signal(deposit, skier, natural) {
     const problems = avalancheProblem(layers, sum, 0, deposit);
     return windSlabSignal({ sum, problems, natural }, layers, DEFAULT_PARAMS, skier);
@@ -1326,6 +1357,55 @@ test('Plaque à vent · distinguer dépôt, structure et rupture, même sur une 
   const removed = signal(0, null, { ...event, removed: true });
   assert(removed.state === 'released' && removed.weakIndex == null, 'aucune accolade après retrait');
   assert(signal(0, null, { ...event, kind: 'wet' }).state !== 'natural', 'départ humide distinct');
+});
+
+test('Plaque mixte · compter la neige encore en place au-dessus de la bonne interface', async () => {
+  const { windSlabSignal } = await import('../js/terrain/release.js');
+  const sum = { weak: 0, candidates: [0], snWeak: -1 };
+  const signal = (cover, indices = sum) => windSlabSignal({ sum: indices, problems: ['wind'] },
+    profileFixture([{ windFraction: 1 }, ...cover]), DEFAULT_PARAMS);
+  const mixed = { h: .2, rho: 100, windFraction: .30, age: 12 };
+  const slab = signal([mixed]);
+  assert(slab.state === 'slab' && slab.origin === 'mixed' && slab.weakIndex === 0, '6 kg/m², sans rupture');
+  assert(signal([{ ...mixed, h: .1 }, { ...mixed, h: .1 }]).origin === 'mixed', 'invariance à la subdivision');
+  for (const patch of [{ age: 72 }, { water: 8 }, { windFraction: .25 }, { windFraction: 0 },
+    { h: .09, rho: 300 }, { rho: 90, h: .3 }]) {
+    assert(signal([{ ...mixed, ...patch }]).state === 'transport', 'transport seul ' + JSON.stringify(patch));
+  }
+  const half = { ...mixed, h: .1 };
+  assert(signal([half, { water: 6 }, half]).state === 'transport', 'ne pas réunir des apports séparés par de la neige mouillée');
+  assert(signal([mixed], { weak: -1, snWeak: 0 }).state === 'transport', 'minimum de Sn isolé');
+  assert(signal([mixed, { windFraction: 0 }], { weak: 1, snWeak: -1 }).state === 'transport', 'apport sous la rupture exclu');
+});
+
+test('Plaque mixte · même diagnostic pour le skieur et le départ naturel, cause persistante conservée', async () => {
+  const { checkNaturalRelease, skierTestSnapshot, windSlabSignal } = await import('../js/terrain/release.js');
+  const { verdictMessage, windLabel } = await import('../js/ui/verdict.js');
+  const sim = new Simulation({ records: [{ t: 0 }] }, DEFAULT_PARAMS);
+  const col = sim.cols[1];
+  const stab = { layers: [{ Sn: .5, SK: .5, rc: .1, depth: .2, rhoSlab: 150 }], summary: { weak: 0, lwcIdx: 0 } };
+  for (const type of ['SH', 'RG']) {
+    col.layers = [new Layer({ type, h: .1, M: 10 }), new Layer({ h: .2, M: 30, windFraction: .375, age: 36 })];
+    const natural = checkNaturalRelease(col, stab, 0, DEFAULT_PARAMS, 0);
+    const snap = sim.snapshot(col, 0, stab, [], 0), layers = decodeSnapshot(snap);
+    const test = skierTestSnapshot(snap, layers, col.slope, col.id, sim.p);
+    assert(test.triggered && natural, 'critères mécaniques réunis');
+    for (const ev of [natural, test.event]) {
+      assert(ev.windOrigin === 'mixed' && ev.problem === (type === 'SH' ? 'persistent' : 'wind'), 'cause du départ');
+      near(ev.windFraction, .375, 1e-6, 'la fraction reste une mesure de provenance');
+    }
+    const wind = windSlabSignal(snap, layers, sim.p, test);
+    assert(wind.state === 'skier' && !wind.recent, 'plaque conservée hors de la fenêtre de transport');
+    assert(windSlabSignal(snap, layers, sim.p, test, natural).state === 'natural', 'rupture spontanée prioritaire');
+    const removed = windSlabSignal(snap, [], sim.p, null, { ...natural, removed: true });
+    assert(removed.state === 'released' && removed.weakIndex == null, 'aucune interface après retrait');
+    for (const lang of [french, english]) {
+      const t = key => key.split('.').reduce((obj, k) => obj[k], lang);
+      assert(windLabel(wind, t) === lang.windSignal.mixed.skier, 'libellé de la plaque mixte');
+      assert(verdictMessage({ key: 'vHigh', ev: test.event, wind }, 72, t) ===
+        lang.vWindLoaded.replace('{depth}', Math.round(test.event.depth * 100)), 'message skieur');
+    }
+  }
 });
 
 test('Plaque à vent · le test skieur et la rosace gardent la plaque après la fin du transport', async () => {
@@ -1372,7 +1452,10 @@ test('Rose · verdict humide au sud-ouest avec huit indices skieur absents', asy
   for (const [ci, a] of sim.snaps.entries()) {
     if (!ci) continue;
     for (let i = 0; i <= idx; i++) {
-      near(a[i].wind24, a.slice(Math.max(0, i - 23), i + 1).reduce((s, x) => s + x.windIn, 0), 1e-8, 'dépôt glissant');
+      const window = a.slice(Math.max(0, i - 23), i + 1);
+      near(a[i].windIn24, window.reduce((s, x) => s + x.windIn, 0), 1e-8, 'redépôt glissant');
+      near(a[i].windSnow24, window.reduce((s, x) => s + x.windSnow, 0), 1e-8, 'surplus glissant');
+      near(a[i].wind24, a[i].windIn24 + a[i].windSnow24, 1e-8, 'apport éolien glissant');
     }
   }
 });

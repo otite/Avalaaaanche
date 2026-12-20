@@ -110,7 +110,8 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
     $('slopeDepth').classList.toggle('released', triggered);
     $('slopeWeak').textContent = [scene.test?.reason === 'slope' && t('trigger.minSlope') + ' ' + scene.test.minSlope + '°',
       scene.test?.reason === 'noWeak' && t('rose.noLayer'), mode === 'skier' && !triggered && event && t('candidateLayer'),
-      event && (triggered || mode === 'inspect') && t(isWindSlabEvent(event) ? 'windSignal.name' : 'kinds.' + event.kind),
+      event && (triggered || mode === 'inspect') && t(isWindSlabEvent(event)
+        ? (event.windOrigin === 'mixed' ? 'windSignal.mixed.name' : 'windSignal.name') : 'kinds.' + event.kind),
       layers[weak] && grain(layers[weak])].filter(Boolean).join(' · ');
     canvas.setAttribute('aria-label', [t('panelSlope'), t(result), $('slopeDepth').textContent, $('slopeWeak').textContent].join(' '));
     runout.setAttribute('aria-label', [t('runoutView'), flow && t('speedGraph')].filter(Boolean).join(' · '));

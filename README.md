@@ -109,13 +109,13 @@ Choisis **Part éolienne** pour voir quelle proportion de la masse solide de cha
 
 Dans **Bilan**, le mode **Plaques à vent** de la rosace distingue plusieurs signaux. Le gris indique qu’aucun signal net de plaque à vent ou de transport récent ne ressort des données. Une pente grise peut avoir un verdict global « Instable ».
 
-- **Neige récemment transportée par le vent** correspond à plus de 5 kg/m² de neige érodée puis redéposée en 24 h. Ce cumul exclut le surplus redistribué pendant la chute.
-- **Plaque à vent possible** signale une plaque au-dessus d’une interface évaluée, avec plus de 40 % de masse solide d’origine éolienne. Hors déclenchement, elle doit aussi atteindre les minima d’épaisseur verticale et de densité du modèle, par défaut 10 cm et 100 kg/m³.
-- **Skieur** ou **Spontané** indique que le modèle simule un déclenchement de plaque dont la part éolienne dépasse 40 %. Ce seuil sert à décrire la plaque. Les critères mécaniques de déclenchement restent inchangés. Une rupture sur couche fragile persistante garde cette qualification au journal.
+- **Transport récent** apparaît quand les apports du vent dépassent 5 kg/m² en 24 h. Le détail du secteur sépare la neige érodée puis redéposée du surplus reçu pendant la chute. Une partie de cette neige peut déjà avoir été emportée ou avoir fondu.
+- **Plaque possible** indique une structure repérée au-dessus d’une interface évaluée. La mention **plaque à vent** correspond à plus de 40 % de masse solide transportée. La mention **plaque chargée par le vent** indique qu’une épaisseur continue de neige récente et assez dense contient encore plus de 5 kg/m² de neige transportée, même si sa part dans la plaque entière est plus faible. Cette seconde lecture est expérimentale.
+- **Skieur** ou **Spontané** indique que les critères mécaniques de déclenchement sont réunis sur cette plaque. Une rupture sur couche fragile persistante garde cette qualification au journal. La présence de neige soufflée ne suffit pas à conclure que le vent est la cause de la rupture.
 
 Dans **Stratigraphie**, les hachures activables indiquent les couches dépassant individuellement 40 %. Dans **Profil**, l’accolade violette va de la surface au sommet de la couche sous la plaque. Sélectionne le bouton sous le graphique pour rejoindre cette interface. L’épaisseur verticale peut dépasser l’épaisseur mesurée perpendiculairement à la pente dans le simulateur.
 
-Le [cas des Aravis du 20 décembre 2026](docs/VENT-ARAVIS-20261220.md) illustre une limite de cette détection.
+Le [cas des Aravis du 20 décembre 2026](docs/VENT-ARAVIS-20261220.md) compare les deux lectures et précise les limites de cette détection.
 
 Dans **Profil**, la vue **Simplifié** regroupe par défaut les couches voisines du même type de grain dont les propriétés sont proches. Les nombres du sélecteur indiquent combien de groupes et de couches de calcul sont présents à cette heure. Les flèches parcourent les groupes. Touche un point dans le profil puis choisis **Détaillé** pour retrouver la couche exacte. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe.
 

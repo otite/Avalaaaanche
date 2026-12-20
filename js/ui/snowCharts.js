@@ -3,6 +3,7 @@ import { clamp, fmtDate, HOUR } from '../core/util.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
 import { skierTestSnapshot, windSlabSignal } from '../terrain/release.js';
 import { getLang, t } from './i18n.js';
+import { windLabel } from './verdict.js';
 import { drawStrat, drawProfile, legendHTML } from './charts.js';
 import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
 import { createGrainGuide } from './grainGuide.js';
@@ -92,7 +93,7 @@ export function createSnowCharts(selectHour, replay) {
     const base = lay[wind.weakIndex], button = $('windInterface');
     button.classList.toggle('hidden', !base);
     if (base) {
-      button.textContent = [t('windSignal.' + wind.state), cm(lay.at(-1).z1 - base.z1) + ' ' + t('windSignal.vertical'),
+      button.textContent = [windLabel(wind, t), cm(lay.at(-1).z1 - base.z1) + ' ' + t('windSignal.vertical'),
         t('windSignal.interface') + ' ' + GRAIN_BY_CODE[base.type]].join(' · ');
     }
     $('simpleCount').textContent = groups.length;

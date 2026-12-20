@@ -7,6 +7,8 @@ import { lwcIndex, surfacePond } from '../physics/water.js';
 export const STRUCTURE = { large: 1, sizeGap: 2, soft: 4, hardnessGap: 8, persistent: 16, depth: 32 };
 export const MIN_SIGNS = 4;
 export const MIN_RTA = 0.75;
+export const WIND_LOAD = 5; // kg/m², seuil indicatif de signalement
+export const RECENT_SLAB_HOURS = 72;
 
 // Facteur géométrique maximal de la surcharge skieur (Föhn 1987) :
 // Δτ = 2R cosα sin²α sin(α+ψ) / (π D) ; on cherche le α qui maximise.
@@ -58,7 +60,7 @@ export function stabilityProfile(layers, slopeDeg, p) {
     // une neige nettement plus ancienne : problème « neige fraîche » / « neige ventée » (EAWS), qui
     // n'est pas une couche fragile persistante et échappe donc aux seuils structurels.
     const slabAge = W > 0 ? ageW / W : Infinity;
-    const recentSlab = W > 1 && slabAge < 72 && l.age > slabAge + 24;
+    const recentSlab = W > 1 && slabAge < RECENT_SLAB_HOURS && l.age > slabAge + 24;
     const res = { Sn38: 9, Sn: 9, SK38: 9, SK: 9, rc: 9, depth: Dv, lemons: 0, rta: 0, hh: hh[j], recentSlab };
     if (recentSlab) res.slabAge = slabAge;
     if (W > 1 && Dv > 0.02) {
@@ -193,7 +195,7 @@ export function avalancheProblem(layers, sum, newSnow72, windLoad24) {
   const probs = [];
   if (sum.lwcIdx >= 0.8) probs.push('wet');
   if (newSnow72 > 0.3) probs.push('new');
-  if (windLoad24 > 5) probs.push('wind');
+  if (windLoad24 > WIND_LOAD) probs.push('wind');
   if (sum.weak >= 0 && PERSISTENT.has(layers[sum.weak].type) && sum.SK < 1.3) probs.push('persistent');
   return probs;
 }

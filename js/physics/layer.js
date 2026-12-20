@@ -1,6 +1,6 @@
 import { PHYS } from '../core/constants.js';
 
-// Seuil de classement de la plaque, également appliqué aux couches mixtes.
+// Critère de composition, distinct du diagnostic de charge éolienne (release.js).
 // Les instantanés sont stockés en Float32. Garder la même comparaison à 40 %.
 export const isWindSlab = fraction => Math.fround(fraction) > Math.fround(0.4);
 

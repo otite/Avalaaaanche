@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { windBreakdown } from './verdict.js';
 import { fmtDate } from '../core/util.js';
 import { GRAIN_BY_CODE } from '../core/constants.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
@@ -52,6 +53,8 @@ export function renderAnalysis(sim, ci, idx, visible = true) {
   table(box, [t('timestamp'),t('fall'),t('input'),t('net')], [6,12,24,72].map(n =>
     [n + ' h' + (idx + 1 < n ? '*' : ''), fmt(100 * s['fall' + n]), fmt(s['load' + n]), fmt(s['net' + n])]));
   if (idx < 71) note(box, '* ' + t('partial'));
+  if (sim.p.windTransport && ci) note(box, t('rose.wind24') + (idx < 23 ? '*' : '') + ' · ' +
+    fmt(s.wind24) + ' · ' + windBreakdown(s, t));
   note(box, t('reportHour') + ' · ΔHS ' + fmt(s.deltaHS * 100) + ' cm · ' + t('compaction') + ' ' + fmt(s.settled * 100) + ' cm');
   note(box, [[t('windDeposit'),s.windIn],[t('windSnow'),s.windSnow],[t('erosion'),s.windOut],[t('meltLabel'),s.eb.melt],['Sublimation',s.subl],[t('drain'),s.drainage]]
     .map(([k,v]) => k + ' ' + fmt(v)).join(' · ') + ' kg/m²');

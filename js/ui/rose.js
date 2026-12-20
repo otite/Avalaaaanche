@@ -1,4 +1,5 @@
 import { verdictLevel } from '../mechanics/verdict.js';
+import { windBreakdown, windLabel } from './verdict.js';
 
 // Les bornes des dégradés servent uniquement au dessin. Les valeurs restent non bornées.
 const scales = {
@@ -41,13 +42,16 @@ export function roseSectors(sim, idx, mode, t) {
     const { level } = verdict;
     const recent = sim.events.some(e => e.aspect === col.id && e.t <= snap.t && snap.t - e.t < 86400000);
     const sector = { verdict, recent, name: levelName(level, t), snap, id: col.id };
+    if ((mode === 'windSlab' || mode === 'wind24') && sim.p.windTransport === false)
+      return { ...sector, color: null, label: '—', detail: t('windSignal.off'), off: true };
+    const hours = mode === 'windSlab' ? 24 : scale?.hours;
+    const partial = hours && idx + 1 < hours ? ' · ' + t('partial') + ' (' + (idx + 1) + ' h)' : '';
     if (mode === 'windSlab') {
-      if (sim.p.windTransport === false) return { ...sector, color: null, label: '—', detail: t('windSignal.off'), off: true };
       const { state, fraction } = verdict.wind;
-      const info = [t('windSignal.' + state)];
+      const info = [windLabel(verdict.wind, t)];
       if (fraction != null) info.push(t('slabWindShare') + ' ' + Math.round(fraction * 100) + ' %');
-      if (snap.wind24 != null) info.push(t('rose.wind24') + ' · ' + snap.wind24.toFixed(1));
-      return { ...sector, color: windColors[state], label: t('windSignal.short.' + state), detail: info.join('\n') };
+      if (snap.wind24 != null) info.push(t('rose.wind24') + ' · ' + snap.wind24.toFixed(1) + partial, windBreakdown(snap, t));
+      return { ...sector, color: windColors[state], label: t('windSignal.short.' + state), detail: info.filter(Boolean).join('\n') };
     }
     if (mode === 'overall') {
       const label = level === 'none' ? '—' : level === 'release' ? t('rose.shortRelease') : sector.name;
@@ -59,18 +63,19 @@ export function roseSectors(sim, idx, mode, t) {
       return { ...sector, label: '—', detail: t('rose.' + key), color: null };
     }
     const label = value.toFixed(scale.digits);
-    const partial = scale.hours && idx + 1 < scale.hours ? ' · ' + t('partial') + ' (' + (idx + 1) + ' h)' : '';
+    const parts = mode === 'wind24' ? windBreakdown(snap, t) : '';
     return { ...sector, label, color: color(scale, value / scale.max),
-      detail: t('rose.' + mode) + ' · ' + label + partial };
+      detail: t('rose.' + mode) + ' · ' + label + partial + (parts ? '\n' + parts : '') };
   });
 }
 
 export function roseLegend(mode, sectors, t) {
   const chip = (fill, label) => `<span><i style="background:${fill ?? 'var(--c-empty)'}"></i>${label}</span>`;
   let html;
-  if (mode === 'windSlab') {
-    html = sectors.some(s => s?.off) ? chip(null, t('windSignal.off')) :
-      Object.entries(windColors).map(([k, fill]) => chip(fill, t('windSignal.' + k))).join('') +
+  if (sectors.some(s => s?.off)) {
+    html = chip(null, t('windSignal.off'));
+  } else if (mode === 'windSlab') {
+    html = Object.entries(windColors).map(([k, fill]) => chip(fill, t('windSignal.legend.' + k))).join('') +
       '<span class="legtitle">' + t('windSignal.thresholds') + '</span>';
   } else if (mode === 'overall') {
     html = Object.entries(levels).map(([k, fill]) => chip(fill, levelName(k, t))).join('');

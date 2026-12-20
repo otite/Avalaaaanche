@@ -20,7 +20,7 @@ import { createSlopePlayer } from './ui/slopePlayer.js';
 import { createQuickStart, weatherLabel } from './ui/quickStart.js';
 import { createMobileNavigation } from './ui/mobile.js';
 import { verdictLevel } from './mechanics/verdict.js';
-import { verdictMessage } from './ui/verdict.js';
+import { verdictMessage, windLabel } from './ui/verdict.js';
 import { roseSectors, roseLegend, roseTip } from './ui/rose.js';
 import { createMapPicker, bindPlaceSearch, showSiteMap } from './ui/mapPicker.js';
 import { bounds, chartWindow, iso, localProjects, periods, rainTotals, recommend, stationNetwork } from './ui/project.js';
@@ -938,7 +938,9 @@ function renderVerdict(snap) {
   function windBadge(key) {
     const tag = document.createElement('span');
     tag.className = 'chip wind-' + key;
-    tag.textContent = t('windSignal.' + key);
+    tag.textContent = key === 'transport'
+      ? t('windSignal.transport') + ' · ' + snap.wind24.toFixed(1) + ' kg/m² · ' + Math.min(state.idx + 1, 24) + ' h'
+      : windLabel(wind, t);
     chips.append(tag);
   }
   if (wind.recent) windBadge('transport');

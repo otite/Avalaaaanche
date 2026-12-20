@@ -1,5 +1,6 @@
 import { PERSISTENT, GRAIN_BY_CODE } from '../core/constants.js';
 import { isWindSlab } from '../physics/layer.js';
+import { RECENT_SLAB_HOURS, WIND_LOAD } from '../mechanics/stability.js';
 
 const MIN_RELEASE_SLOPE = 28;
 
@@ -10,28 +11,43 @@ export function avalancheSize(massT) {
   return Math.max(1, Math.min(5, Math.round(s * 2) / 2));
 }
 
-function slabInfo(layers, j) {
+function slabInfo(layers, j, p) {
   let W = 0, D = 0, wind = 0, solid = 0;
+  let thickness = 0, retained = 0, recentWind = 0;
   for (let k = j + 1; k < layers.length; k++) {
     const l = layers[k];
     // Couche physique au départ naturel, couche décodée lors du test skieur.
     const ice = l.M ?? l.h * l.rho;
     solid += ice;
-    wind += ice * (l.windFraction ?? 0);
+    const blown = ice * (l.windFraction ?? 0);
+    wind += blown;
     W += ice + (l.W ?? l.water ?? 0);
     D += l.h;
+    // Une même plaque peut mêler chute et transport. Chercher la masse éolienne
+    // encore présente dans un ensemble continu de neige récente et cohésive.
+    // Une couche trop légère ou mouillée interrompt cet ensemble.
+    if (l.age < RECENT_SLAB_HOURS && l.lwc <= 0.03 && (l.rhoDry ?? l.rho) >= p.minSlabRho) {
+      thickness += l.h;
+      retained += blown;
+      if (Math.fround(thickness) >= Math.fround(p.minSlabThickness)) recentWind = Math.max(recentWind, retained);
+    } else {
+      thickness = retained = 0;
+    }
   }
-  return { D, rho: D > 0 ? W / D : 0, windFraction: solid > 0 ? wind / solid : 0 };
+  const windFraction = solid > 0 ? wind / solid : 0;
+  const windOrigin = isWindSlab(windFraction) ? 'drift' : Math.fround(recentWind) > WIND_LOAD ? 'mixed' : null;
+  return { D, rho: D > 0 ? W / D : 0, windFraction, windOrigin };
 }
 
-function slabProblem(weakType, fraction) {
+function slabProblem(weakType, windOrigin) {
   if (PERSISTENT.has(weakType)) return 'persistent';
-  return isWindSlab(fraction) ? 'wind' : 'new';
+  return windOrigin ? 'wind' : 'new';
 }
 
 // L'origine de la plaque est indépendante de la nature de la couche fragile.
 // Une rupture sur givre reste classée « persistante » dans le journal.
-export const isWindSlabEvent = event => event?.kind === 'slab' && isWindSlab(event.windFraction);
+export const isWindSlabEvent = event => event?.kind === 'slab' &&
+  (event.windOrigin === 'mixed' || isWindSlab(event.windFraction));
 
 export function windSlabSignal(snap, layers, p, skier, natural = snap.natural) {
   const recent = snap.problems?.includes('wind') ?? false;
@@ -39,19 +55,21 @@ export function windSlabSignal(snap, layers, p, skier, natural = snap.natural) {
   const bySkier = skier?.triggered && isWindSlabEvent(skier.event);
   // Un départ ayant retiré la neige appartient à la coupe avant rupture.
   // Ne jamais reporter son indice sur les couches encore en place.
-  if (spontaneous && natural.removed && !bySkier) return { state: 'released', recent };
+  if (spontaneous && natural.removed && !bySkier) return { state: 'released', recent, origin: natural.windOrigin };
   const event = spontaneous && !natural.removed ? natural : bySkier ? skier.event : null;
   if (event) return { state: event === natural ? 'natural' : 'skier', recent,
-    weakIndex: event.weakIndex, fraction: event.windFraction };
+    weakIndex: event.weakIndex, fraction: event.windFraction, origin: event.windOrigin };
 
   // Sans rupture, rechercher une plaque sur une interface évaluée par le modèle.
   // Une couche isolée à forte part éolienne ne suffit pas.
   const { weak, candidates, snWeak } = snap.sum;
   for (const j of new Set([weak, ...(candidates ?? []), snWeak])) {
     if (!layers[j] || j === layers.length - 1) continue;
-    const slab = slabInfo(layers, j);
-    if (slab.D >= p.minSlabThickness && slab.rho >= p.minSlabRho && isWindSlab(slab.windFraction)) {
-      return { state: 'slab', recent, weakIndex: j, fraction: slab.windFraction };
+    const slab = slabInfo(layers, j, p);
+    // Le seul minimum de Sn, parfois très profond, ne suffit pas pour une plaque mixte.
+    if (slab.windOrigin === 'mixed' && j !== weak && !candidates?.includes(j)) continue;
+    if (slab.D >= p.minSlabThickness && slab.rho >= p.minSlabRho && slab.windOrigin) {
+      return { state: 'slab', recent, weakIndex: j, fraction: slab.windFraction, origin: slab.windOrigin };
     }
   }
   return { state: recent ? 'transport' : 'none', recent };
@@ -59,15 +77,16 @@ export function windSlabSignal(snap, layers, p, skier, natural = snap.natural) {
 
 function makeEvent(col, j, kind, trigger, stab, t, p) {
   const L = col.layers;
-  const slab = slabInfo(L, j);
+  const slab = slabInfo(L, j, p);
   const Dn = slab.D * Math.cos((col.slope * Math.PI) / 180);
   const area = p.releaseWidth * p.releaseLength;
   const massT = (area * Dn * slab.rho) / 1000;
   const wl = L[j];
   const r = stab.layers[j] || {};
-  const problem = kind === 'slab' ? slabProblem(wl.type, slab.windFraction) : kind;
+  const windOrigin = kind === 'slab' ? slab.windOrigin : null;
+  const problem = kind === 'slab' ? slabProblem(wl.type, windOrigin) : kind;
   return {
-    t, aspect: col.id, slope: col.slope, kind, trigger, problem, windFraction: slab.windFraction,
+    t, aspect: col.id, slope: col.slope, kind, trigger, problem, windOrigin, windFraction: slab.windFraction,
     depth: Dn, slabRho: slab.rho, weakType: wl.type, weakBorn: wl.born, weakIndex: j,
     Sn: r.Sn, SK: r.SK, rc: r.rc, lwcIdx: stab.summary.lwcIdx, massT, size: avalancheSize(massT),
   };
@@ -108,7 +127,7 @@ export function checkNaturalRelease(col, stab, t, p, newSnow24, load24 = newSnow
       let z = 0; jw = L.length - 1;
       while (jw > 0 && z < 0.3) { z += L[jw].h; jw--; }
     }
-    if (jw >= 0 && slabInfo(L, jw).D >= 0.1) return makeEvent(col, jw, 'wet', 'natural', stab, t, p);
+    if (jw >= 0 && slabInfo(L, jw, p).D >= 0.1) return makeEvent(col, jw, 'wet', 'natural', stab, t, p);
   }
 
   // 3. Avalanche de neige sèche sans cohésion (pentes raides, forte neige fraîche peu liée)
@@ -155,7 +174,7 @@ export function skierTestSnapshot(snap, lay, slope, aspectId, p) {
 
 // Partagé par le test et son explication, y compris les seuils personnalisés.
 export function skierChecks(lay, j, slope, p) {
-  const slab = slabInfo(lay, j), wl = lay[j];
+  const slab = slabInfo(lay, j, p), wl = lay[j];
   const below = (value, limit) => ({ value, limit, op: '<', pass: value < limit });
   const atLeast = (value, limit) => ({ value, limit, op: '≥', pass: value >= limit });
   const checks = {
@@ -170,12 +189,12 @@ export function skierChecks(lay, j, slope, p) {
 
 function evaluateSkier(snap, lay, slope, aspectId, p, j) {
   const wl = lay[j];
-  const { D, rho: rhoSlab, windFraction, triggered } = skierChecks(lay, j, slope, p);
+  const { D, rho: rhoSlab, windFraction, windOrigin, triggered } = skierChecks(lay, j, slope, p);
   const Dn = D * Math.cos((slope * Math.PI) / 180);
   const massT = (p.releaseWidth * p.releaseLength * Dn * rhoSlab) / 1000;
   const event = {
     t: snap.t, aspect: aspectId, slope, kind: 'slab', trigger: 'skier',
-    problem: slabProblem(GRAIN_BY_CODE[wl.type], windFraction), windFraction,
+    problem: slabProblem(GRAIN_BY_CODE[wl.type], windOrigin), windFraction, windOrigin,
     depth: Dn, slabRho: rhoSlab, weakType: GRAIN_BY_CODE[wl.type], weakIndex: j,
     SK: wl.SK, rc: wl.rc, Sn: wl.Sn, massT, size: avalancheSize(massT),
   };
