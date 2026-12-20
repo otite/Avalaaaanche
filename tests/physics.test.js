@@ -1272,6 +1272,48 @@ test('Export horaire relu comme référence externe', async () => {
   assert(report.metrics.HS_cm.n === 2 && report.metrics.HS_cm.mae <= 0.051,'arrondi au millimètre');
 });
 
+test('Plaque à vent · distinguer dépôt, structure et rupture, même sur une couche persistante', async () => {
+  const { windSlabSignal } = await import('../js/terrain/release.js');
+  const { avalancheProblem } = await import('../js/mechanics/stability.js');
+  const sum = { weak: 0, snWeak: -1, candidates: [0] };
+  const layers = profileFixture([{ type: GRAIN.SH.code }, { h: .15, windFraction: .8 }, { h: .15, windFraction: 0 }]);
+  function signal(deposit, skier, natural) {
+    const problems = avalancheProblem(layers, sum, 0, deposit);
+    return windSlabSignal({ sum, problems, natural }, layers, DEFAULT_PARAMS, skier);
+  }
+  assert(signal(5).state === 'none', 'seuils stricts à 5 kg/m² et 40 % sur la plaque entière');
+  assert(signal(6).state === 'transport', 'une couche éolienne seule ne suffit pas');
+  layers[2] = { ...layers[2], rho: 100 };
+  const slab = signal(0);
+  assert(slab.state === 'slab' && slab.weakIndex === 0 && !slab.recent, 'plaque sans transport récent');
+  near(slab.fraction, .8 * 2 / 3, 1e-6, 'pondération par la masse solide');
+  const event = { kind: 'slab', problem: 'persistent', weakIndex: 0, windFraction: slab.fraction };
+  assert(signal(0, { event, triggered: false }).state === 'slab', 'critères skieur non réunis');
+  const triggered = signal(6, { event, triggered: true });
+  assert(triggered.state === 'skier' && triggered.recent && event.problem === 'persistent', 'deux signaux, cause conservée');
+  assert(signal(0, null, event).state === 'natural', 'départ spontané');
+  const removed = signal(0, null, { ...event, removed: true });
+  assert(removed.state === 'released' && removed.weakIndex == null, 'aucune accolade après retrait');
+  assert(signal(0, null, { ...event, kind: 'wet' }).state !== 'natural', 'départ humide distinct');
+});
+
+test('Plaque à vent · le test skieur et la rosace gardent la plaque après la fin du transport', async () => {
+  const { roseSectors, roseLegend, roseTip } = await import('../js/ui/rose.js');
+  const t = key => key.split('.').reduce((obj, k) => obj[k], french);
+  const { start, segments } = presetSegments('windSlab');
+  const sim = new Simulation(generateScenario(start, segments, 42, DEFAULT_PARAMS), DEFAULT_PARAMS);
+  const idx = sim.recs.findIndex(r => r.t === Date.UTC(2026, 1, 13, 18));
+  sim.run(idx + 1);
+  const sectors = roseSectors(sim, idx, 'windSlab', t);
+  const north = sectors[1], { wind, skier } = north.verdict;
+  assert(north.snap.wind24 < 5 && !wind.recent && wind.state === 'skier', 'dépôt devenu inférieur au seuil');
+  assert(skier.triggered && wind.weakIndex === skier.event.weakIndex, 'même rupture sur le profil');
+  near(wind.fraction, .474, .002, 'part éolienne de la plaque');
+  assert(north.label === 'Skieur' && roseLegend('windSlab', sectors, t).includes(north.color), 'secteur et légende');
+  assert(roseTip(north, '', t).includes('47 %'), 'composition de la plaque');
+  assert(roseSectors(sim, idx, 'overall', t)[1].verdict.level === 'high', 'verdict global inchangé');
+});
+
 test('Rose · verdict humide au sud-ouest avec huit indices skieur absents', async () => {
   const { roseSectors, roseLegend, roseTip } = await import('../js/ui/rose.js');
   const { verdictLevel } = await import('../js/mechanics/verdict.js');

@@ -10,6 +10,7 @@ const scales = {
   wind24: { max: 20, digits: 1, unit: 'kg/m²', hours: 24 },
 };
 const levels = { none: null, low: '#7bd5a5', mid: '#ffb65c', high: '#ff8484', release: '#c4a0ff' };
+const windColors = { none: null, transport: '#89cdf3', slab: '#ffc066', skier: '#ff8780', natural: '#fa98cf', released: '#c4a0ff' };
 const levelName = (level, t) => t((level === 'none' || level === 'release' ? 'rose.' : 'vLevel.') + level);
 
 function color(scale, fraction) {
@@ -40,6 +41,14 @@ export function roseSectors(sim, idx, mode, t) {
     const { level } = verdict;
     const recent = sim.events.some(e => e.aspect === col.id && e.t <= snap.t && snap.t - e.t < 86400000);
     const sector = { verdict, recent, name: levelName(level, t), snap, id: col.id };
+    if (mode === 'windSlab') {
+      if (sim.p.windTransport === false) return { ...sector, color: null, label: '—', detail: t('windSignal.off'), off: true };
+      const { state, fraction } = verdict.wind;
+      const info = [t('windSignal.' + state)];
+      if (fraction != null) info.push(t('slabWindShare') + ' ' + Math.round(fraction * 100) + ' %');
+      if (snap.wind24 != null) info.push(t('rose.wind24') + ' · ' + snap.wind24.toFixed(1));
+      return { ...sector, color: windColors[state], label: t('windSignal.short.' + state), detail: info.join('\n') };
+    }
     if (mode === 'overall') {
       const label = level === 'none' ? '—' : level === 'release' ? t('rose.shortRelease') : sector.name;
       return { ...sector, label, color: levels[level] };
@@ -59,7 +68,11 @@ export function roseSectors(sim, idx, mode, t) {
 export function roseLegend(mode, sectors, t) {
   const chip = (fill, label) => `<span><i style="background:${fill ?? 'var(--c-empty)'}"></i>${label}</span>`;
   let html;
-  if (mode === 'overall') {
+  if (mode === 'windSlab') {
+    html = sectors.some(s => s?.off) ? chip(null, t('windSignal.off')) :
+      Object.entries(windColors).map(([k, fill]) => chip(fill, t('windSignal.' + k))).join('') +
+      '<span class="legtitle">' + t('windSignal.thresholds') + '</span>';
+  } else if (mode === 'overall') {
     html = Object.entries(levels).map(([k, fill]) => chip(fill, levelName(k, t))).join('');
   } else {
     const scale = scales[mode];

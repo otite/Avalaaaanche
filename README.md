@@ -95,6 +95,16 @@ Ouvre le **Guide des grains** sous la légende pour voir la forme du grain de la
 
 Choisis **Part éolienne** pour voir quelle proportion de la masse solide de chaque couche le modèle attribue au transport par le vent. Le **Profil** et le simulateur indiquent le pourcentage de la couche sélectionnée. Pour une rupture de plaque, le simulateur donne aussi la proportion sur toute la neige au-dessus de la rupture. Ce calcul inclut le surplus de neige redistribuée pendant la chute et la neige arrachée aux autres versants.
 
+Dans **Bilan**, le mode **Plaques à vent** de la rosace distingue plusieurs signaux. Le gris indique que les seuils du modèle ne sont pas atteints. Une pente grise peut avoir un verdict global « Instable ».
+
+- **Transport récent** correspond à plus de 5 kg/m² de neige érodée puis redéposée en 24 h. Ce cumul exclut le surplus redistribué pendant la chute.
+- **Plaque à vent présente** signale une plaque au-dessus d’une interface évaluée, avec plus de 40 % de masse solide d’origine éolienne. Hors déclenchement, elle doit aussi atteindre les minima d’épaisseur verticale et de densité du modèle, par défaut 10 cm et 100 kg/m³.
+- **Skieur** ou **Spontané** indique que le modèle simule un déclenchement de plaque dont la part éolienne dépasse 40 %. Ce seuil sert à décrire la plaque. Les critères mécaniques de déclenchement restent inchangés. Une rupture sur couche fragile persistante garde cette qualification au journal.
+
+Dans **Stratigraphie**, les hachures activables indiquent les couches dépassant individuellement 40 %. Dans **Profil**, l’accolade violette va de la surface au sommet de la couche sous la plaque. Sélectionne le bouton sous le graphique pour rejoindre cette interface. L’épaisseur verticale peut dépasser l’épaisseur mesurée perpendiculairement à la pente dans le simulateur.
+
+Le [cas des Aravis du 20 décembre 2026](docs/VENT-ARAVIS-20261220.md) illustre une limite de cette détection.
+
 Dans **Profil**, la vue **Simplifié** regroupe par défaut les couches voisines du même type de grain dont les propriétés sont proches. Les nombres du sélecteur indiquent combien de groupes et de couches de calcul sont présents à cette heure. Les flèches parcourent les groupes. Touche un point dans le profil puis choisis **Détaillé** pour retrouver la couche exacte. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe.
 
 Les deux modes utilisent la même hauteur de graphique. En vue simplifiée, les codes des grains s’espacent selon la place disponible, avec priorité aux interfaces critiques et à la sélection. Toutes les barres restent consultables. Le givre de surface, la glace et les croûtes restent séparés. Pour les faces planes et les gobelets, l’affichage regroupe les dépôts similaires sur moins de 24 h, avec moins de 6 h entre deux couches successives. Ces seuils servent uniquement à la présentation.

@@ -1,5 +1,6 @@
 import { fmtDate } from '../core/util.js';
 import { releaseScene, sceneFrame } from '../terrain/replay.js';
+import { isWindSlabEvent } from '../terrain/release.js';
 import { prepareSection, drawRunout } from './slopeScene.js';
 import { grainColor } from '../core/constants.js';
 import { t, getLang } from './i18n.js';
@@ -109,7 +110,7 @@ export function createSlopePlayer({ onAspect, onEvent, stopTimeline }) {
     $('slopeDepth').classList.toggle('released', triggered);
     $('slopeWeak').textContent = [scene.test?.reason === 'slope' && t('trigger.minSlope') + ' ' + scene.test.minSlope + '°',
       scene.test?.reason === 'noWeak' && t('rose.noLayer'), mode === 'skier' && !triggered && event && t('candidateLayer'),
-      event && (triggered || mode === 'inspect') && t('kinds.' + event.kind),
+      event && (triggered || mode === 'inspect') && t(isWindSlabEvent(event) ? 'windSignal.name' : 'kinds.' + event.kind),
       layers[weak] && grain(layers[weak])].filter(Boolean).join(' · ');
     canvas.setAttribute('aria-label', [t('panelSlope'), t(result), $('slopeDepth').textContent, $('slopeWeak').textContent].join(' '));
     runout.setAttribute('aria-label', [t('runoutView'), flow && t('speedGraph')].filter(Boolean).join(' · '));

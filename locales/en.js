@@ -1,4 +1,14 @@
 export default {
+  windSignal: {
+    title: 'Wind slabs', name: 'Wind slab', none: 'Below model thresholds',
+    thresholds: 'Deposit > 5 kg/m² in 24 h · Slab > 40% wind-transported solid mass. Grey does not rule out wind slabs in the field. Check the avalanche bulletin.',
+    off: 'Wind transport disabled',
+    transport: 'Recent wind transport', slab: 'Wind slab present',
+    skier: 'Wind slab triggered in skier test', natural: 'Wind slab · simulated natural release',
+    released: 'Wind slab already released', vertical: 'vertically', interface: 'Interface over',
+    inspect: 'Select the layer beneath the slab', hatch: 'Hatch wind-transported share > 40%',
+    short: { none: '—', transport: 'Drift', slab: 'Slab', skier: 'Skier', natural: 'Natural', released: 'Released' },
+  },
   share: {
     button: 'Share', title: 'Share project', link: 'Project link',
     copy: 'Copy link', native: 'Share via…', copied: 'Link copied.',

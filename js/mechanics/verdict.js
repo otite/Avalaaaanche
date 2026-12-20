@@ -1,5 +1,5 @@
 import { decodeSnapshot } from '../terrain/simulation.js';
-import { naturalAt, skierTestSnapshot } from '../terrain/release.js';
+import { naturalAt, skierTestSnapshot, windSlabSignal } from '../terrain/release.js';
 
 // Verdict d'une orientation à un instant, sans texte : niveau + clé de message + éléments du message.
 // Utilisé par l'interface (main.js), la confrontation au BERA et les tests.
@@ -10,7 +10,7 @@ export function verdictLevel(sim, ci, snap, p = sim.p) {
   // Après un retrait, le test skieur porte sur le manteau restant, comme dans la coupe.
   const layers = decodeSnapshot(snap);
   const skier = col.slope > 0 && layers.length ? skierTestSnapshot(snap, layers, col.slope, col.id, p) : null;
-  const triggers = { natural, skier };
+  const triggers = { natural, skier, wind: windSlabSignal(snap, layers, p, skier, natural.event) };
   if (natural.state === 'logged') return { ...triggers, level: 'release', key: 'vRelease', ev: natural.event };
   if (natural.event) return { ...triggers, level: 'high', key: 'vOngoing', ev: natural.event };
   if (skier?.triggered) return { ...triggers, level: 'high', key: 'vHigh', ev: skier.event };

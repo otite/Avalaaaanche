@@ -217,7 +217,7 @@
       </button>
     </header>
     <dialog id="aspectDialog" aria-labelledby="roseTitle">
-      <button class="ghost" id="closeAspect" data-i18n="close"></button>
+      <button class="ghost" id="closeAspect" data-i18n="close" autofocus></button>
       <label><span data-i18n="aspect"></span><select id="mobileAspectList"></select></label>
     </dialog>
     <div class="mobile mobile-title">
@@ -286,6 +286,7 @@
         <h2 class="eyebrow"><span id="roseTitle" data-i18n="panelRose"></span><span data-hint="hintRose" data-hint-pos="down right"></span></h2>
         <select id="roseMode" aria-labelledby="roseTitle">
           <option value="overall" data-i18n="rose.overall"></option>
+          <option value="windSlab" data-i18n="windSignal.title"></option>
           <option value="SK" data-i18n="rose.SK"></option>
           <option value="Sn" data-i18n="rose.Sn"></option>
           <option value="rc" data-i18n="rose.rc"></option>
@@ -403,6 +404,7 @@
             <p class="help" data-i18n="why.note"></p>
           </details>
         </section>
+        <label class="wind-hatching"><input type="checkbox" id="windHatch" checked><i aria-hidden="true"></i><span data-i18n="windSignal.hatch"></span></label>
         <div id="stratLegend" class="legend"></div>
         <details id="grainGuide">
           <summary>
@@ -448,6 +450,7 @@
           </button>
         </div>
         <canvas id="cvProfile" height="300" tabindex="0" role="slider" aria-orientation="vertical" aria-labelledby="profileTitle" aria-describedby="profileModeHelp"></canvas>
+        <button id="windInterface" type="button" class="hidden" aria-controls="layerReadout" data-i18n-title="windSignal.inspect"></button>
         <div id="profileCurves" class="profile-series hidden">
           <button data-curve="T" aria-pressed="true" data-i18n="cT"></button>
           <button data-curve="rho" aria-pressed="true" data-i18n="cRho"></button>

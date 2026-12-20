@@ -45,11 +45,11 @@ function aggregate(layers, first, last) {
 }
 
 // Les indices des interfaces restent ceux de la simulation, du sol vers la surface.
-export function groupProfileLayers(snap, layers, skierRelease = -1) {
+export function groupProfileLayers(snap, layers, skierRelease = -1, windInterface = -1) {
   const s = snap.sum;
   // Les candidates secondaires peuvent appartenir à un groupe. Conserver la
   // rupture effective du test skieur si elle diffère de la couche critique.
-  const protectedLayers = new Set([s.weak, s.snWeak, skierRelease]);
+  const protectedLayers = new Set([s.weak, s.snWeak, skierRelease, windInterface]);
   if (snap.natural && !snap.natural.removed) protectedLayers.add(snap.natural.weakIndex);
   const groups = [];
   for (let first = 0; first < layers.length;) {

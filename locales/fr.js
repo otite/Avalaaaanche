@@ -1,4 +1,14 @@
 export default {
+  windSignal: {
+    title: 'Plaques à vent', name: 'Plaque à vent', none: 'Sous les seuils du modèle',
+    thresholds: 'Dépôt > 5 kg/m² en 24 h · Plaque > 40 % de masse solide transportée par le vent. Le gris n’exclut pas les plaques sur le terrain. Consultez le BERA.',
+    off: 'Transport par le vent désactivé',
+    transport: 'Transport récent', slab: 'Plaque à vent présente',
+    skier: 'Plaque à vent déclenchable au test skieur', natural: 'Plaque à vent · départ spontané simulé',
+    released: 'Plaque à vent déjà partie', vertical: 'à la verticale', interface: 'Interface sur',
+    inspect: 'Sélectionner la couche sous la plaque', hatch: 'Hachures si part éolienne > 40 %',
+    short: { none: '—', transport: 'Dépôt', slab: 'Plaque', skier: 'Skieur', natural: 'Spontané', released: 'Partie' },
+  },
   share: {
     button: 'Partager', title: 'Partager le projet', link: 'Lien du projet',
     copy: 'Copier le lien', native: 'Partager via…', copied: 'Lien copié.',

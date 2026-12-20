@@ -29,6 +29,34 @@ function slabProblem(weakType, fraction) {
   return isWindSlab(fraction) ? 'wind' : 'new';
 }
 
+// L'origine de la plaque est indépendante de la nature de la couche fragile.
+// Une rupture sur givre reste classée « persistante » dans le journal.
+export const isWindSlabEvent = event => event?.kind === 'slab' && isWindSlab(event.windFraction);
+
+export function windSlabSignal(snap, layers, p, skier, natural = snap.natural) {
+  const recent = snap.problems?.includes('wind') ?? false;
+  const spontaneous = isWindSlabEvent(natural);
+  const bySkier = skier?.triggered && isWindSlabEvent(skier.event);
+  // Un départ ayant retiré la neige appartient à la coupe avant rupture.
+  // Ne jamais reporter son indice sur les couches encore en place.
+  if (spontaneous && natural.removed && !bySkier) return { state: 'released', recent };
+  const event = spontaneous && !natural.removed ? natural : bySkier ? skier.event : null;
+  if (event) return { state: event === natural ? 'natural' : 'skier', recent,
+    weakIndex: event.weakIndex, fraction: event.windFraction };
+
+  // Sans rupture, rechercher une plaque sur une interface évaluée par le modèle.
+  // Une couche isolée à forte part éolienne ne suffit pas.
+  const { weak, candidates, snWeak } = snap.sum;
+  for (const j of new Set([weak, ...(candidates ?? []), snWeak])) {
+    if (!layers[j] || j === layers.length - 1) continue;
+    const slab = slabInfo(layers, j);
+    if (slab.D >= p.minSlabThickness && slab.rho >= p.minSlabRho && isWindSlab(slab.windFraction)) {
+      return { state: 'slab', recent, weakIndex: j, fraction: slab.windFraction };
+    }
+  }
+  return { state: recent ? 'transport' : 'none', recent };
+}
+
 function makeEvent(col, j, kind, trigger, stab, t, p) {
   const L = col.layers;
   const slab = slabInfo(L, j);

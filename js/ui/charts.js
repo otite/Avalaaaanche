@@ -6,6 +6,7 @@ import { heightScale } from './snowProbe.js';
 import { LABEL_GAP, profileLabels } from './profileLayers.js';
 import { layerData } from '../terrain/history.js';
 import { NF } from '../terrain/simulation.js';
+import { isWindSlab } from '../physics/layer.js';
 
 // Palette des graphiques : lue dans les variables CSS --c-* du thème actif (css/app.css).
 // Les couleurs suivies d'un suffixe d'opacité (C.hs + '22') doivent être au format #rrggbb.
@@ -110,19 +111,31 @@ function cursor(ctx, x, y0, y1) {
 
 // ---------- stratigraphie ----------
 const stratCache = { key: '', img: null };
+function windPattern(ctx) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 8;
+  const pen = tile.getContext('2d');
+  pen.beginPath();
+  for (const x of [-8, 0, 8]) {
+    pen.moveTo(x, 8); pen.lineTo(x + 8, 0);
+  }
+  pen.strokeStyle = '#ffffff77'; pen.lineWidth = 3; pen.stroke();
+  pen.strokeStyle = '#081a30b0'; pen.lineWidth = 1.3; pen.stroke();
+  return ctx.createPattern(pen.canvas, 'repeat');
+}
 export function stratGeometry(cv, sim) {
   const w = cv.clientWidth || 300, h = parseFloat(cv.style.height) || Number(cv.getAttribute('height'));
   const L = 42, R = 10, T = 10, B = 16;
   return { L, R, T, B, pw: w - L - R, ph: h - T - B, n: sim ? sim.recs.length : 1 };
 }
-export function drawStrat(cv, sim, ci, mode, idx, yLabel, view) {
+export function drawStrat(cv, sim, ci, mode, idx, yLabel, view, hatch = false) {
   const { ctx, w, h } = setup(cv);
   if (!sim || !sim.snaps[ci].length) return;
   const S = sim.snaps[ci];
   const g = stratGeometry(cv, sim);
   const { time, height } = view;
   const base = height.start, top = base + height.size;
-  const key = [ci, mode, sim.t0, S.length, w, h, time.start, time.size, base, top, paletteKey, cv.width, cv.height].join('|');
+  const key = [ci, mode, hatch, sim.t0, S.length, w, h, time.start, time.size, base, top, paletteKey, cv.width, cv.height].join('|');
   Object.assign(g, heightScale(g.T, g.ph, height.size, base));
   const Y = g.y;
   const dx = g.pw / time.size;
@@ -137,6 +150,7 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel, view) {
     const dpr = pixelRatio();
     if (off.width !== cv.width || off.height !== cv.height) { off.width = cv.width; off.height = cv.height; }
     const o = off.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pattern = hatch ? windPattern(o) : null;
     o.clearRect(0, 0, w, h);
     o.save(); o.beginPath(); o.rect(g.L, g.T, g.pw, g.ph); o.clip();
     const step = Math.max(1, Math.floor(1 / dx));
@@ -149,6 +163,10 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel, view) {
         o.fillStyle = layerColor(mode, layers, oo);
         const y1 = Y(z + hh), y0 = Y(z);
         o.fillRect(x, y1, wx, Math.max(0.6, y0 - y1));
+        if (pattern && isWindSlab(layers[oo + 18])) {
+          o.fillStyle = pattern;
+          o.fillRect(x, y1, wx, Math.max(0.6, y0 - y1));
+        }
         if (height.size < height.max && j > 0 && y0 - y1 >= 5) {
           o.fillStyle = C.outline;
           o.fillRect(x, y0 - .5, wx, .75);
@@ -206,7 +224,7 @@ export function drawStrat(cv, sim, ci, mode, idx, yLabel, view) {
 }
 
 // ---------- profil ----------
-export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups, pinned = selected) {
+export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups, pinned = selected, windIndex) {
   const rows = groups ?? lay;
   const active = groups ? groups.find(row => row.first <= selected && selected <= row.last) : lay[selected];
   cv.style.height = '300px';
@@ -214,7 +232,8 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups, 
   if (!snap) return;
   const HS = lay.length ? lay[lay.length - 1].z1 : 0;
   const zMax = Math.max(0.5, HS * 1.12);
-  const T = 22, B = 18, R = 8;
+  const windLayer = lay[windIndex];
+  const T = 22, B = 18, R = windLayer ? 22 : 8;
   const mid = groups ? w - R : Math.round(w * 0.56);
   const ph = h - T - B;
   const scale = heightScale(T, ph, zMax);
@@ -307,6 +326,18 @@ export function drawProfile(cv, snap, lay, critLabel, selected, hidden, groups, 
       // eau liquide : points
       if (!hidden.has('lwc')) lay.forEach((l) => { if (l.lwc > 0.002) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(gx1 - 6, Y((l.z0 + l.z1) / 2), 2 + Math.min(4, l.lwc * 60), 0, 7); ctx.fill(); } });
     }
+  }
+  // Accolade de la surface au sommet de la couche sous la plaque ventée.
+  if (windLayer) {
+    const x = w - R + 3, y = Y(HS), base = Y(windLayer.z1);
+    ctx.save();
+    ctx.strokeStyle = C.wind; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y); ctx.lineTo(x + 6, y); ctx.lineTo(x + 6, base); ctx.lineTo(x, base);
+    ctx.stroke();
+    ctx.fillStyle = C.wind;
+    ctx.beginPath(); ctx.arc(x, base, 2.6, 0, 2 * Math.PI); ctx.fill();
+    ctx.restore();
   }
   // couche critique
   if (snap.sum.weak >= 0) {

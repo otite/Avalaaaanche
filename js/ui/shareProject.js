@@ -65,6 +65,8 @@ function validate(s) {
   check(Number.isInteger(v.ci) && number(v.ci, 0, 8) && Number.isInteger(v.idx) && number(v.idx, 0, hours - 1));
   check(['snow', 'slope', 'bra', 'details', 'analysis', 'weather', 'summary', 'more'].includes(v.view));
   check(['grain', 'rho', 'T', 'lwc', 'SK', 'rc', 'born', 'wind'].includes(v.colorBy));
+  if (v.roseMode !== undefined) check(['overall', 'windSlab', 'SK', 'Sn', 'rc', 'wet', 'hn72', 'wind24'].includes(v.roseMode));
+  if (v.windHatch !== undefined) check(typeof v.windHatch === 'boolean');
   check(['strat', 'profile'].includes(v.section) && typeof v.simplified === 'boolean');
   if (v.depth != null) check(number(v.depth, 0, 10000));
   if (v.zoom) for (const axis of [v.zoom.time, v.zoom.height]) {

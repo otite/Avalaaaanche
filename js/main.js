@@ -815,7 +815,18 @@ function renderVerdict(snap) {
   badge.textContent = t('vLevel.' + level);
   text.textContent = msg;
   renderTriggers(verdict);
-  chips.innerHTML = snap.problems.map((p) => `<span class="chip">${t('problems.' + p)}</span>`).join('');
+  chips.innerHTML = snap.problems.filter(p => p !== 'wind').map(p => `<span class="chip">${t('problems.' + p)}</span>`).join('');
+  const { wind } = verdict;
+  function windBadge(key, value) {
+    const tag = document.createElement('span');
+    tag.className = 'chip wind-' + key;
+    tag.textContent = t('windSignal.' + key) + (value ? ' · ' + value : '');
+    chips.append(tag);
+  }
+  if (wind.recent) windBadge('transport', snap.wind24.toFixed(1) + ' kg/m² / 24 h');
+  if (wind.state !== 'none' && wind.state !== 'transport') {
+    windBadge(wind.state, wind.fraction != null ? t('windShare') + ' ' + Math.round(wind.fraction * 100) + ' %' : '');
+  }
   renderBraLine(snap, level);
 }
 
@@ -1221,6 +1232,7 @@ async function shareResult() {
   slopePlayer.pause();
   const { sim, idx, ci, view, colorBy } = state;
   const focus = { idx, ci, view, colorBy, section: $('.main').dataset.section,
+    roseMode: $('#roseMode').value, windHatch: $('#windHatch').checked,
     ...snowCharts.snapshot(sim.snaps[ci][idx]) };
   const project = sharedProject(sessionData(), focus);
   if (!project) return shareMessage(t('share.file'), { file: true });
@@ -1282,6 +1294,8 @@ async function openSharedProject() {
     const { focus } = project;
     state.ci = focus.ci;
     state.colorBy = $('#colorBy').value = focus.colorBy;
+    $('#roseMode').value = focus.roseMode ?? 'overall';
+    $('#windHatch').checked = focus.windHatch ?? true;
     run(() => {
       state.idx = clamp(focus.idx, first, last);
       $('#timeSlider').value = state.idx;

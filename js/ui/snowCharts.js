@@ -1,7 +1,7 @@
 import { grainColor, GRAIN_BY_CODE, HARDNESS_LABELS } from '../core/constants.js';
 import { clamp, fmtDate, HOUR } from '../core/util.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
-import { skierTestSnapshot } from '../terrain/release.js';
+import { skierTestSnapshot, windSlabSignal } from '../terrain/release.js';
 import { getLang, t } from './i18n.js';
 import { drawStrat, drawProfile, legendHTML } from './charts.js';
 import { stratHour, layerAtHeight, layerDepths } from './snowProbe.js';
@@ -31,13 +31,13 @@ export function createSnowCharts(selectHour, replay) {
   const up = $('layerUp'), down = $('layerDown'), critical = $('layerCritical');
   const hidden = new Set();
   // Ne garder que la coupe consultée, même après lecture d'une saison entière.
-  let lastSnap, decoded, groups, simplified = true;
+  let lastSnap, decoded, groups, wind, simplified = true;
   function layers(snap) {
     if (snap !== lastSnap) {
       decoded = decodeSnapshot(snap);
-      const test = snap.sum.candidates?.length > 1
-        ? skierTestSnapshot(snap, decoded, column.slope, column.id, params) : null;
-      groups = groupProfileLayers(snap, decoded, test?.triggered ? test.event.weakIndex : -1);
+      const test = skierTestSnapshot(snap, decoded, column.slope, column.id, params);
+      wind = windSlabSignal(snap, decoded, params, test);
+      groups = groupProfileLayers(snap, decoded, test.triggered ? test.event.weakIndex : -1, wind.weakIndex);
       lastSnap = snap;
     }
     return decoded;
@@ -66,7 +66,7 @@ export function createSnowCharts(selectHour, replay) {
     else positionProbe(current, layers(series[current])[selected]);
   });
   function drawTimeline() {
-    geometry = drawStrat(strat, project, aspect, mode, current, t('axisHeight'), zoom.view);
+    geometry = drawStrat(strat, project, aspect, mode, current, t('axisHeight'), zoom.view, $('windHatch').checked);
     probe.style.top = geometry.T + 'px';
     probe.style.height = geometry.ph + 'px';
   }
@@ -88,7 +88,13 @@ export function createSnowCharts(selectHour, replay) {
     const rows = simplified ? groups : lay, index = rowIndex(j), row = rows[index];
     const count = simplified && row ? row.last - row.first + 1 : 1;
     // Garder les codes fixes pendant le survol et le glissement.
-    scale = drawProfile(profile, snap, lay, crit, j, hidden, simplified ? groups : null, i === current ? selected : j);
+    scale = drawProfile(profile, snap, lay, crit, j, hidden, simplified ? groups : null, i === current ? selected : j, wind.weakIndex);
+    const base = lay[wind.weakIndex], button = $('windInterface');
+    button.classList.toggle('hidden', !base);
+    if (base) {
+      button.textContent = [t('windSignal.' + wind.state), cm(lay.at(-1).z1 - base.z1) + ' ' + t('windSignal.vertical'),
+        t('windSignal.interface') + ' ' + GRAIN_BY_CODE[base.type]].join(' · ');
+    }
     $('simpleCount').textContent = groups.length;
     $('detailedCount').textContent = lay.length;
     $('profileTime').textContent = time;
@@ -200,6 +206,11 @@ export function createSnowCharts(selectHour, replay) {
   }
   $('profileSimple').onclick = () => setProfileMode(true);
   $('profileDetailed').onclick = () => setProfileMode(false);
+  $('windHatch').onchange = drawTimeline;
+  $('windInterface').onclick = () => {
+    layers(series[current]);
+    if (wind.weakIndex != null) choose(wind.weakIndex);
+  };
   for (const canvas of [strat, profile]) {
     canvas.setAttribute('aria-valuemin', 0);
     canvas.onpointermove = event => {

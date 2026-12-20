@@ -23,6 +23,7 @@ const sharedSession = {
 };
 const focus = {
   idx: 71, ci: 5, view: 'snow', colorBy: 'T', section: 'profile', simplified: false, depth: 0.1,
+  roseMode: 'windSlab', windHatch: false,
   zoom: { time: { start: 0.2, size: 0.5 }, height: { start: 0.1, size: 0.25 } },
 };
 
