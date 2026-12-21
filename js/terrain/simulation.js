@@ -5,6 +5,7 @@ import { pressureAt, HOUR } from '../core/util.js';
 import { Column } from '../physics/model.js';
 import { snowFraction } from '../physics/newsnow.js';
 import { freeWindAt } from '../forcing/importers.js';
+import { siteWindRelief, ridgeSpeedFactor, depositionWeights } from './windRelief.js';
 import { sunPosition, clearSkyGHI, cloudyGHI, cloudFromGHI, slopeSW, incomingLW } from '../physics/radiation.js';
 import { thresholdWind, transportSurface, erodibleMass, erode, deposit, erosionMass, exposure } from '../physics/wind.js';
 import { stabilityProfile, avalancheProblem, criticalNewSnow } from '../mechanics/stability.js';
@@ -19,6 +20,7 @@ export const NF = LAYER_FIELDS.length;
 export class Simulation {
   constructor(forcing, params, { flatOnly = false } = {}) {
     this.p = { ...params };
+    this.relief = siteWindRelief(this.p);
     this.forcing = forcing;
     this.recs = forcing.records;
     this.t0 = this.recs[0].t;
@@ -43,12 +45,16 @@ export class Simulation {
   transportWind(r) {
     const p = this.p;
     const lv = r.PL;
+    const ridge = (speed, DWt) => {
+      const terrainFactor = this.relief ? ridgeSpeedFactor(this.relief, DWt) : null;
+      return { VWt: p.ridgeWindFactor * speed * (terrainFactor ?? 1), DWt, terrainFactor };
+    };
     if (p.ridgeWind && lv && lv.z7 > lv.z8 && [lv.v8, lv.d8, lv.z8, lv.v7, lv.d7, lv.z7].every(Number.isFinite)) {
       const w = freeWindAt(p.altitude + p.ridgeHeight, lv);
-      return { VWt: p.ridgeWindFactor * w.V, DWt: w.D };
+      return ridge(w.V, w.D);
     }
     if (p.ridgeWind && Number.isFinite(r.VWfree) && Number.isFinite(r.DWfree))
-      return { VWt: p.ridgeWindFactor * r.VWfree, DWt: r.DWfree };
+      return ridge(r.VWfree, r.DWfree);
     return { VWt: r.VW ?? 2, DWt: r.DW ?? 270 };
   }
 
@@ -86,6 +92,8 @@ export class Simulation {
 
       // --- Transport par le vent entre expositions ---
       const exps = this.cols.map((c, i) => i ? exposure(c.az, met.DWt) : 0);
+      const weights = this.relief && (met.terrainFactor != null || Number.isFinite(r.DW))
+        ? depositionWeights(this.relief, met.DWt, this.cols, exps) : null;
       // La chute en cours est transportable même sur une ancienne croûte.
       const windFactor = p.windTransport && snowTot > 0 ? Math.max(0, Math.min(1, (met.VWt - 5) / 10)) : 0;
       const initial = this.cols.map(c => c.HS);
@@ -106,7 +114,7 @@ export class Simulation {
         return erode(c.layers, mass);
       });
       const pool = eroded.reduce((a, b) => a + b, 0) * 0.8; // ~20 % perdus par sublimation
-      const leeW = exps.map((e, ci) => (ci === 0 ? 0 : Math.max(0, -e - 0.3)));
+      const leeW = weights?.drift ?? exps.map((e, ci) => (ci === 0 ? 0 : Math.max(0, -e - 0.3)));
       const leeSum = leeW.reduce((a, b) => a + b, 0);
 
       this.fallHist.push({ snow: snowTot, VWt: met.VWt, TA: met.TA });
@@ -114,7 +122,8 @@ export class Simulation {
       const falls = this.fallHist.filter((h) => h.snow > 0.1);
       const fw = falls.length ? falls : this.fallHist;
       const ns = criticalNewSnow(fw.reduce((a, h) => a + h.VWt, 0) / fw.length, fw.reduce((a, h) => a + h.TA, 0) / fw.length);
-      this.metLog.push({ fs, t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWmax: met.VWmax, VWt: met.VWt, DWt: met.DWt, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
+      this.metLog.push({ fs, t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWmax: met.VWmax, VWt: met.VWt, DWt: met.DWt,
+        terrainFactor: met.terrainFactor, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
 
       this.cols.forEach((c, ci) => {
         const sky = p.horizon?.sky ?? (ci ? p.skyView : 1);
@@ -123,7 +132,8 @@ export class Simulation {
           horizonAt(p.horizon, met.sun.az), met.DIF).total;
         const lw = met.ILWR != null ? met.ILWR : incomingLW(met.TA, met.RH, met.CC, svf);
         // la neige qui tombe par vent fort est elle aussi redistribuée
-        const fSnow = ci === 0 ? 1 : Math.max(0.2, 1 - 0.6 * windFactor * exps[ci]);
+        const balance = weights ? Math.max(0, exps[ci]) - weights.fall[ci] : exps[ci];
+        const fSnow = ci === 0 ? 1 : Math.max(0.2, 1 - 0.6 * windFactor * balance);
         // Le surplus sous le vent est déjà compris dans la chute locale.
         const snowfall = snowTot * fSnow, windSnow = Math.max(0, snowfall - snowTot);
         const depo = leeSum > 0 ? (pool * leeW[ci]) / leeSum : 0;
@@ -132,18 +142,19 @@ export class Simulation {
         const deposited = depo / p.windSlabRho;
         c.step(met, met.t, dt, { snow: snowfall, windSnow, rain: rainTot, sw, lw }, p);
         const H = this.hist[ci];
-        H.push({ fall: c.fresh, hn: c.fresh + deposited, windIn: depo, windSnow, load: snowfall + depo, net: snowfall + depo - eroded[ci] });
+        const cross = weights?.lateral[ci] ? depo + windSnow * weights.lateral[ci] : 0;
+        H.push({ fall: c.fresh, hn: c.fresh + deposited, windIn: depo, windSnow, cross, load: snowfall + depo, net: snowfall + depo - eroded[ci] });
         if (H.length > 72) H.shift();
         c.flux = { fresh: c.fresh, snowfall, windSnow, deposited, settled: c.settled,
           subl: c.diag.subl, rain: rainTot, drainage: c.diag.drainage };
         // Une seule lecture de chaque fenêtre, y compris au début de la série.
-        let hn24 = 0, hn72 = 0, windIn24 = 0, windSnow24 = 0;
+        let hn24 = 0, hn72 = 0, windIn24 = 0, windSnow24 = 0, windCross24 = 0;
         for (const n of [1, 3, 6, 12, 24, 72]) {
           let load = 0, net = 0, fall = 0;
           for (let j = Math.max(0, H.length - n); j < H.length; j++) {
             const h = H[j];
             load += h.load; net += h.net; fall += h.fall;
-            if (n === 24) { hn24 += h.hn; windIn24 += h.windIn; windSnow24 += h.windSnow; }
+            if (n === 24) { hn24 += h.hn; windIn24 += h.windIn; windSnow24 += h.windSnow; windCross24 += h.cross; }
             if (n === 72) hn72 += h.hn;
           }
           c.flux['load' + n] = load;
@@ -154,6 +165,7 @@ export class Simulation {
         c.flux.windIn24 = windIn24;
         c.flux.windSnow24 = windSnow24;
         c.flux.wind24 = windIn24 + windSnow24;
+        c.flux.windCross24 = windCross24;
         let stab = stabilityProfile(c.layers, c.slope, p);
         let natural = null;
         if (ci > 0) {

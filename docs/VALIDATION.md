@@ -1,5 +1,7 @@
 # Mesures et validation d’Avalaaaanche
 
+Le [contrôle de l’effet du relief sur le transport de neige](VENT-RELIEF.md) compare les simulations avec et sans correction sur 16 stations Nivôse au premier trimestre 2025 et au premier trimestre 2026.
+
 ## Lire les résultats
 
 L’onglet **Analyse** sert à examiner ce qui a changé pendant une heure et à comparer le modèle à des observations. La neige initiale est nulle. Pour étudier un épisode hivernal, charger autant que possible la météo depuis la fin de l’été précédent. La profondeur totale seule ne permet pas de reconstituer un profil ancien.

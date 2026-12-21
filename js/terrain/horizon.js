@@ -1,9 +1,13 @@
 // Copernicus GLO-90 via Open-Meteo. Horizon local approximé par 16 rayons.
 export function horizonAt(profile, az) {
-  if (!profile?.angles?.length) return 0;
-  const n = profile.angles.length, x = ((az % 360 + 360) % 360) * n / 360;
+  return radialValue(profile?.angles, az);
+}
+
+export function radialValue(values, az) {
+  if (!values?.length) return 0;
+  const n = values.length, x = ((az % 360 + 360) % 360) * n / 360;
   const i = Math.floor(x), f = x - i;
-  return profile.angles[i] * (1 - f) + profile.angles[(i + 1) % n] * f;
+  return values[i] * (1 - f) + values[(i + 1) % n] * f;
 }
 
 export const RANGES = [150, 400, 900, 2000, 4500, 9000];
@@ -28,9 +32,14 @@ export function horizonProfile(lat, lon, z) {
   }
   const det = sxx * syy - sxy * sxy;
   const a = (sxz * syy - syz * sxy) / det, b = (syz * sxx - sxz * sxy) / det; // pente vers l'est, vers le nord
-  const raw = [], angles = [];
+  const raw = [], angles = [], windRelief = [];
   for (let i = 0; i < 16; i++) {
     const [ex, ny] = ray(i);
+    // Pentes résiduelles signées à 150 et 400 m. Une pente plane est neutre,
+    // même raide. Un horizon solaire seul ne permet pas de retrouver une crête.
+    const grade = k => (z[1 + i * n + k] - z[0]) / RANGES[k];
+    const residual = (grade(0) + grade(1)) / 2 - (a * ex + b * ny);
+    windRelief.push(Math.round(1000 * Math.max(-1, Math.min(1, residual))) / 1000 || 0);
     let full = 0, beyond = 0;
     RANGES.forEach((d, k) => {
       const dz = z[1 + i * n + k] - z[0], plane = d * (a * ex + b * ny);
@@ -40,7 +49,7 @@ export function horizonProfile(lat, lon, z) {
     raw.push(full / RAD); angles.push(beyond / RAD);
   }
   return {
-    lat, lon, angles, raw,
+    lat, lon, angles, raw, windRelief,
     sky: angles.reduce((s, h) => s + Math.cos(h * RAD) ** 2, 0) / angles.length,
     plane: { slope: Math.atan(Math.hypot(a, b)) / RAD, aspect: (Math.atan2(-a, -b) / RAD + 360) % 360 },
   };

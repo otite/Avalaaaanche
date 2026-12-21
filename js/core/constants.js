@@ -62,6 +62,7 @@ export const DEFAULT_PARAMS = {
 
   // --- Vent ---
   windTransport: true,
+  terrainWind: false,        // redistribution locale expérimentale, nécessite les rayons proches du relief
   windDriftLength: 40,      // m, longueur sur laquelle la neige soufflée se dépose sous le vent
   ridgeHeight: 300,        // m, hauteur des crêtes qui dominent la pente (vent de transport pris à site + ridgeHeight)
   windSlabRho: 260,         // kg m-3, densité de la neige déposée par le vent

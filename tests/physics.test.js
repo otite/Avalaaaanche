@@ -1025,6 +1025,69 @@ test('Le module de graphiques se charge (pas d’erreur de syntaxe)', async () =
 
 export { HOUR };
 
+test('Relief proche · accélération de crête directionnelle et vent local préservé', async () => {
+  const { horizonProfile, RANGES } = await import('../js/terrain/horizon.js');
+  const { ridgeSpeedFactor } = await import('../js/terrain/windRelief.js');
+  const { latitude, longitude, ridgeWindFactor } = DEFAULT_PARAMS;
+  const dem = grade => horizonProfile(latitude, longitude, [2000, ...Array.from({ length: 16 },
+    (_, i) => RANGES.map(d => 2000 + grade * d * Math.abs(Math.sin(i * Math.PI / 8)))).flat()]);
+  const h = dem(-0.4);
+  near(ridgeSpeedFactor(h.windRelief, 270), 1.2, 1e-10, 'crête perpendiculaire au flux');
+  near(ridgeSpeedFactor(h.windRelief, 0), 1, 0, 'le long de la crête');
+  near(ridgeSpeedFactor(dem(0.4).windRelief, -90), 0.75, 0, 'combe et abri plafonné');
+  near(ridgeSpeedFactor(dem(-1).windRelief, 90), 1.25, 0, 'accélération plafonnée');
+  const r = { t: 0, TA: -6, VW: 9, DW: 180, VWfree: 20, DWfree: 270 };
+  const make = extra => new Simulation({ records: [r] }, { ...DEFAULT_PARAMS, horizon: h, terrainWind: true, ...extra });
+  const sim = make({});
+  const m = sim.prepMet(r);
+  near(m.VWt, ridgeWindFactor * 20 * 1.2, 1e-9, 'vent libre corrigé une seule fois');
+  assert(m.VW === 9 && m.DW === 180, 'vent local du bilan thermique intact');
+  const pl = { z7: 3000, z8: 1500, v8: 15, v7: 15, d8: 270, d7: 270 };
+  near(sim.transportWind({ ...r, PL: pl }).VWt, ridgeWindFactor * 15 * 1.2, 1e-9, 'niveaux de pression prioritaires');
+  assert(make({ ridgeWind: false }).transportWind(r).VWt === 9, 'vent local seul');
+  for (const extra of [{ horizon: null }, { horizon: { ...h, windRelief: undefined } },
+    { latitude: latitude + 1 }, { windTransport: false }, { terrainWind: false }]) {
+    const ref = make(extra);
+    assert(!ref.relief && ref.transportWind(r).VWt === 20 * ridgeWindFactor, 'retour au calcul standard');
+  }
+});
+
+test('Relief proche · conservation des apports, piégeage et part latérale sur 24 h', async () => {
+  const { depositionWeights } = await import('../js/terrain/windRelief.js');
+  const { exposure } = await import('../js/physics/wind.js');
+  const relief = Array.from({ length: 16 }, (_, i) => 0.4 * Math.abs(Math.sin(i * Math.PI / 8)));
+  const horizon = { lat: DEFAULT_PARAMS.latitude, lon: DEFAULT_PARAMS.longitude, windRelief: relief };
+  const run = (DW, terrainWind = true) => {
+    const records = Array.from({ length: 25 }, (_, i) => ({ t: i * HOUR, TA: -6, ISWR: 0,
+      VW: i ? 0 : 14, DW, PSUM: i ? 0 : 10, solidFraction: 1 }));
+    const sim = new Simulation({ records }, { ...DEFAULT_PARAMS, terrainWind, horizon });
+    sim.cols.forEach(c => c.layers.push(new Layer({ M: 20, h: 0.2, T: -6 })));
+    sim.run(1);
+    return sim;
+  };
+  const west = run(270);
+  const north = west.snaps[1][0];
+  assert(north.windIn > 0 && north.windSnow > 0, 'dépôt de travers sur le versant nord');
+  near(north.windCross24, north.wind24, 1e-9, 'part incluse dans le total');
+  near(run(270, false).snaps[1][0].wind24, 0, 1e-9, 'sans relief');
+  near(run(null).snaps[1][0].wind24, 0, 1e-9, 'aucun chargement latéral sur direction par défaut');
+  const cols = west.cols;
+  const exps = cols.map(c => exposure(c.az, 180));
+  const w = depositionWeights(relief, 180, cols, exps);
+  assert(w.fall[1] > 1 && w.drift[1] / w.drift[2] > 0.7 / (-exps[2] - 0.3), 'dépôt favorisé dans l’axe de la combe');
+  for (const angle of [0, 30, 71, 133, 225, 270, 351]) {
+    const sim = run(angle), a = sim.snaps.slice(1).map(s => s[0]);
+    const sum = key => a.reduce((n, s) => n + s[key], 0);
+    near(sum('snowfall'), 80, 1e-9, 'conservation de la chute');
+    assert(sum('windOut') > 0, 'stock mobilisé');
+    near(sum('windIn'), 0.8 * sum('windOut'), 1e-9, 'seule perte par sublimation');
+    near(sim.snaps[0][0].snowfall, 10, 0, 'plat inchangé');
+    assert(a.every(s => s.windCross24 >= 0 && s.windCross24 <= s.wind24 + 1e-10), 'aucun double compte');
+  }
+  west.run(24);
+  assert(west.snaps[1][23].windCross24 > 0 && west.snaps[1][24].windCross24 === 0, 'sortie de la fenêtre');
+});
+
 test('Bilan éolien sur 8 pentes, même si le plat est croûté', () => {
   const sim = new Simulation({ records: [{ t: 0, TA: -6, RH: 80, VW: 12, DW: 0, ISWR: 0 }] }, DEFAULT_PARAMS);
   sim.cols.forEach((c, i) => c.layers.push(new Layer({ M: 20, h: 0.2, T: -6, frozenCrust: i === 0 })));
@@ -1204,11 +1267,13 @@ test('Masque de relief : le versant du point n’ombre pas les versants types', 
   const tan35 = Math.tan(35 * Math.PI / 180);
   // Versant nord uniforme de 35° : le terrain monte vers le sud.
   const north = horizonProfile(45.9, 6.4, dem((x, y) => 2000 - y * tan35));
+  assert(north.windRelief.every(v => v === 0), 'aucune correction de vent sur un plan incliné');
   near(north.plane.slope, 35, 1e-6, 'pente du versant'); near(north.plane.aspect, 0, 1e-6, 'versant nord');
   near(north.raw[8], 35, 1e-6, 'horizon brut au sud');
   assert(north.angles.every(a => Math.abs(a) < 1e-6) && Math.abs(north.sky - 1) < 1e-9, 'aucun relief au-delà du versant');
   // Replat face à une crête au sud (800 m plus haut, à partir de 2 km) : le masque est conservé.
   const ridge = horizonProfile(45.9, 6.4, dem((x, y) => 2000 + (y < -1500 ? 800 : 0)));
+  assert(ridge.windRelief.every(v => v === 0), 'un obstacle lointain affecte uniquement le masque solaire');
   near(ridge.plane.slope, 0, 1e-6, 'replat');
   near(ridge.angles[8], Math.atan2(800, 2000) * 180 / Math.PI, 1e-6, 'crête conservée');
   assert(ridge.angles.every((a, i) => a === ridge.raw[i]), 'replat : masque inchangé');

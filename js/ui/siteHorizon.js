@@ -1,4 +1,5 @@
 import { fetchHorizon } from '../terrain/horizon.js';
+import { hasWindRelief } from '../terrain/windRelief.js';
 
 // Un seul calcul pour le point courant. Une réponse tardive ne doit pas
 // modifier le nouveau terrain, ni un projet rouvert ou restauré par Annuler.
@@ -34,5 +35,13 @@ export function createSiteHorizon(state, changed, timeout = 8000) {
     return request.promise;
   }
 
-  return { reset, ensure, get pending() { return pending?.promise; } };
+  // Anciens projets, uniquement sur activation explicite. Garder l'ancien
+  // masque solaire jusqu'à réception du nouveau, y compris en cas d'échec.
+  function upgrade() {
+    if (state.horizonStatus === 'off' || hasWindRelief(state.p) || pending) return;
+    state.horizonStatus = 'idle';
+    return ensure();
+  }
+
+  return { reset, ensure, upgrade, get pending() { return pending?.promise; } };
 }

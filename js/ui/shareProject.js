@@ -2,6 +2,7 @@ import { DEFAULT_PARAMS } from '../core/constants.js';
 import { parseDay, HOUR, DAY } from '../core/util.js';
 import { PRESETS, SEGMENT_TYPES } from '../forcing/scenarios.js';
 import { iso } from './project.js';
+import { validWindRelief } from '../terrain/windRelief.js';
 
 // Le fragment est une recette de calcul publique. Aucune série horaire ni URL de téléchargement.
 const MAX_FRAGMENT = 8000, MAX_BYTES = 32768, MAX_HOURS = 366 * 24;
@@ -17,6 +18,7 @@ function validateParams(params) {
     if (k === 'horizon') {
       check(object(v) && number(v.sky, 0, 1) && number(v.plane?.slope, 0, 90) && number(v.plane.aspect, 0, 360));
       check(Array.isArray(v.angles) && v.angles.length === 16 && v.angles.every(a => number(a, 0, 90)));
+      if (v.windRelief !== undefined) check(validWindRelief(v.windRelief));
       continue;
     }
     check(Object.hasOwn(DEFAULT_PARAMS, k) && typeof v === typeof DEFAULT_PARAMS[k]);

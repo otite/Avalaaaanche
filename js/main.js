@@ -1,6 +1,7 @@
 import { simulationCSV } from './analysis/export.js';
 import { mergeNetwork } from './forcing/network.js';
 import { createSiteHorizon } from './ui/siteHorizon.js';
+import { hasWindRelief, validWindRelief } from './terrain/windRelief.js';
 import { bindAnalysis, renderAnalysis } from './ui/analysis.js';
 import { DEFAULT_PARAMS, GRAIN, GRAIN_BY_CODE, HARDNESS_LABELS } from './core/constants.js';
 import { fmtDate, fmtDay, fmtDayISO, parseDay, clamp } from './core/util.js';
@@ -89,7 +90,7 @@ const FIELDS = {
   pOM: [['omPrecipCorrection', 'c'], ['omPrecipFactor', 'n', 0.05], ['ridgeWind', 'c'], ['ridgeWindFactor', 'n', 0.05]],
   pSite: [['altitude', 'n', 10], ['slope', 'n', 1], ['latitude', 'n', 0.1], ['longitude', 'n', 0.1], ['skyView', 'n', 0.05], ['z0', 'n', 0.001], ['soilT0', 'n', 0.5]],
   pModel: [['phaseLaw', 's', ['air', 'wetBulb', 'humidity']], ['maxLayers', 'n', 10], ['rainSnowThreshold', 'n', 0.1], ['rainSnowWidth', 'n', 0.1], ['wetSnowBonus', 'n', 10], ['newSnowLaw', 's', ['pahaut', 'fixed']], ['newSnowFixedRho', 'n', 5], ['windTransport', 'c'],
-    ['windDriftLength', 'n', 5], ['ridgeHeight', 'n', 50], ['windSlabRho', 'n', 10], ['swExtinction', 'c'], ['stabilityCorrection', 'c']],
+    ['terrainWind', 'c'], ['windDriftLength', 'n', 5], ['ridgeHeight', 'n', 50], ['windSlabRho', 'n', 10], ['swExtinction', 'c'], ['stabilityCorrection', 'c']],
   pStab: [['naturalRelease', 'c'], ['newSnowRule', 'c'], ['wetSurfaceRule', 'c'], ['releaseRemovesSnow', 'c'], ['sn38Threshold', 'n', 0.05], ['sk38Threshold', 'n', 0.05], ['rcThreshold', 'n', 0.05], ['lwcIndexThreshold', 'n', 0.1],
     ['naturalMinSlab', 'n', 0.05], ['minSlabRho', 'n', 10], ['skierLoad', 'n', 100]],
   pFlow: [['voellmyMu', 'n', 0.01], ['voellmyXi', 'n', 100], ['pathLength', 'n', 50], ['runoutAngle', 'n', 1], ['releaseWidth', 'n', 10], ['releaseLength', 'n', 10]],
@@ -107,7 +108,13 @@ function buildParams() {
       if (type === 'c') {
         lab.className = 'check';
         lab.innerHTML = `<input type="checkbox" ${state.p[key] ? 'checked' : ''}>${name}`;
-        lab.querySelector('input').onchange = (e) => { state.p[key] = e.target.checked; };
+        lab.querySelector('input').onchange = (e) => {
+          state.p[key] = e.target.checked;
+          if (key === 'terrainWind' || key === 'windTransport') {
+            if (state.p.terrainWind && state.p.windTransport) horizon.upgrade();
+            updateHorizon();
+          }
+        };
         col = 0;
       } else if (type === 's') {
         lab.innerHTML = `${name}<select>${opt.map((o) => `<option value="${o}" data-i18n="${o}"></option>`).join('')}</select>`;
@@ -1670,6 +1677,7 @@ function selectHour(relative, fromWeather = false) {
 // Masque de relief : versant du point (retiré du masque) et part du ciel visible.
 function horizonLabel() {
   const h = state.p.horizon;
+  if (state.horizonStatus === 'loading') return t('demLoading');
   if (h) return fill(t('demReady'), { sky: (h.sky * 100).toLocaleString(getLang(), { maximumFractionDigits: 1 }) });
   const key = { loading: 'demLoading', failed: 'demFailed', off: 'demOff', outdated: 'demOutdated' }[state.horizonStatus];
   return key ? t(key) : '';
@@ -1702,7 +1710,9 @@ function updateHorizon() {
   const sky = $('#pSite [data-param="skyView"] input');
   sky.disabled = !!h;
   sky.value = h ? h.sky.toFixed(3) : state.p.skyView;
-  hide('#dem', phase !== 'failed' && phase !== 'outdated');
+  const incomplete = h && phase === 'ready' && state.p.terrainWind && state.p.windTransport && !hasWindRelief(state.p);
+  if (incomplete) $('#demInfo').textContent += ' · ' + t('windSignal.noRelief');
+  hide('#dem', phase !== 'failed' && phase !== 'outdated' && !incomplete);
   $('#dem').textContent = t(phase === 'failed' ? 'demRetry' : 'dem');
   if (step === 2) review();
   updateEditBar();
@@ -1716,7 +1726,8 @@ function bind() {
   $('#verdictNatural').onclick = () => playTrigger('natural');
   $('#verdictSkier').onclick = () => playTrigger('skier');
   $('#multi').onchange = () => { if (state.mfSource) selectStation(state.stationChoice); };
-  $('#dem').onclick = $('#autoHorizon').onchange = () => {
+  $('#dem').onclick = () => horizon.upgrade();
+  $('#autoHorizon').onchange = () => {
     horizon.reset($('#autoHorizon').checked ? 'idle' : 'off');
     horizon.ensure();
     updateHorizon();
@@ -1857,7 +1868,8 @@ function loadSession(s, filename, shared = false) {
     (s.segments && (!Array.isArray(s.segments) || s.segments.some(seg =>
       Object.entries(seg).some(([k, v]) => k !== 'type' && !Number.isFinite(v)))))) throw Error('JSON');
   if (s.params.horizon && (!Array.isArray(s.params.horizon.angles) || !s.params.horizon.angles.every(Number.isFinite) ||
-    !Number.isFinite(s.params.horizon.sky))) throw Error('JSON · DEM');
+    !Number.isFinite(s.params.horizon.sky) ||
+    (s.params.horizon.windRelief !== undefined && !validWindRelief(s.params.horizon.windRelief)))) throw Error('JSON · DEM');
   const records = s.forcing?.records;
   if (records && (!Array.isArray(records) || records.some((r, i) => !Number.isFinite(r.TA) ||
     !Number.isFinite(new Date(r.t).getTime()) || !Number.isFinite(r.t) || (i && r.t - records[i - 1].t !== 3600000)))) throw Error('UTC / TA');

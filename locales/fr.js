@@ -1,5 +1,8 @@
 export default {
   windSignal: {
+    lateral: 'Dont chargement latéral', speedChange: 'Effet du relief sur le vent de crête',
+    terrainNote: 'Estimation expérimentale. Le chargement latéral est inclus dans le total. La vitesse du vent à 10 m reste inchangée.',
+    noRelief: 'Effet du relief sur le vent indisponible. Recalculez l’horizon dans les paramètres du lieu.',
     title: 'Plaques à vent', name: 'Plaque à vent', none: 'Pas de signe net',
     thresholds: 'Même en gris, des plaques restent possibles. Méfiez-vous des accumulations sous les crêtes et dans les combes.',
     off: 'Transport par le vent désactivé',
@@ -176,6 +179,7 @@ export default {
   altitude: 'Altitude (m)', latitude: 'Latitude (°)', longitude: 'Longitude (°)', slope: 'Pente des versants (°)', skyView: 'Facteur de vue du ciel',
   z0: 'Rugosité z0 (m)', soilT0: 'Temp. initiale du sol (°C)',
   rainSnowThreshold: 'Seuil pluie/neige (°C)', rainSnowWidth: 'Zone pluie + neige (°C)', omPrecipCorrection: 'Corriger les précipitations', omPrecipFactor: 'Facteur', wetSnowBonus: 'Neige humide : densité en plus (kg/m³)', newSnowLaw: 'Densité neige fraîche', pahaut: 'Pahaut (Crocus)', fixed: 'Fixe', newSnowFixedRho: 'Densité fixe (kg/m³)',
+  terrainWind: 'Effet du relief sur le transport de neige (expérimental)',
   windTransport: 'Transport par le vent', windDriftLength: 'Longueur de dépôt (m)', ridgeHeight: 'Hauteur des crêtes (m)', windSlabRho: 'Densité plaque à vent (kg/m³)', swExtinction: 'Pénétration du rayonnement', stabilityCorrection: 'Correction de stabilité (Ri)',
   naturalRelease: 'Départs naturels', newSnowRule: 'Règle de neige fraîche', wetSurfaceRule: 'Règle d’humidité de surface', ridgeWind: 'Vent de crête pour le transport', ridgeWindFactor: 'Facteur vent de crête', releaseRemovesSnow: 'Un départ emporte la neige', sn38Threshold: 'Seuil Sn (naturel)', sk38Threshold: 'Seuil SK (skieur)', rcThreshold: 'Seuil rc (m)', lwcIndexThreshold: 'Seuil indice LWC',
   naturalMinSlab: 'Plaque naturelle min. (m)', minSlabRho: 'Densité min. de plaque', skierLoad: 'Charge skieur (N/m)',
@@ -407,6 +411,7 @@ export default {
     newSnowLaw: 'Façon de calculer la densité de la neige fraîche : selon la température et le vent (Pahaut), ou fixe.',
     newSnowFixedRho: 'Densité de la neige fraîche si le mode « Fixe » est choisi (100 kg/m³ = neige légère).',
     windTransport: 'Active le transport de la neige par le vent : érosion des versants au vent, plaques à vent sous le vent.',
+    terrainWind: 'Utilise le relief à 150 et 400 m pour estimer le vent de crête, les dépôts en combe et les chargements latéraux. Nécessite le transport par le vent et le calcul de l’horizon. Effet local incertain.',
     windDriftLength: 'Longueur de pente, sous la crête, sur laquelle se dépose la neige arrachée par le vent. Plus courte = plaques à vent plus épaisses.',
     ridgeHeight: 'Hauteur des crêtes au-dessus de la pente. La neige qui charge une pente vient des crêtes : le vent de transport est pris à l’altitude du site plus cette hauteur.',
     windSlabRho: 'Densité de la neige déposée par le vent. Plus dense = plaque plus cohésive.',

@@ -1,5 +1,8 @@
 export default {
   windSignal: {
+    lateral: 'Including cross-loading', speedChange: 'Terrain effect on ridge wind',
+    terrainNote: 'Experimental estimate. Cross-loading is included in the total. Wind speed at 10 m is unchanged.',
+    noRelief: 'Terrain effect unavailable. Recalculate the horizon in the site settings.',
     title: 'Wind slabs', name: 'Wind slab', none: 'No clear indication',
     thresholds: 'Wind slabs are possible even in grey sectors. Watch for drifts below ridgelines and in bowls.',
     off: 'Wind transport disabled',
@@ -176,6 +179,7 @@ export default {
   altitude: 'Altitude (m)', latitude: 'Latitude (°)', longitude: 'Longitude (°)', slope: 'Slope angle (°)', skyView: 'Sky view factor',
   z0: 'Roughness z0 (m)', soilT0: 'Initial soil temp. (°C)',
   rainSnowThreshold: 'Rain/snow threshold (°C)', rainSnowWidth: 'Mixed rain/snow range (°C)', omPrecipCorrection: 'Correct precipitation', omPrecipFactor: 'Factor', wetSnowBonus: 'Wet snow: extra density (kg/m³)', newSnowLaw: 'New snow density', pahaut: 'Pahaut (Crocus)', fixed: 'Fixed', newSnowFixedRho: 'Fixed density (kg/m³)',
+  terrainWind: 'Terrain effects on wind transport (experimental)',
   windTransport: 'Wind transport', windDriftLength: 'Drift length (m)', ridgeHeight: 'Ridge height (m)', windSlabRho: 'Wind slab density (kg/m³)', swExtinction: 'Solar penetration', stabilityCorrection: 'Stability correction (Ri)',
   naturalRelease: 'Natural releases', newSnowRule: 'New snow rule', wetSurfaceRule: 'Surface wetness rule', ridgeWind: 'Ridge wind for transport', ridgeWindFactor: 'Ridge wind factor', releaseRemovesSnow: 'A release removes the snow', sn38Threshold: 'Sn threshold (natural)', sk38Threshold: 'SK threshold (skier)', rcThreshold: 'rc threshold (m)', lwcIndexThreshold: 'LWC index threshold',
   naturalMinSlab: 'Min. natural slab (m)', minSlabRho: 'Min. slab density', skierLoad: 'Skier load (N/m)',
@@ -401,6 +405,7 @@ export default {
     newSnowLaw: 'How new-snow density is computed: from temperature and wind (Pahaut), or fixed.',
     newSnowFixedRho: 'New-snow density when “Fixed” is chosen (100 kg/m³ = light snow).',
     windTransport: 'Enables wind-blown snow: erosion on windward slopes, wind slabs on lee slopes.',
+    terrainWind: 'Uses terrain at 150 and 400 m to estimate ridge wind, deposition in gullies and cross-loading. Requires wind transport and a site horizon. Local effects are uncertain.',
     windDriftLength: 'Length of slope, below the ridge, over which wind-blown snow settles. Shorter = thicker wind slabs.',
     ridgeHeight: 'Height of the ridges above the slope. The snow loading a slope comes from the ridges: the transport wind is taken at the site altitude plus this height.',
     windSlabRho: 'Density of wind-deposited snow. Denser = more cohesive slab.',

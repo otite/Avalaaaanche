@@ -16,7 +16,7 @@ function note(box, text) {
   const p = document.createElement('p');
   p.className = 'help'; p.textContent = text; box.append(p);
 }
-function windReport(box, s, m, az, hours) {
+function windReport(box, s, m, az, hours, sim) {
   const section = document.createElement('section');
   section.className = 'wind-report';
   const heading = document.createElement('strong');
@@ -35,11 +35,17 @@ function windReport(box, s, m, az, hours) {
   add(t('windSignal.total') + ' · ' + hours + ' h', mass(s.wind24));
   add(t('windSignal.redeposited'), mass(s.windIn24));
   add(t('windSignal.duringFall'), mass(s.windSnow24));
+  if (sim.relief) add(t('windSignal.lateral') + ' · ' + hours + ' h', mass(s.windCross24));
   add(t('windSignal.stock'), mass(s.windStock));
   add(t('windSignal.transportSpeed'), speed(m.VWt));
+  if (m.terrainFactor != null) {
+    const pct = Math.round((m.terrainFactor - 1) * 100);
+    add(t('windSignal.speedChange'), (pct > 0 ? '+' : '') + pct + ' %');
+  }
   if (s.windThreshold != null) add(t('windSignal.erosionThreshold'), speed(s.windThreshold));
   if (m.VWmax != null) add(t('windSignal.gust'), speed(m.VWmax));
   section.append(heading, list);
+  if (sim.p.terrainWind) note(section, t('windSignal.' + (sim.relief ? 'terrainNote' : 'noRelief')));
   if (s.gustOnly) note(section, t('windSignal.gustOnly'));
   box.append(section);
 }
@@ -80,7 +86,7 @@ export function renderAnalysis(sim, ci, idx, visible = true) {
   table(box, [t('timestamp'),t('fall'),t('input'),t('net')], [6,12,24,72].map(n =>
     [n + ' h' + (idx + 1 < n ? '*' : ''), fmt(100 * s['fall' + n]), fmt(s['load' + n]), fmt(s['net' + n])]));
   if (idx < 71) note(box, '* ' + t('partial'));
-  if (sim.p.windTransport && ci) windReport(box, s, sim.metLog[idx], sim.cols[ci].az, Math.min(24, idx + 1));
+  if (sim.p.windTransport && ci) windReport(box, s, sim.metLog[idx], sim.cols[ci].az, Math.min(24, idx + 1), sim);
   note(box, t('reportHour') + ' · ΔHS ' + fmt(s.deltaHS * 100) + ' cm · ' + t('compaction') + ' ' + fmt(s.settled * 100) + ' cm');
   note(box, [[t('windDeposit'),s.windIn],[t('windSnow'),s.windSnow],[t('erosion'),s.windOut],[t('meltLabel'),s.eb.melt],['Sublimation',s.subl],[t('drain'),s.drainage]]
     .map(([k,v]) => k + ' ' + fmt(v)).join(' · ') + ' kg/m²');

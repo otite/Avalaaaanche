@@ -203,7 +203,10 @@ export async function fetchFreeWind({ lat, lon, start, end, altitude, recent, si
   const vars = 'wind_speed_850hPa,wind_direction_850hPa,geopotential_height_850hPa,wind_speed_700hPa,wind_direction_700hPa,geopotential_height_700hPa';
   const res = await fetch(`${base}?latitude=${lat}&longitude=${lon}&start_date=${start}&end_date=${end}&hourly=${vars}&wind_speed_unit=ms&timezone=GMT`, { signal });
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
-  const h = (await res.json()).hourly;
+  return parseFreeWind((await res.json()).hourly);
+}
+
+export function parseFreeWind(h) {
   const out = new Map();
   h.time.forEach((ts, i) => {
     const v8 = h.wind_speed_850hPa[i], v7 = h.wind_speed_700hPa[i], z8 = h.geopotential_height_850hPa[i], z7 = h.geopotential_height_700hPa[i];

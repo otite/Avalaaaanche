@@ -197,6 +197,12 @@ test('Horizon · une requête par point, réponse tardive ignorée et partage du
   const share = () => sharedProject({ ...sharedSession, params: state.p, horizonStatus: state.horizonStatus, forcing }, focus);
   const active = share();
   assert.deepEqual((await decodeProject(await encodeProject(active))).params.horizon, state.p.horizon);
+  const relief = { ...active, params: { ...active.params, terrainWind: true } };
+  assert.equal((await decodeProject(await encodeProject(relief))).params.terrainWind, true);
+  for (const windRelief of [[], Array(16).fill(1.1), Array(16).fill(null)]) {
+    const params = { ...relief.params, horizon: { ...state.p.horizon, windRelief } };
+    await assert.rejects(encodeProject({ ...relief, params }));
+  }
   await assert.rejects(encodeProject({ ...active, horizonStatus: 'off' }));
   for (const phase of ['off', 'failed']) {
     horizon.reset(phase);
@@ -206,6 +212,27 @@ test('Horizon · une requête par point, réponse tardive ignorée et partage du
     assert.equal(copy.horizonStatus, phase);
     assert.equal(copy.params.horizon, undefined);
   }
+});
+
+test('Relief du vent · ancien lien, conservation du masque hors ligne et respect de la désactivation', async t => {
+  const h = { lat: 46, lon: 6, sky: 0.9, plane: { slope: 3, aspect: 12 }, angles: Array(16).fill(12) };
+  const legacy = { ...sharedSession, params: { ...sharedSession.params, horizon: h },
+    forcing: { meta: { source: 'open-meteo' }, records: [{ t: Date.parse('2026-01-05') }, { t: Date.parse('2026-01-12') }] } };
+  const active = await decodeProject(await encodeProject(sharedProject(legacy, focus)));
+  assert.deepEqual(active.params.horizon, h);
+  const state = { p: { ...active.params, latitude: 46, longitude: 6, altitude: 2300 }, horizonStatus: 'ready' };
+  const horizon = createSiteHorizon(state, () => {});
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ elevation: Array(97).fill(2300) }));
+  fetch.mock.mockImplementationOnce(async () => { throw Error('offline'); });
+  await horizon.upgrade();
+  assert.deepEqual(state.p.horizon, h);
+  await horizon.upgrade();
+  assert.deepEqual(state.p.horizon.windRelief, Array(16).fill(0));
+  await horizon.upgrade();
+  horizon.reset('off');
+  await horizon.upgrade();
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(state.horizonStatus, 'off');
 });
 
 test('Horizon · délai dépassé, données incomplètes, nouvel essai et désactivation', async t => {

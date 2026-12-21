@@ -9,6 +9,7 @@
     "test": "node tests/run-node.js && node --test tests/mobile.test.js",
     "validate:cdp": "node scripts/validate-cdp.js",
     "validate:clb": "node scripts/validate-clb.js",
+    "validate:relief": "node scripts/validate-relief.js",
     "serve": "python -m http.server 8080"
   }
 }
