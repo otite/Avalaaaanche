@@ -40,7 +40,7 @@ function normalize(recs) {
   return recs;
 }
 
-// Ré-échantillonne au pas horaire (moyennes ; cumul pour PSUM).
+// Ré-échantillonne au pas horaire (moyennes, cumul pour PSUM, maximum pour les rafales).
 export function toHourly(recs) {
   const groups = new Map(), seen = new Set();
   for (const r of recs) {
@@ -53,11 +53,12 @@ export function toHourly(recs) {
   const rows = [...groups].sort(([a], [b]) => a - b).map(([t, group]) => {
     if (group.length === 1) return group[0];
     const row = { t };
-    for (const k of Object.keys(group[0])) {
+    for (const k of new Set([...Object.keys(group[0]), 'VWmax'])) {
       if (k === 't') continue;
       const v = group.map(r => r[k]).filter(Number.isFinite);
       if (!v.length) continue;
-      if (k === 'DW') {
+      if (k === 'VWmax') row.VWmax = Math.max(...v);
+      else if (k === 'DW') {
         const sum = f => v.reduce((a, d) => a + f(d * Math.PI / 180), 0);
         row.DW = (Math.atan2(sum(Math.sin), sum(Math.cos)) * 180 / Math.PI + 360) % 360;
       } else row[k] = v.reduce((a,b) => a + b, 0) / (k === 'PSUM' ? 1 : v.length);

@@ -6,7 +6,7 @@ import { Column } from '../physics/model.js';
 import { snowFraction } from '../physics/newsnow.js';
 import { freeWindAt } from '../forcing/importers.js';
 import { sunPosition, clearSkyGHI, cloudyGHI, cloudFromGHI, slopeSW, incomingLW } from '../physics/radiation.js';
-import { thresholdWind, transportSurface, erodibleMass, erode, deposit, transportRate, exposure } from '../physics/wind.js';
+import { thresholdWind, transportSurface, erodibleMass, erode, deposit, erosionMass, exposure } from '../physics/wind.js';
 import { stabilityProfile, avalancheProblem, criticalNewSnow } from '../mechanics/stability.js';
 import { handHardness } from '../mechanics/strength.js';
 import { checkNaturalRelease } from './release.js';
@@ -42,16 +42,21 @@ export class Simulation {
   // × ridgeWindFactor ; sinon le vent à 10 m.
   transportWind(r) {
     const p = this.p;
-    if (p.ridgeWind && r.PL) {
-      const w = freeWindAt(p.altitude + p.ridgeHeight, r.PL);
+    const lv = r.PL;
+    if (p.ridgeWind && lv && lv.z7 > lv.z8 && [lv.v8, lv.d8, lv.z8, lv.v7, lv.d7, lv.z7].every(Number.isFinite)) {
+      const w = freeWindAt(p.altitude + p.ridgeHeight, lv);
       return { VWt: p.ridgeWindFactor * w.V, DWt: w.D };
     }
-    if (p.ridgeWind && r.VWfree != null) return { VWt: p.ridgeWindFactor * r.VWfree, DWt: r.DWfree };
+    if (p.ridgeWind && Number.isFinite(r.VWfree) && Number.isFinite(r.DWfree))
+      return { VWt: p.ridgeWindFactor * r.VWfree, DWt: r.DWfree };
     return { VWt: r.VW ?? 2, DWt: r.DW ?? 270 };
   }
 
   prepMet(r) {
     const p = this.p;
+    // Ne pas associer une rafale Open-Meteo au vent d'une autre station.
+    const sameWind = r.provenance?.VWmax === r.provenance?.VW && r.provenance?.VWmax === r.provenance?.DW;
+    const VWmax = sameWind && Number.isFinite(r.VWmax) && r.VWmax >= 0 ? r.VWmax : null;
     const TA = r.TA + p.lapseRate * (p.altitude - this.dataAlt);
     const sun = sunPosition(r.t + (r.solarOffset ?? 0.5) * HOUR, p.latitude, p.longitude);
     const ghiCs = clearSkyGHI(sun.cosZ, p.altitude);
@@ -62,7 +67,7 @@ export class Simulation {
     const ISWR = r.ISWR != null ? r.ISWR : cloudyGHI(ghiCs, CC);
     return {
       TW: r.TW, DIF: r.DIF, t: r.t, TA, RH: r.RH ?? 80, VW: r.VW ?? 2, DW: r.DW ?? 270, P: r.P ?? pressureAt(p.altitude),
-      CC, ISWR, ILWR: r.ILWR,
+      CC, ISWR, ILWR: r.ILWR, VWmax,
       // vent de crête pour le transport de la neige (0.6 × vent libre, calé sur les stations Nivôse)
       ...this.transportWind(r),
       PSUM: Math.max(0, r.PSUM ?? 0) * (r.PSUMobs ? 1 : this.omFactor), sun, ghiCs,
@@ -85,10 +90,20 @@ export class Simulation {
       const windFactor = p.windTransport && snowTot > 0 ? Math.max(0, Math.min(1, (met.VWt - 5) / 10)) : 0;
       const initial = this.cols.map(c => c.HS);
       const eroded = this.cols.map((c, ci) => {
-        if (!p.windTransport || exps[ci] <= 0.3) return 0;
+        if (!p.windTransport || !ci) {
+          c.windStock = c.windThreshold = c.gustOnly = null;
+          return 0;
+        }
+        // Stock avant l'érosion et avant les chutes du pas courant.
+        c.windStock = erodibleMass(c.layers);
         const Ut = thresholdWind(transportSurface(c.layers), met.TA);
-        const Q = transportRate(met.VWt, Ut, p);
-        return erode(c.layers, Math.min(Q * exps[ci], erodibleMass(c.layers)));
+        c.windThreshold = c.windStock > 0 && Number.isFinite(Ut) ? Ut : null;
+        const mass = erosionMass(c.layers, c.windStock, met.VWt, met.TA, exps[ci], p);
+        // Un maximum horaire ne donne ni durée ni direction instantanée.
+        // Diagnostic seul, en supposant la direction locale de l'heure.
+        c.gustOnly = met.VWmax == null || !Number.isFinite(r.VW) || !Number.isFinite(r.DW) ? null :
+          mass === 0 && c.windThreshold != null && met.VW <= Ut && met.VWmax > Ut && exposure(c.az, met.DW) > 0.3;
+        return erode(c.layers, mass);
       });
       const pool = eroded.reduce((a, b) => a + b, 0) * 0.8; // ~20 % perdus par sublimation
       const leeW = exps.map((e, ci) => (ci === 0 ? 0 : Math.max(0, -e - 0.3)));
@@ -99,7 +114,7 @@ export class Simulation {
       const falls = this.fallHist.filter((h) => h.snow > 0.1);
       const fw = falls.length ? falls : this.fallHist;
       const ns = criticalNewSnow(fw.reduce((a, h) => a + h.VWt, 0) / fw.length, fw.reduce((a, h) => a + h.TA, 0) / fw.length);
-      this.metLog.push({ fs, t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWt: met.VWt, DWt: met.DWt, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
+      this.metLog.push({ fs, t: met.t, TA: met.TA, RH: met.RH, VW: met.VW, DW: met.DW, VWmax: met.VWmax, VWt: met.VWt, DWt: met.DWt, PSUM: met.PSUM, snow: snowTot, ISWR: met.ISWR, CC: met.CC });
 
       this.cols.forEach((c, ci) => {
         const sky = p.horizon?.sky ?? (ci ? p.skyView : 1);
@@ -203,6 +218,7 @@ export class Simulation {
       sum: stab.summary,
       eb: { swNet: d.swNet ?? 0, lwIn: d.lwIn ?? 0, lwOut: d.lwOut ?? 0, H: d.H ?? 0, LE: d.LE ?? 0, G: d.G ?? 0, albedo: d.albedo ?? 0, melt: d.melt ?? 0 },
       windIn: c.windIn, windOut: c.windOut,
+      windStock: c.windStock, windThreshold: c.windThreshold, gustOnly: c.gustOnly,
       lay: arr, n: L.length,
     };
   }

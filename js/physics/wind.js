@@ -1,12 +1,14 @@
-import { clamp, HOUR } from '../core/util.js';
+import { HOUR } from '../core/util.js';
 import { Layer } from './layer.js';
 import { mergeLayers } from './layering.js';
+
+const barrier = l => l.W > 0.01 || l.frozenCrust || l.type === 'MFcr' || l.type === 'IF';
 
 // Vitesse seuil du vent à 10 m pour le transport de neige sèche (Li & Pomeroy 1997) :
 // U10t = 9.43 + 0.18 T + 0.0033 T² (m s-1). La neige fraîche peu liée part plus tôt (~4–6 m s-1).
 export function thresholdWind(top, TA) {
   if (!top) return Infinity;
-  if (top.W > 0.01 || top.frozenCrust || top.type === 'MFcr' || top.type === 'IF') return Infinity;
+  if (barrier(top)) return Infinity;
   const base = 9.43 + 0.18 * TA + 0.0033 * TA * TA;
   if (top.d > 0.5 && top.age < 36) return Math.min(base, 5);
   if (top.d > 0) return Math.min(base, 6.5);
@@ -16,12 +18,13 @@ export function thresholdWind(top, TA) {
 
 // Couche qui fixe le seuil de transport : la première sous le givre de surface (emporté avec la neige
 // meuble qu'il recouvre) et sous les pellicules de moins de 5 mm.
-export function transportSurface(layers) {
-  for (let j = layers.length - 1; j >= 0; j--) {
+export function transportSurface(layers, start = layers.length - 1) {
+  for (let j = start; j >= 0; j--) {
     const l = layers[j];
+    if (barrier(l) || l.rhoDry > 300) return l;
     if (l.type !== 'SH' && !l.sh && l.h >= 0.005) return l;
   }
-  return layers[layers.length - 1];
+  return layers[start];
 }
 
 // Masse érodable : couches sèches et peu denses de surface, jusqu'à la première couche dure.
@@ -29,9 +32,8 @@ export function erodibleMass(layers) {
   let m = 0;
   for (let j = layers.length - 1; j >= 0; j--) {
     const l = layers[j];
-    if (l.W > 0.01 || l.rhoDry > 300 || l.frozenCrust) break;
+    if (barrier(l) || l.rhoDry > 300) break;
     m += l.M;
-    if (m > 60) break;
   }
   return m;
 }
@@ -89,4 +91,49 @@ export function exposure(aspectAz, windFrom) {
   return Math.cos(((aspectAz - windFrom) * Math.PI) / 180);
 }
 
-export const windPackFactor = (U) => clamp((U - 5) / 5, 0, 3);
+// Temps restant dans l'heure : le seuil de poudreuse ne s'applique pas à la
+// neige plus ancienne découverte après les premiers millimètres d'érosion.
+export function erosionMass(layers, stock, U, TA, facing, p) {
+  if (!(stock > 0 && facing > 0.3)) return 0;
+  let time = 1, mass = 0;
+  for (let j = layers.length - 1; j >= 0 && time > 0 && mass < stock; j--) {
+    const threshold = thresholdWind(transportSurface(layers, j), TA);
+    const rate = transportRate(U, threshold, p) * facing;
+    if (!(rate > 0)) break;
+    const take = Math.min(layers[j].M, stock - mass, rate * time);
+    mass += take;
+    time -= take / rate;
+  }
+  return mass;
+}
+
+// Crocus, option VI12 (version 3.0.2, équations 59–64 et annexe E).
+// d et s sont sans dimension, gs en mm. L'indice utilise le vent à 5 m.
+export function windDriftIndex(l, U5) {
+  const grain = l.d > 0 ? 0.5 * (1 - l.s) + 0.75 * l.d : 0.833 * (1 - l.s) - 0.583 * l.gs;
+  const density = 1.25 - 0.004 * (Math.max(50, l.rhoDry) - 50);
+  let mobility = 0.34 * grain + 0.66 * density;
+  if (l.wetHist) mobility = Math.min(-0.0583, mobility);
+  return Math.max(0, mobility + 1 - 2.868 * Math.exp(-0.085 * U5));
+}
+
+// Transformation sur place, sans ajout de masse ni changement de provenance.
+export function windHardening(layers, U10, dt, p) {
+  if (!(U10 > 0)) return;
+  const U5 = U10 * Math.log(5 / p.z0) / Math.log(10 / p.z0);
+  let depth = 0;
+  for (let j = layers.length - 1; j >= 0; j--) {
+    const l = layers[j];
+    if (barrier(l) || l.sh || l.type === 'SH' || !(l.M > 0 && l.h > 0)) break;
+    const index = windDriftIndex(l, U5);
+    if (!index) break;
+    const dz = l.h * (3.25 - index);
+    const effect = Math.min(1, index * Math.exp(-10 * (depth + dz / 2)) * dt / (48 * 3600));
+    depth += dz;
+    const rho = l.rhoDry;
+    if (rho < 350) l.h = l.M / (rho + (350 - rho) * Math.min(1, effect * (p.settlingFactor ?? 1)));
+    if (l.d > 0) l.d *= 1 - effect / 2;
+    else l.gs = Math.max(0.1, l.gs - 0.5 * effect);
+    l.s += (1 - l.s) * effect;
+  }
+}

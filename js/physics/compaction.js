@@ -1,6 +1,7 @@
 import { PHYS } from '../core/constants.js';
+import { windHardening } from './wind.js';
 
-// Tassement visqueux (Vionnet et al. 2012, éq. 11-12) + tassement par métamorphose
+// Tassement visqueux (Vionnet et al. 2012, éq. 5–9) + tassement par métamorphose
 // destructive de la neige fraîche (Anderson 1976, repris dans SNTHERM / Jordan 1991).
 // sigma : contrainte de surcharge (Pa) = g × masse sus-jacente (+ moitié de la couche).
 export function viscosity(l) {
@@ -12,7 +13,7 @@ export function viscosity(l) {
   return f1 * f2 * eta0 * (rho / c) * Math.exp(a * -Math.min(l.T, 0) + b * rho);
 }
 
-export function compact(layers, dt, p, windPack = 0, slope = 0) {
+export function compact(layers, dt, p, windSpeed = 0, slope = 0) {
   let load = 0; // kg m-2 au-dessus
   for (let j = layers.length - 1; j >= 0; j--) {
     const l = layers[j];
@@ -28,10 +29,6 @@ export function compact(layers, dt, p, windPack = 0, slope = 0) {
       if (l.W > 0) c *= 2;
       rate += c * Math.max(l.d, 0.1);
     }
-    // tassement par le vent en surface (Crocus, simplifié) : couches proches de la surface
-    if (windPack > 0 && load < 15 && rhoD < p.windSlabRho) {
-      rate += windPack * 2e-6 * Math.exp(-load / 5);
-    }
     const strain = Math.min(rate * dt * (p.settlingFactor ?? 1), 0.5);
     let hn = l.h * (1 - strain);
     // densité plafonnée à la glace
@@ -39,4 +36,5 @@ export function compact(layers, dt, p, windPack = 0, slope = 0) {
     l.h = Math.max(hn, hmin);
     load += l.swe;
   }
+  windHardening(layers, windSpeed, dt, p);
 }

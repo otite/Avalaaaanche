@@ -80,14 +80,25 @@ Dans l’archive SAFRAN utilisée, les deux colonnes de précipitations sont nul
 
 Huit pentes idéalisées à 38°, transport piloté par le vent SAFRAN, réinitialisation en août, comparaison sur les heures BSO de décembre à mars. Les anémomètres du col et le vent modélisé ne sont pas à hauteur identique. Pour 13 383 heures avec au moins quatre échantillons, le biais de vitesse est de −0,87 m/s et la MAE de 2,24 m/s. La MAE angulaire atteint 42° pour les vents observés supérieurs à 2 m/s.
 
-Le transport simulé sur au moins un versant retrouve 4 457 heures sur 5 264, avec 9 299 fausses alertes face au catalogue. Une série de seuils appliqués au dépôt maximal horaire, redistribution des chutes comprise, est évaluée dans le [tableau annuel](validation-lac-blanc.csv). Le score F1 est égal à 2 × détections / (2 × détections + omissions + fausses alertes). Le seuil de 0,1 kg/m²/h maximise ce score sur les dix premiers hivers parmi les sept seuils testés.
+Le transport simulé sur au moins un versant retrouve 4 468 heures sur 5 264, avec 9 312 heures sans confirmation face au catalogue. La révision précédente (`ac111f3`) en retrouvait 4 460 avec 9 298 heures sans confirmation. Le changement de physique ne réduit donc pas les écarts dans les deux sens. Une série de seuils appliqués au dépôt maximal horaire, redistribution des chutes comprise, est évaluée dans le [tableau annuel](validation-lac-blanc.csv). Le score F1 est égal à 2 × détections / (2 × détections + omissions + fausses alertes). Le seuil de 0,1 kg/m²/h maximise ce score sur les dix premiers hivers parmi les sept seuils testés.
 
 | Comparaison 2010–11 à 2015–16 | Détections | Omissions | Fausses alertes | F1 |
 |---|---:|---:|---:|---:|
-| Tout transport | 1 944 | 334 | 3 401 | 0,510 |
-| Dépôt maximal ≥ 0,1 kg/m²/h | 1 598 | 680 | 1 963 | 0,547 |
+| Tout transport | 1 945 | 333 | 3 393 | 0,511 |
+| Dépôt maximal ≥ 0,1 kg/m²/h | 1 608 | 670 | 1 926 | 0,553 |
 
 Ce seuil sert uniquement à l’évaluation. La hausse des omissions interdit de présenter cette réduction de fausses alertes comme un gain général de sécurité. Ni l’épaisseur locale des plaques ni les masses transportées n’ont été validées par cette comparaison.
+
+### Sensibilité aux variations du vent dans l’heure
+
+Sur 10 100 heures sans chute de neige simulée et avec six mesures COL complètes, le script conserve la direction moyenne de l’heure et le stock simulé au début de l’heure. Il compare le franchissement du seuil d’érosion sur au moins un versant exposé avec deux résolutions temporelles, sans modifier l’état du manteau.
+
+| Vent mesuré au col | Heures BSO retrouvées | Omissions | Heures sans confirmation |
+|---|---:|---:|---:|
+| Vitesse moyenne horaire (`COL_hourly_dry`) | 731 | 32 | 2 040 |
+| Au moins une moyenne de dix minutes au-dessus du seuil (`COL_any10min_dry`) | 748 | 15 | 2 671 |
+
+Ce test de sensibilité porte sur des moyennes de dix minutes. Une rafale instantanée peut être beaucoup plus courte. Le catalogue BSO privilégie les épisodes de plus de quatre heures et sa construction fait aussi intervenir le vent observé. Ces données ne permettent pas de déduire une durée de transport à partir du maximum horaire. Le maximum reste donc une indication dans le panneau Analyse.
 
 ```sh
 npm run validate:clb -- BSO.zip SAFRAN.zip COL.zip 2000 2015 precipitation-era5.json

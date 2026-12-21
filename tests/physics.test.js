@@ -832,6 +832,87 @@ test('Transport : saltation de Liston & Sturm et vent des crêtes', async () => 
   const sim = new Simulation({ records: [{ t: 0, TA: -5, PSUM: 0, PL }], meta: { altitude: 2000 } }, { ...DEFAULT_PARAMS, altitude: 2000, ridgeHeight: 300 });
   const w = sim.transportWind({ PL });
   assert(Math.abs(w.VWt - 0.6 * 8) < 1e-9, `vent de transport à 2300 m : ${w.VWt}`);
+  const missing = sim.transportWind({ PL: { ...PL, d7: null }, VWfree: 18, VW: 4, DW: 105 });
+  assert(missing.VWt === 4 && missing.DWt === 105, 'repli local si la direction manque en altitude');
+});
+
+test('Vent · fragmentation et durcissement décroissent en profondeur, à masse constante', async () => {
+  const { windHardening, windDriftIndex } = await import('../js/physics/wind.js');
+  const top = new Layer({ M: 2, h: .02, d: .8, s: .5, windFraction: .3 });
+  const below = top.clone();
+  const U5 = 12 * Math.log(5 / .002) / Math.log(10 / .002);
+  // VI12 à 100 kg/m³, mobilité = 0,34 × 0,85 + 0,66 × 1,05.
+  near(windDriftIndex(top, U5), .85830239765545, 1e-10, 'indice à 5 m');
+  const effect = .01407761167619; // une heure, milieu de la couche à 1 cm
+  windHardening([below, top], 12, 3600, DEFAULT_PARAMS);
+  near(top.rhoDry, 100 + 250 * effect, 1e-9, 'tassement éolien');
+  near(top.d, .8 * (1 - effect / 2), 1e-10, 'perte de dendricité');
+  near(top.s, .5 + .5 * effect, 1e-10, 'arrondissement');
+  assert(below.rhoDry > 100 && below.rhoDry < top.rhoDry && below.d > top.d, 'atténuation');
+  assert(top.M === 2 && below.M === 2 && top.windFraction === .3, 'aucune nouvelle masse transportée');
+  const grains = new Layer({ M: 4, h: .02, gs: .6, d: 0, s: .6 });
+  windHardening([grains], 18, 3600, DEFAULT_PARAMS);
+  assert(grains.gs < .6 && grains.s > .6 && grains.d === 0, 'grains non dendritiques fragmentés');
+  for (const patch of [{ frozenCrust: true }, { type: 'IF' }, { W: .2 }, { sh: true }]) {
+    const cover = new Layer({ M: 2, h: .02, ...patch }), buried = top.clone();
+    windHardening([buried, cover], 25, 3600, DEFAULT_PARAMS);
+    assert(cover.h === .02 && buried.h === top.h && buried.d === top.d, 'barrière en surface');
+  }
+});
+
+test('Vent · un même vent pilote la chute, les grains et le tassement sur pente', async () => {
+  const { newSnowDensity } = await import('../js/physics/newsnow.js');
+  const record = { t: 0, TA: -8, VW: 1, DW: 270, VWfree: 20, DWfree: 270, RH: 90, PSUM: 8, CC: 1 };
+  const run = (p) => {
+    const sim = new Simulation({ records: [record] }, { ...DEFAULT_PARAMS, ...p });
+    sim.run(1);
+    return sim;
+  };
+  const ridge = run({}), local = run({ ridgeWind: false }), off = run({ windTransport: false });
+  const east = sim => sim.snaps[3][0];
+  assert(ridge.metLog[0].VW === 1 && ridge.metLog[0].VWt === 12, 'vent local conservé');
+  near(east(ridge).snowfall / east(ridge).fresh, newSnowDensity(-8, 12, ridge.p), 1e-8, 'densité de la chute ventée');
+  near(east(off).fresh, east(local).fresh, 1e-10, 'hors transport, retour au vent local');
+  near(ridge.snaps[0][0].HS, local.snaps[0][0].HS, 1e-10, 'témoin à plat inchangé');
+  assert(decodeSnapshot(east(ridge)).at(-1).d < decodeSnapshot(east(local)).at(-1).d, 'grains plus fragmentés');
+  assert(east(ridge).windIn === 0 && east(ridge).load24 === east(ridge).snowfall, 'aucun redépôt fictif');
+});
+
+test('Vent · le stock et le seuil évoluent à chaque couche découverte', async () => {
+  const { erodibleMass, erosionMass, transportRate } = await import('../js/physics/wind.js');
+  const p = { ...DEFAULT_PARAMS, windDriftLength: 4 };
+  const fresh = new Layer({ M: .6, h: .006, d: 1 }), old = new Layer({ M: 5, h: .025, d: .2, age: 48 });
+  const pack = [old, fresh], stock = erodibleMass(pack);
+  near(stock, 5.6, 1e-9, 'stock sec');
+  near(erosionMass(pack, stock, 6, -6, 1, p), .6, 1e-9, 'ancien manteau résistant au vent de 6 m/s');
+  const left = 1 - .6 / transportRate(8, 5, p);
+  near(erosionMass(pack, stock, 8, -6, 1, p), .6 + left * transportRate(8, 6.5, p), 1e-9, 'temps restant');
+  for (const patch of [{ type: 'IF' }, { type: 'MFcr' }, { frozenCrust: true }, { W: .03 }, { M: .4 }]) {
+    const layers = [old, new Layer({ h: .001, M: .2, ...patch }), fresh];
+    near(erodibleMass(layers), .6, 1e-9, 'pellicule bloquante');
+    near(erosionMass(layers, erodibleMass(layers), 30, -5, 1, p), .6, 1e-9, 'stock jamais dépassé');
+  }
+});
+
+test('Rafales · maximum horaire et diagnostic sans ajout artificiel de neige', async () => {
+  const { toHourly } = await import('../js/forcing/importers.js');
+  const [hour] = toHourly([{ t: 0, TA: -5 }, { t: HOUR / 3, TA: -5, VWmax: 15 }, { t: HOUR / 2, TA: -5, VWmax: 9 }]);
+  assert(hour.VWmax === 15, 'maximum et non moyenne');
+  const run = patch => {
+    const records = [0,1].map(i => ({ t: i * HOUR, TA: -6, RH: 90, CC: 1, VW: 3, DW: 270, PSUM: i ? 0 : 10, ...patch }));
+    const sim = new Simulation({ records }, DEFAULT_PARAMS);
+    sim.run(2);
+    return sim;
+  };
+  const peak = run({ VWmax: 14 }), calm = run({}), west = peak.snaps[7][1];
+  assert(west.windThreshold === 5 && west.windStock > 0 && west.gustOnly && !west.windOut, 'rafale seule face au vent');
+  assert(!peak.snaps[7][0].gustOnly && !peak.snaps[3][1].gustOnly, 'pas de stock ou sous le vent');
+  assert(calm.snaps[7][1].gustOnly == null && run({ VWmax: 5 }).snaps[7][1].gustOnly === false, 'absence et seuil strict');
+  assert(run({ VWmax: 14, provenance: { VW: 'station', DW: 'station' } }).metLog[1].VWmax == null, 'sources incompatibles');
+  for (let ci = 0; ci < 9; ci++) {
+    const a = peak.snaps[ci][1], b = calm.snaps[ci][1];
+    assert(a.SWE === b.SWE && a.HS === b.HS && a.wind24 === b.wind24, 'rafale sans durée');
+  }
 });
 
 test('Règle d’humidité de surface : neige récente mouillée sur neige sèche', async () => {
@@ -1419,7 +1500,10 @@ test('Plaque à vent · le test skieur et la rosace gardent la plaque après la 
   const north = sectors[1], { wind, skier } = north.verdict;
   assert(north.snap.wind24 < 5 && !wind.recent && wind.state === 'skier', 'dépôt devenu inférieur au seuil');
   assert(skier.triggered && wind.weakIndex === skier.event.weakIndex, 'même rupture sur le profil');
-  near(wind.fraction, .474, .002, 'part éolienne de la plaque');
+  const slab = sim.cols[1].layers.slice(wind.weakIndex + 1);
+  const solid = slab.reduce((m,l) => m + l.M, 0), transported = slab.reduce((m,l) => m + l.M * l.windFraction, 0);
+  near(wind.fraction, transported / solid, 1e-6, 'mesure sur la coupe physique avant encodage');
+  near(wind.fraction, .47159, .002, 'part éolienne de la plaque');
   assert(north.label === 'Skieur' && roseLegend('windSlab', sectors, t).includes(north.color), 'secteur et légende');
   assert(roseTip(north, '', t).includes('47 %'), 'composition de la plaque');
   assert(roseSectors(sim, idx, 'overall', t)[1].verdict.level === 'high', 'verdict global inchangé');

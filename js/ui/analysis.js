@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { windBreakdown } from './verdict.js';
+import { exposure } from '../physics/wind.js';
 import { fmtDate } from '../core/util.js';
 import { GRAIN_BY_CODE } from '../core/constants.js';
 import { decodeSnapshot } from '../terrain/simulation.js';
@@ -15,6 +15,33 @@ let current, position, referenceAspect;
 function note(box, text) {
   const p = document.createElement('p');
   p.className = 'help'; p.textContent = text; box.append(p);
+}
+function windReport(box, s, m, az, hours) {
+  const section = document.createElement('section');
+  section.className = 'wind-report';
+  const heading = document.createElement('strong');
+  const facing = exposure(az, m.DWt);
+  const side = facing > .3 ? 'windward' : facing < -.3 ? 'lee' : 'cross';
+  heading.textContent = t('windTransport') + ' · ' + t('windSignal.' + side);
+  const list = document.createElement('dl');
+  const add = (label, value) => {
+    const term = document.createElement('dt'), data = document.createElement('dd');
+    term.textContent = label;
+    data.textContent = value;
+    list.append(term, data);
+  };
+  const speed = v => (3.6 * v).toFixed(1) + ' km/h';
+  const mass = v => fmt(v) + ' kg/m²';
+  add(t('windSignal.total') + ' · ' + hours + ' h', mass(s.wind24));
+  add(t('windSignal.redeposited'), mass(s.windIn24));
+  add(t('windSignal.duringFall'), mass(s.windSnow24));
+  add(t('windSignal.stock'), mass(s.windStock));
+  add(t('windSignal.transportSpeed'), speed(m.VWt));
+  if (s.windThreshold != null) add(t('windSignal.erosionThreshold'), speed(s.windThreshold));
+  if (m.VWmax != null) add(t('windSignal.gust'), speed(m.VWmax));
+  section.append(heading, list);
+  if (s.gustOnly) note(section, t('windSignal.gustOnly'));
+  box.append(section);
 }
 function table(box, header, rows) {
   const table = document.createElement('table');
@@ -53,8 +80,7 @@ export function renderAnalysis(sim, ci, idx, visible = true) {
   table(box, [t('timestamp'),t('fall'),t('input'),t('net')], [6,12,24,72].map(n =>
     [n + ' h' + (idx + 1 < n ? '*' : ''), fmt(100 * s['fall' + n]), fmt(s['load' + n]), fmt(s['net' + n])]));
   if (idx < 71) note(box, '* ' + t('partial'));
-  if (sim.p.windTransport && ci) note(box, t('rose.wind24') + (idx < 23 ? '*' : '') + ' · ' +
-    fmt(s.wind24) + ' · ' + windBreakdown(s, t));
+  if (sim.p.windTransport && ci) windReport(box, s, sim.metLog[idx], sim.cols[ci].az, Math.min(24, idx + 1));
   note(box, t('reportHour') + ' · ΔHS ' + fmt(s.deltaHS * 100) + ' cm · ' + t('compaction') + ' ' + fmt(s.settled * 100) + ' cm');
   note(box, [[t('windDeposit'),s.windIn],[t('windSnow'),s.windSnow],[t('erosion'),s.windOut],[t('meltLabel'),s.eb.melt],['Sublimation',s.subl],[t('drain'),s.drainage]]
     .map(([k,v]) => k + ' ' + fmt(v)).join(' · ') + ' kg/m²');

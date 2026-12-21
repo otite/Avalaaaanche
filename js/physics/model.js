@@ -5,7 +5,6 @@ import { heatStep } from './heat.js';
 import { compact } from './compaction.js';
 import { temperatureGradients, metamorphose, classify, surfaceHoar } from './metamorphism.js';
 import { relayer, mergeLayers } from './layering.js';
-import { windPackFactor } from './wind.js';
 
 // Une colonne de neige 1D (une exposition et une pente).
 export class Column {
@@ -31,18 +30,20 @@ export class Column {
   // Un pas de temps. met : forçage déjà préparé ; inputs : précipitations propres à la colonne.
   step(met, t, dt, inputs, p) {
     const L = this.layers;
+    // Même vent pour la neige qui tombe et le travail en surface. La colonne
+    // témoin, les échanges d'énergie et le givre gardent le vent local.
+    const snowWind = this.id !== 'FLAT' && p.windTransport ? (met.VWt ?? met.VW) : met.VW;
     // 1. Précipitations
     this.fresh = 0;
     if (inputs.snow > 0) {
       const top = L[L.length - 1];
-      const nl = makeNewSnow(inputs.snow, met.TA, met.VW, t, p);
+      const nl = makeNewSnow(inputs.snow, met.TA, snowWind, t, p);
       nl.windFraction = (inputs.windSnow ?? 0) / inputs.snow;
       this.fresh = nl.h;
       // Mélange uniquement avec le dépôt de cette heure. Même reclassée PP,
       // une plaque antérieure reste sous la neige tombée pendant l'accalmie.
-      if (top?.windSlab && top.lastDrift === t) L[L.length - 1] = mergeLayers(top, nl);
-      else if (top && !top.windSlab && top.type === 'PP' && t - top.born < 3 * 3600e3 && !top.sh) {
-        top.addIce(nl.M, nl.windFraction); top.h += nl.h;
+      if (top && (top.windSlab ? top.lastDrift === t : top.type === 'PP' && t - top.born < 3 * 3600e3 && !top.sh)) {
+        L[L.length - 1] = mergeLayers(top, nl);
       } else L.push(nl);
     }
     // 2. Énergie (conduction + surface)
@@ -55,7 +56,7 @@ export class Column {
     if (!L.length) this.diag.drainage = inputs.rain;
     // 5. Tassement
     const before = this.HS;
-    compact(L, dt, p, windPackFactor(met.VW), this.slope);
+    compact(L, dt, p, snowWind, this.slope);
     this.settled = before - this.HS;
     // 6. Métamorphose
     const Tsoil = this.soil[this.soil.length - 1].T;

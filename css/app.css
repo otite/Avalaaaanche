@@ -790,5 +790,12 @@ td.cmp-agree { color: var(--ok); } td.cmp-more { color: var(--warn); } td.cmp-le
 .analysis :is(td,th):first-child { text-align: left; padding-left: 0; }
 .analysis button { margin: 12px 0; }
 .analysis .help { overflow-wrap: anywhere; line-height: 1.5; }
+.wind-report { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.wind-report dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px; margin: 9px 0 0; }
+.wind-report dt { color: var(--muted); }
+.wind-report dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.wind-report :is(dt,dd):first-of-type { color: var(--accent); font-weight: 600; }
+.wind-report :is(dt,dd):nth-of-type(4) { border-top: 1px solid var(--line); padding-top: 7px; margin-top: 3px; }
+.wind-report .help { margin: 9px 0 0; padding-left: 9px; border-left: 2px solid var(--accent); }
 #demInfo, #stationResult { overflow-wrap: anywhere; }
 .site-stage a { color: var(--accent); }

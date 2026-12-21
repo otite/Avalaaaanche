@@ -115,7 +115,11 @@ Dans **Bilan**, le mode **Plaques à vent** de la rosace distingue plusieurs sig
 
 Dans **Stratigraphie**, les hachures activables indiquent les couches dépassant individuellement 40 %. Dans **Profil**, l’accolade violette va de la surface au sommet de la couche sous la plaque. Sélectionne le bouton sous le graphique pour rejoindre cette interface. L’épaisseur verticale peut dépasser l’épaisseur mesurée perpendiculairement à la pente dans le simulateur.
 
-Le [cas des Aravis du 20 décembre 2026](docs/VENT-ARAVIS-20261220.md) compare les deux lectures et précise les limites de cette détection.
+Dans **Analyse → Bilan de neige**, le cadre **Transport par le vent** indique si le versant est face au vent, sous le vent ou traversé par un vent latéral. Il distingue les apports cumulés de la neige encore mobilisable en début d’heure. Le seuil d’érosion concerne cette neige déjà au sol. Une chute peut alimenter des accumulations même au-dessus d’une croûte.
+
+Sur les pentes, le vent de transport intervient aussi dans la densité de la neige fraîche, la fragmentation des grains et le durcissement des couches de surface. Une rafale peut dépasser le seuil sans que le vent moyen le fasse. L’outil le signale lorsque les données le permettent. La durée du pic étant inconnue, il ne lui attribue aucune masse transportée supplémentaire.
+
+Le [cas des Aravis du 20 décembre 2026](docs/VENT-ARAVIS-20261220.md) compare les différentes versions du calcul et précise les limites de cette détection.
 
 Dans **Profil**, la vue **Simplifié** regroupe par défaut les couches voisines du même type de grain dont les propriétés sont proches. Les nombres du sélecteur indiquent combien de groupes et de couches de calcul sont présents à cette heure. Les flèches parcourent les groupes. Touche un point dans le profil puis choisis **Détaillé** pour retrouver la couche exacte. Le bouton **Couche critique** rejoint l’interface retenue pour le skieur lorsqu’elle existe.
 

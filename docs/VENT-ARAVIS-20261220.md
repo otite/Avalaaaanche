@@ -1,6 +1,19 @@
 # Plaques à vent dans les Aravis le 20 décembre 2026
 
-## Nouvelle lecture au refuge de la Pointe Percée
+## Effet de la fragmentation et du durcissement au refuge de la Pointe Percée
+
+Le calcul avec le vent de crête appliqué à la neige fraîche et à la transformation de la surface reprend le projet et les données de l’essai ci-dessous. Le 20 décembre à 6 h en nord-est, le cumul atteint désormais 5,71 kg/m², dont 2,72 kg/m² de redépôt et 2,99 kg/m² de surplus pendant la chute. Le test skieur reste positif sur une plaque mixte.
+
+| Même projet et mêmes entrées météo | Avant (`ac111f3`) | Avec travail du vent sur les grains |
+|---|---:|---:|
+| Tests skieur positifs le 20, sur 192 couples heure-orientation | 55 | 54 |
+| Dont plaques chargées par le vent | 40 | 41 |
+| Tests skieur positifs sur les 9 600 couples de la période | 1 431 | 1 437 |
+| Seuil de transport sur 24 h franchi sur la période | 287 | 285 |
+
+Le niveau de verdict change dans 215 des 9 600 cas. L’écart absolu moyen de hauteur entre les deux simulations est de 0,64 cm. Sur les 13 journées mentionnant des plaques à vent dans les rubriques du bulletin examinées, le calcul du point en signale toujours deux. Le diagnostic de rafale apparaît dans au moins une orientation pendant 337 des 1 200 heures, sans appliquer de surcharge. Les écarts entre calculs ne mesurent pas la précision sur le terrain.
+
+## Essai précédent avec diagnostic des plaques mixtes
 
 Le projet partagé se situe à 45,9551° N, 6,5448° E, à 2 150 m sur une pente de 38°. Les séries Open-Meteo du 1er novembre au 20 décembre inclus en UTC ont été conservées à l'identique, sans station ni correction des précipitations. Les dernières heures peuvent relever de la prévision. Il s'agit d'un autre point que celui de l'essai historique ci-dessous.
 

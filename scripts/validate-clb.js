@@ -5,6 +5,7 @@ import { DEFAULT_PARAMS } from '../js/core/constants.js';
 import { eSat, pressureAt } from '../js/core/util.js';
 import { Simulation } from '../js/terrain/simulation.js';
 import { Scores } from '../js/analysis/validation.js';
+import { exposure } from '../js/physics/wind.js';
 
 const [bso, safran, col, start = '2000', end = '2015', era5] = process.argv.slice(2);
 if (!col) throw Error('node scripts/validate-clb.js BSO.zip SAFRAN.zip COL.zip [2000 2015 precipitation-era5.json]');
@@ -73,6 +74,15 @@ for (const [year, records] of seasons) {
     const v = avg(v => v.speed * Math.cos(v.dir*Math.PI/180));
     const dir = Math.atan2(u,v)*180/Math.PI;
     const speed = avg(x => x.speed);
+    // Sensibilité aux variations dans l'heure à stock et direction identiques.
+    // Six moyennes de 10 min, pas des rafales instantanées. Ne pas modifier le manteau.
+    if (usable && w.length === 6 && snaps[0].snowfall === 0) {
+      const upwind = snaps.filter((s, i) => i && s.windStock > 0 && s.windThreshold != null &&
+        exposure(sim.cols[i].az, dir) > 0.3);
+      const crosses = U => upwind.some(s => U > s.windThreshold);
+      scores.detect('COL_hourly_dry', crosses(speed), events.get(r.t));
+      scores.detect('COL_any10min_dry', w.some(x => crosses(x.speed)), events.get(r.t));
+    }
     scores.add('wind_ms',r.VW,speed);
     scores.detect('wind7',r.VW > 7,speed > 7);
     if (speed > 2) scores.add('angle_deg', (r.DW - dir + 540) % 360 - 180, 0);
